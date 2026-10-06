@@ -24,3 +24,17 @@ poda.
   la serie anterior a 1986-09, no entre la de los objetivos de
   entrenamiento de cada ventana, para que la línea base sea la misma en
   las cuatro ventanas.
+
+## Subtarea 1.2 — los modelos
+
+- **D6** — Tamaños de las dos redes: la RNN simple lleva 64 unidades en
+  todos los módulos y problemas; la LSTM, 32 en la suma, los paréntesis y
+  las manchas, y 36 en el texto. Con el vocabulario real de 92 símbolos y
+  la incrustación de dimensión 16, con esos tamaños el total de
+  parámetros de las dos casi coincide. La especificación proponía 35 en
+  el texto, calculadas sobre un vocabulario estimado de unos 80.
+- **D7** — Los paréntesis tienen una sola salida, un logit con entropía
+  cruzada binaria, y no dos clases.
+- **D8** — La RNN simple y la LSTM usan la inicialización por defecto de
+  PyTorch, sin tocar el sesgo de la compuerta de olvido. Se revisa en la
+  Etapa 2 si la LSTM no resuelve la suma con T grande.

@@ -1,0 +1,172 @@
+"""
+modelos.py — TalleRNN
+Las tres redes del proyecto —la RNN simple con tanh, la LSTM y la IRNN— con su
+capa de salida y, en el texto, su capa de incrustación. No entrena, no dibuja y
+no conoce la interfaz: construye y ejecuta.
+
+Por qué las tres piezas están separadas y a la vista. El entrenamiento (§1.3)
+usa la red completa, pero la sonda del gradiente (§1.4) tiene que llamar a la
+capa recurrente un paso a la vez, pasándole el estado anterior, para que cada
+estado intermedio sea un tensor propio en el grafo de derivación. Con la capa
+recurrente completa, la autodiferenciación la trata como una sola operación y
+el gradiente respecto a los estados intermedios es exactamente cero (spec
+§5.1). De ahí que `recurrente`, `salida` e `incrustacion` sean atributos
+públicos y que haya un método para ejecutar un solo paso.
+
+Tamaños. Salen de `config`: la RNN simple lleva 64 unidades siempre y la LSTM
+las que hagan falta para igualar el total de parámetros. El conteo exacto lo
+comprueba `experimentos/verificar_modelos.py` contra la tabla de la
+especificación.
+
+Semillas. Construir una red consume números aleatorios del estado global de
+PyTorch, así que la reproducibilidad se consigue sembrando `torch.manual_seed`
+antes de construir; eso lo hace quien arma el par, no este módulo. Dos redes de
+tipos distintos consumen el azar a su manera y sus pesos iniciales no se
+corresponden: lo que la semilla garantiza es que la corrida completa se repite
+(spec §3).
+"""
+
+import torch
+from torch import nn
+
+import config
+
+# Los tres tipos de celda. La IRNN no es un tipo de capa aparte: es la misma
+# capa recurrente con ReLU en lugar de tanh y con otra inicialización.
+TIPO_RNN = "rnn"
+TIPO_LSTM = "lstm"
+TIPO_IRNN = "irnn"
+TIPOS = (TIPO_RNN, TIPO_LSTM, TIPO_IRNN)
+
+
+class RedRecurrente(nn.Module):
+    """Una capa recurrente con su capa de salida, y una incrustación delante
+    cuando la entrada son índices de carácter.
+
+    `todos_los_pasos` decide dónde se aplica la capa de salida: en el último
+    paso de la secuencia para la suma, los paréntesis y las manchas, donde la
+    pérdida se calcula al final; en todos los pasos para el texto, donde cada
+    ventana aporta tantas predicciones como caracteres tiene (spec §7)."""
+
+    def __init__(self, tipo: str, dim_entrada: int, unidades: int,
+                 dim_salida: int, todos_los_pasos: bool = False,
+                 tamanio_vocabulario: int = 0):
+        super().__init__()
+        if tipo not in TIPOS:
+            raise ValueError(
+                f"tipo de celda desconocido: {tipo!r}; los que hay son {TIPOS}")
+        if unidades < 1:
+            raise ValueError(f"la capa recurrente necesita al menos una unidad; "
+                             f"se pidió {unidades}")
+
+        self.tipo = tipo
+        self.unidades = unidades
+        self.todos_los_pasos = todos_los_pasos
+
+        # La incrustación solo existe cuando la entrada son índices. Con ella,
+        # la dimensión que ve la capa recurrente es la de la incrustación y no
+        # la del vocabulario.
+        if tamanio_vocabulario:
+            self.incrustacion = nn.Embedding(tamanio_vocabulario, dim_entrada)
+        else:
+            self.incrustacion = None
+
+        if tipo == TIPO_LSTM:
+            self.recurrente = nn.LSTM(dim_entrada, unidades, batch_first=True)
+        else:
+            activacion = "relu" if tipo == TIPO_IRNN else "tanh"
+            self.recurrente = nn.RNN(dim_entrada, unidades, batch_first=True,
+                                     nonlinearity=activacion)
+        self.salida = nn.Linear(unidades, dim_salida)
+
+        if tipo == TIPO_IRNN:
+            self.inicializar_irnn()
+
+    def inicializar_irnn(self) -> None:
+        """Pone la inicialización de la IRNN: matriz recurrente igual a la
+        identidad, sesgos en cero y pesos de entrada de una gaussiana estrecha
+        (Le, Jaitly y Hinton, 2015).
+
+        La identidad hace que, en la parte lineal de la red, el gradiente se
+        mantenga constante al retroceder paso a paso en lugar de encogerse, que
+        es lo que la RNN con tanh no consigue. Con ReLU la derivada de la
+        activación es uno donde la unidad está activa, así que la cadena de
+        derivadas no se apaga por la activación.
+
+        El artículo habla de los pesos "no recurrentes", que en su red incluyen
+        también los de la capa de salida; aquí solo se tocan los de entrada, y
+        la capa de salida se queda con la inicialización por defecto de
+        PyTorch."""
+        with torch.no_grad():
+            self.recurrente.weight_hh_l0.copy_(
+                torch.eye(self.unidades, dtype=self.recurrente.weight_hh_l0.dtype))
+            self.recurrente.bias_ih_l0.zero_()
+            self.recurrente.bias_hh_l0.zero_()
+            self.recurrente.weight_ih_l0.normal_(
+                mean=0.0, std=config.DESVIACION_ENTRADA_IRNN)
+
+    def entrada_recurrente(self, x: torch.Tensor) -> torch.Tensor:
+        """Lo que recibe la capa recurrente: la incrustación de los índices
+        cuando hay vocabulario, o la secuencia tal cual. La sonda la necesita
+        por separado para armar los pasos uno a uno."""
+        if self.incrustacion is not None:
+            return self.incrustacion(x)
+        return x
+
+    def paso(self, entrada: torch.Tensor, estado=None) -> tuple:
+        """Un solo paso de la capa recurrente, con el estado que se le pase.
+        `entrada` es (muestras, 1, dimensión) y lo que devuelve es (salida de la
+        capa, estado nuevo).
+
+        Existe para la sonda: llamando aquí T veces, cada estado intermedio es
+        un tensor propio del grafo y se le puede pedir su gradiente. Usa los
+        mismos pesos que el entrenamiento, no una copia distinta."""
+        if entrada.dim() != 3 or entrada.shape[1] != 1:
+            raise ValueError(
+                f"un paso espera una entrada (muestras, 1, dimensión); llegó "
+                f"{tuple(entrada.shape)}")
+        return self.recurrente(entrada, estado)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        secuencia, _ = self.recurrente(self.entrada_recurrente(x))
+        if self.todos_los_pasos:
+            return self.salida(secuencia)
+        return self.salida(secuencia[:, -1, :]).squeeze(-1)
+
+
+def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0) -> RedRecurrente:
+    """Arma la red de un problema con los tamaños de `config`.
+
+    El tamaño del vocabulario se pasa desde fuera y no vive en `config`: lo fija
+    el corpus, y `datos.cargar_texto` lo mide al leerlo. Así el conteo de
+    parámetros del texto no puede discrepar del vocabulario real."""
+    if problema not in config.PERILLAS:
+        raise ValueError(f"problema desconocido: {problema!r}")
+
+    unidades = (config.UNIDADES_LSTM[problema] if tipo == TIPO_LSTM
+                else config.UNIDADES_RNN)
+    todos_los_pasos = problema in config.PROBLEMAS_TODOS_LOS_PASOS
+
+    if problema == "texto":
+        if tamanio_vocabulario < 1:
+            raise ValueError(
+                "el texto necesita el tamaño del vocabulario, que lo da "
+                "datos.cargar_texto; llegó "
+                f"{tamanio_vocabulario}")
+        return RedRecurrente(tipo, config.DIM_INCRUSTACION, unidades,
+                             tamanio_vocabulario, todos_los_pasos,
+                             tamanio_vocabulario)
+
+    if tamanio_vocabulario:
+        raise ValueError(
+            f"el problema {problema!r} no lleva incrustación; no se le pasa "
+            f"tamaño de vocabulario")
+    return RedRecurrente(tipo, config.DIM_ENTRADA[problema], unidades,
+                         config.DIM_SALIDA[problema], todos_los_pasos)
+
+
+def contar_parametros(modelo: nn.Module) -> int:
+    """Parámetros totales de la red, capa de salida e incrustación incluidas.
+    Es la cifra que el panel de resumen muestra, y la que iguala a las dos
+    redes del módulo Celda."""
+    return sum(p.numel() for p in modelo.parameters())

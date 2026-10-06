@@ -45,6 +45,53 @@ PERILLAS = {
     "texto":      (25, 50, 100),
 }
 
+# ── Tamaños de las redes ─────────────────────────────────────────────────────
+# La RNN simple lleva 64 unidades en todos los módulos y problemas. La LSTM se
+# ajusta para que el total de parámetros de las dos casi coincida, y así la
+# ventaja de la LSTM no se pueda atribuir a su tamaño (spec §3.1): con 32
+# unidades en los tres problemas de entrada pequeña, y con 36 en el texto,
+# donde la incrustación y la capa de salida pesan mucho más.
+UNIDADES_RNN = 64
+UNIDADES_LSTM = {
+    "suma":       32,
+    "parentesis": 32,
+    "manchas":    32,
+    "texto":      36,
+}
+
+# Dimensión de la entrada de la capa recurrente. En la suma y los paréntesis
+# son dos canales; en las manchas, el valor del mes. En el texto la entrada de
+# la capa recurrente es la incrustación, así que su dimensión es la de ésta.
+DIM_ENTRADA = {
+    "suma":       2,
+    "parentesis": 2,
+    "manchas":    1,
+}
+
+# Dimensión de la salida. Los paréntesis llevan una sola salida, un logit con
+# entropía cruzada binaria, y no dos clases: con dos clases habría parámetros
+# de más que no dicen nada, porque la segunda es el negativo de la primera. En
+# el texto la salida tiene un valor por símbolo del vocabulario, así que se
+# fija al construir.
+DIM_SALIDA = {
+    "suma":       1,
+    "parentesis": 1,
+    "manchas":    1,
+}
+
+# La incrustación del texto es igual en las dos redes (spec §4.4).
+DIM_INCRUSTACION = 16
+
+# Desviación estándar de los pesos de entrada de la IRNN. Es el valor del
+# artículo que la define, Le, Jaitly y Hinton (2015, arXiv:1504.00941): la
+# matriz recurrente es la identidad, los sesgos son cero y los pesos no
+# recurrentes salen de una gaussiana de media cero y esta desviación.
+DESVIACION_ENTRADA_IRNN = 0.001
+
+# Problemas cuya pérdida se calcula en todos los pasos y no solo al final de la
+# secuencia (spec §7). Solo el texto.
+PROBLEMAS_TODOS_LOS_PASOS = ("texto",)
+
 # ── Suma ─────────────────────────────────────────────────────────────────────
 # Línea base teórica: error cuadrático medio de predecir siempre la media de
 # la suma, que es 1. Ese error es la varianza de la suma de dos uniformes
