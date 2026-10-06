@@ -85,10 +85,15 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   capa es una sola operación y las salidas intermedias no están en el
   camino por donde llegó la pérdida. Es la razón de ser de la sonda.
 - `nn.LSTM` devuelve h_t y c_t como dos salidas de la misma operación, no
-  una derivada de la otra. La celda del último paso no está en el camino
-  de una pérdida calculada desde h_T, así que `autograd.grad` falla sobre
-  ella sin `allow_unused=True` y su gradiente es cero. Se esperaba que
-  estuviera en el grafo.
+  una derivada de la otra, aunque h_t = o_t · tanh(c_t). El gradiente que
+  la autodiferenciación da respecto al c_t devuelto es solo la parcial:
+  omite el camino de c_t a h_t dentro del paso, y en el último paso ese
+  camino es el único, así que sale cero. Para la derivada total hay que
+  escribir el paso con las compuertas a la vista (D16).
+- El estado que una capa recurrente devuelve y una vista suya tomada
+  aparte no son el mismo nodo del grafo: si se guarda la vista y se le
+  pasa al paso siguiente el tensor entero, la vista queda fuera del
+  camino y `autograd.grad` falla sobre ella.
 - Con ReLU, las diferencias finitas no sirven de referencia en las
   unidades cuyo estado es del orden de la perturbación: la función tiene
   un codo en cero y la diferencia centrada promedia dos derivadas
@@ -102,11 +107,11 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: cerrada la subtarea §1.4 sobre el commit `612afef`. La
-  sonda da la norma del gradiente respecto a h_t, y a c_t en la LSTM, y
+- Dónde estamos: corregida la sonda de §1.4 sobre el commit `7b5e635`.
+  El gradiente respecto a la celda es ahora la derivada total (D16) y
   `experimentos/verificar_sonda.py` pasa entero: coincide con
-  diferencias finitas con un error relativo de 1.7e-07 en el peor caso,
-  y el gancho sobre la capa completa da cero donde la sonda no.
+  diferencias finitas que rehacen el estado oculto, con un error
+  relativo de 1.5e-07 en el peor caso.
 - Lo siguiente: §1.5 del plan, el arnés de consola `experimentos/par.py`,
   con el que se cierra el hito 1.
 - Abierto: la tasa del descenso de gradiente estocástico, el umbral de

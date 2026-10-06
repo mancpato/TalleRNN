@@ -1,8 +1,9 @@
 """
 experimentos/verificar_sonda.py — TalleRNN
 Arnés de la subtarea §1.4: comprueba que la sonda mide de verdad el gradiente
-respecto a cada estado intermedio, y que recorrer la secuencia paso a paso
-calcula lo mismo que la capa completa.
+respecto a cada estado intermedio, que el paso de la LSTM escrito con las
+compuertas a la vista calcula lo mismo que `nn.LSTM`, y que recorrer la
+secuencia paso a paso coincide con la capa completa.
 
 Se corre desde la raíz del repositorio, con el entorno activado:
 
@@ -10,25 +11,17 @@ Se corre desde la raíz del repositorio, con el entorno activado:
 
 Es el fallo silencioso más caro del proyecto: la sonda corre limpio y devuelve
 números con la pinta correcta aunque midan otra cosa, y el mapa de calor es la
-visualización central de la herramienta. De ahí las dos rutas independientes.
+visualización central de la herramienta.
 
-1. La ruta de la autodiferenciación contra diferencias finitas centradas, que no
-   comparten nada: una deriva el grafo hacia atrás, la otra perturba el estado
-   en el paso t y vuelve a recorrer el resto de la secuencia hacia adelante. En
-   doble precisión, con la perturbación de 1e-5 que esta prueba usa, el error de
-   las diferencias centradas queda del orden de 1e-10, así que exigir 1e-6 es
-   holgado y aun así delata cualquier error real.
-
-   El control negativo es el gancho sobre la salida de la capa completa, que es
-   justo lo que la especificación dice que no sirve (§5.1): tiene que discrepar
-   de las diferencias finitas en los pasos anteriores al último.
-
-2. El recorrido paso a paso contra la capa completa, para que no haya duda de
-   que la sonda mide la misma red que entrena. El control negativo es el mismo
-   recorrido sin pasar el estado de un paso al siguiente.
-
-Al final, la medición de tiempos para §2.5. Solo se reporta: decidir si la sonda
-se calcula en cada época o cada N es cosa de esa subtarea.
+Lo que una versión anterior de este arnés no detectó, y por qué. Las diferencias
+finitas perturbaban la celda sin rehacer el estado oculto de ese mismo paso, así
+que medían la misma derivada parcial que la sonda calculaba, y las dos
+coincidían en algo que no era la derivada que el mapa debe mostrar. Dos rutas
+que comparten el error no lo delatan. Ahora, al perturbar c_t se rehace
+h_t = o_t · tanh(c_t) con la compuerta de salida de ese paso y se sigue desde
+ahí, que es la derivada total, y el control negativo es precisamente la versión
+anterior: tiene que dar cero en el último paso donde las diferencias finitas dan
+un número.
 """
 
 import sys
@@ -64,9 +57,7 @@ def _linea(etiqueta: str, veredicto: bool, detalle: str = "") -> bool:
 
 def _error_relativo(aproximado: torch.Tensor, exacto: torch.Tensor,
                     comparables: torch.Tensor = None) -> float:
-    """Error relativo entre dos vectores, sobre las componentes comparables. Si
-    los dos son cero, el error es cero: es el caso de la celda del último paso,
-    donde las dos rutas coinciden en que no llega gradiente.
+    """Error relativo entre dos vectores, sobre las componentes comparables.
 
     La escala es el máximo del gradiente exacto en el paso completo, no por
     componente: dividir componente a componente haría que una componente con
@@ -82,8 +73,6 @@ def _error_relativo(aproximado: torch.Tensor, exacto: torch.Tensor,
         return float(diferencia.max())
     return float(diferencia.max()) / escala
 
-
-# ── Los casos que se prueban ─────────────────────────────────────────────────
 
 def _caso(problema: str, tipo: str) -> tuple:
     """Devuelve (red en doble precisión, entrada, objetivo) con la secuencia
@@ -107,66 +96,58 @@ def _caso(problema: str, tipo: str) -> tuple:
     return red, entrada, objetivo
 
 
-def _estados_base(red, entrada: torch.Tensor) -> tuple:
-    """Los estados de cada paso, desprendidos del grafo, que las diferencias
-    finitas van a perturbar."""
-    with torch.no_grad():
-        estados_h, estados_c, _ = sonda.recorrer(red, entrada)
-    return ([h.clone() for h in estados_h], [c.clone() for c in estados_c])
+# ── 1. Autodiferenciación contra diferencias finitas ─────────────────────────
 
-
-def _perdida_desde(red, x: torch.Tensor, t: int, estado,
-                   problema: str, objetivo: torch.Tensor) -> tuple:
-    """Pérdidas por muestra continuando desde el paso siguiente a `t`, con el
-    estado que se le pase, y el patrón de unidades activas de los pasos
+def _continuar(red, x: torch.Tensor, t: int, h: torch.Tensor, c: torch.Tensor,
+               problema: str, objetivo: torch.Tensor) -> tuple:
+    """Pérdidas por muestra siguiendo desde el paso posterior a `t` con los
+    estados que se le pasen, y el patrón de unidades activas de los pasos
     recorridos.
 
     Con t igual al último paso no hay nada que recorrer y la pérdida sale del
-    estado dado: por eso perturbar la celda del último paso no cambia nada —el
-    estado oculto con que se calcula la salida ya está hecho— y perturbar el
-    estado oculto sí.
-
-    El patrón hace falta solo con ReLU, y es lo que permite saber si una
-    perturbación cruzó un codo: ver `_gradiente_numerico`."""
+    estado oculto dado. El patrón hace falta solo con ReLU: ver
+    `_gradiente_numerico`."""
     patron = []
     with torch.no_grad():
         for s in range(t + 1, x.shape[1]):
-            _, estado = red.paso(x[:, s:s + 1, :], estado)
-            h = estado[0] if isinstance(estado, tuple) else estado
-            patron.append(h[0] > 0)
-        h = estado[0] if isinstance(estado, tuple) else estado
-        perdidas = sonda.perdida_por_muestra(problema, red.salida(h[0]), objetivo)
+            if red.tipo == modelos.TIPO_LSTM:
+                h, c, _ = sonda.paso_lstm(red.recurrente, x[:, s, :], h, c)
+            else:
+                _, estado = red.paso(x[:, s:s + 1, :], h.unsqueeze(0))
+                h = estado[0]
+            patron.append(h > 0)
+        perdidas = sonda.perdida_por_muestra(problema, red.salida(h), objetivo)
     activas = (torch.cat(patron, dim=1) if patron
                else torch.zeros(perdidas.shape[0], 0, dtype=torch.bool))
     return perdidas, activas
 
 
-def _gradiente_numerico(red, entrada: torch.Tensor, objetivo: torch.Tensor,
-                        problema: str, t: int, cual: str,
-                        base_h: list, base_c: list) -> torch.Tensor:
+def _gradiente_numerico(red, entrada, objetivo, problema: str, t: int,
+                        cual: str, base) -> tuple:
     """Gradiente de la pérdida respecto al estado del paso `t` por diferencias
-    finitas centradas. `cual` es "h" o "c". Devuelve (gradiente, comparables).
+    finitas centradas. `cual` es "oculto" o "celda". Devuelve (gradiente,
+    comparables).
+
+    Al perturbar la celda se rehace el estado oculto del mismo paso con la
+    compuerta de salida guardada, h_t = o_t · tanh(c_t), antes de seguir. Sin
+    ese paso se mediría la derivada parcial, que es justo el error que esta
+    prueba existe para detectar.
 
     Se perturba la misma componente en todas las muestras a la vez y se miran
     las pérdidas sin reducir: como las muestras no interactúan, una sola pasada
-    da la derivada de esa componente para todas. Eso baja el costo de
-    (muestras × unidades) pasadas a solo (unidades).
+    da la derivada de esa componente para todas.
 
     `comparables` marca las componentes en que la diferencia finita es una
     referencia válida, y con ReLU no siempre lo es: la función tiene un codo en
     cero, así que si la perturbación hace que una unidad de un paso posterior
     pase de apagada a encendida, las dos evaluaciones caen en ramas distintas y
     la diferencia centrada promedia dos derivadas que no son la misma. No es un
-    error de la sonda: en ese punto la derivada no existe. Se detecta
-    comparando el patrón de unidades activas de las dos evaluaciones y esas
-    componentes quedan fuera de la comparación, contadas y reportadas.
-
-    Con tanh y con la LSTM no se excluye nada: son funciones suaves y no hay
-    codo que cruzar."""
+    error de la sonda: en ese punto la derivada no existe. Esas componentes
+    quedan fuera, contadas y reportadas. Con tanh y con la LSTM no se excluye
+    nada: son funciones suaves."""
     with torch.no_grad():
         x = red.entrada_recurrente(entrada)
-    unidades = base_h[t].shape[2]
-    muestras = base_h[t].shape[1]
+    muestras, unidades = base.oculto[t].shape
     numerico = torch.zeros(muestras, unidades, dtype=torch.float64)
     comparables = torch.ones(muestras, unidades, dtype=torch.bool)
     hay_codo = red.tipo == modelos.TIPO_IRNN
@@ -174,13 +155,14 @@ def _gradiente_numerico(red, entrada: torch.Tensor, objetivo: torch.Tensor,
     for j in range(unidades):
         perdidas, patrones = [], []
         for signo in (+1.0, -1.0):
-            h = base_h[t].clone()
-            c = base_c[t].clone() if base_c else None
-            objetivo_perturbado = h if cual == "h" else c
-            objetivo_perturbado[0, :, j] += signo * PERTURBACION
-            estado = (h, c) if base_c else h
-            perdida, activas = _perdida_desde(red, x, t, estado, problema,
-                                              objetivo)
+            h = base.oculto[t].clone()
+            c = base.celda[t].clone() if base.celda else None
+            if cual == "celda":
+                c[:, j] += signo * PERTURBACION
+                h = base.compuerta_salida[t] * torch.tanh(c)
+            else:
+                h[:, j] += signo * PERTURBACION
+            perdida, activas = _continuar(red, x, t, h, c, problema, objetivo)
             perdidas.append(perdida)
             patrones.append(activas)
         numerico[:, j] = (perdidas[0] - perdidas[1]) / (2.0 * PERTURBACION)
@@ -189,15 +171,11 @@ def _gradiente_numerico(red, entrada: torch.Tensor, objetivo: torch.Tensor,
     return numerico, comparables
 
 
-def _gradiente_del_gancho(red, entrada: torch.Tensor, objetivo: torch.Tensor,
-                          problema: str) -> torch.Tensor:
-    """El control negativo: un gancho sobre la salida de la capa recurrente
-    completa. Devuelve (muestras, pasos, unidades).
-
-    Es lo que la especificación dice que no sirve, y aquí se comprueba que no
-    sirve: la capa completa es una sola operación para la autodiferenciación, así
-    que si la pérdida depende solo de la última salida, el gradiente respecto a
-    las salidas intermedias es exactamente cero."""
+def _gradiente_del_gancho(red, entrada, objetivo, problema: str) -> torch.Tensor:
+    """Un gancho sobre la salida de la capa recurrente completa, que es lo que
+    la especificación dice que no sirve (§5.1): si la pérdida depende solo de la
+    última salida, el gradiente respecto a las salidas intermedias es
+    exactamente cero."""
     x = red.entrada_recurrente(entrada)
     salidas, _ = red.recurrente(x)
     salidas.retain_grad()
@@ -205,6 +183,24 @@ def _gradiente_del_gancho(red, entrada: torch.Tensor, objetivo: torch.Tensor,
         problema, red.salida(salidas[:, -1, :]), objetivo).sum()
     perdida.backward()
     return salidas.grad
+
+
+def _gradiente_parcial_de_la_celda(red, entrada, objetivo, problema: str) -> list:
+    """La ruta anterior a esta corrección: pedirle a la autodiferenciación el
+    gradiente respecto al c_t que `nn.LSTM` devuelve.
+
+    `nn.LSTM` entrega h_t y c_t como dos salidas de la misma operación, no una
+    derivada de la otra, así que ese gradiente omite el camino de c_t a h_t
+    dentro del mismo paso. En el último paso ese camino es el único que hay, de
+    modo que el gradiente sale cero. Es el control negativo."""
+    x = red.entrada_recurrente(entrada)
+    estado, celdas = None, []
+    for t in range(x.shape[1]):
+        _, estado = red.recurrente(x[:, t:t + 1, :], estado)
+        celdas.append(estado[1])
+    perdida = sonda.perdida_por_muestra(
+        problema, red.salida(estado[0][0]), objetivo).sum()
+    return torch.autograd.grad(perdida, celdas, allow_unused=True)
 
 
 def verificar_contra_diferencias_finitas() -> bool:
@@ -218,34 +214,41 @@ def verificar_contra_diferencias_finitas() -> bool:
     for problema, tipo in casos:
         red, entrada, objetivo = _caso(problema, tipo)
         grad_h, grad_c = sonda.gradientes(red, entrada, objetivo, problema)
-        base_h, base_c = _estados_base(red, entrada)
+        with torch.no_grad():
+            recorrido = sonda.recorrer(red, entrada)
+        base = sonda.Recorrido([h.clone() for h in recorrido.oculto],
+                               [c.clone() for c in recorrido.celda],
+                               [o.clone() for o in recorrido.compuerta_salida],
+                               None)
         gancho = _gradiente_del_gancho(red, entrada, objetivo, problema)
+        es_lstm = tipo == modelos.TIPO_LSTM
+        if es_lstm:
+            parcial = _gradiente_parcial_de_la_celda(red, entrada, objetivo,
+                                                     problema)
 
         peor_h, peor_c, peor_gancho = 0.0, 0.0, 1e9
+        numerico_ultima_celda = None
         excluidas, totales = 0, 0
+
         for t in range(PASOS_PRUEBA):
             numerico, comparables = _gradiente_numerico(
-                red, entrada, objetivo, problema, t, "h", base_h, base_c)
-            exacto = (grad_h[t][0] if grad_h[t] is not None
-                      else torch.zeros_like(numerico))
-            peor_h = max(peor_h, _error_relativo(numerico, exacto, comparables))
+                red, entrada, objetivo, problema, t, "oculto", base)
+            peor_h = max(peor_h, _error_relativo(numerico, grad_h[t], comparables))
             excluidas += int((~comparables).sum())
             totales += comparables.numel()
 
-            # El control negativo solo tiene sentido antes del último paso: en el
-            # último, el gancho coincide porque la pérdida sale de ahí.
+            # El gancho solo puede discrepar antes del último paso: en el
+            # último coincide, porque la pérdida sale justo de ahí.
             if t < PASOS_PRUEBA - 1:
                 peor_gancho = min(peor_gancho,
                                   _error_relativo(gancho[:, t, :], numerico,
                                                   comparables))
-
-            if base_c:
-                numerico_c, comparables_c = _gradiente_numerico(
-                    red, entrada, objetivo, problema, t, "c", base_h, base_c)
-                exacto_c = (grad_c[t][0] if grad_c[t] is not None
-                            else torch.zeros_like(numerico_c))
-                peor_c = max(peor_c, _error_relativo(numerico_c, exacto_c,
-                                                     comparables_c))
+            if es_lstm:
+                numerico_c, _ = _gradiente_numerico(
+                    red, entrada, objetivo, problema, t, "celda", base)
+                peor_c = max(peor_c, _error_relativo(numerico_c, grad_c[t]))
+                if t == PASOS_PRUEBA - 1:
+                    numerico_ultima_celda = numerico_c
 
         etiqueta = f"{problema}, {tipo}"
         nota = ""
@@ -255,10 +258,19 @@ def verificar_contra_diferencias_finitas() -> bool:
         bien &= _linea(f"{etiqueta}: el gradiente respecto a h_t coincide",
                        peor_h < TOLERANCIA_RELATIVA,
                        f"peor error relativo {peor_h:.2e}{nota}")
-        if base_c:
-            bien &= _linea(f"{etiqueta}: el gradiente respecto a c_t coincide",
-                           peor_c < TOLERANCIA_RELATIVA,
-                           f"peor error relativo {peor_c:.2e}")
+        if es_lstm:
+            bien &= _linea(
+                f"{etiqueta}: la derivada total respecto a c_t coincide en "
+                f"todos los pasos",
+                peor_c < TOLERANCIA_RELATIVA,
+                f"peor error relativo {peor_c:.2e}")
+            ultima_parcial = parcial[PASOS_PRUEBA - 1]
+            bien &= _linea(
+                f"{etiqueta}: control negativo, la derivada parcial da cero en "
+                f"el último paso",
+                ultima_parcial is None or float(ultima_parcial.abs().max()) == 0.0,
+                f"diferencias finitas dan "
+                f"{float(numerico_ultima_celda.abs().max()):.3e} ahí")
         bien &= _linea(
             f"{etiqueta}: control negativo, el gancho sobre la capa completa "
             f"discrepa en t < T",
@@ -268,18 +280,57 @@ def verificar_contra_diferencias_finitas() -> bool:
     return bien
 
 
-# ── 2. El recorrido paso a paso contra la capa completa ──────────────────────
+# ── 2. El paso escrito a mano contra nn.LSTM ─────────────────────────────────
 
-def _recorrido_suelto(red, x: torch.Tensor) -> torch.Tensor:
-    """El control negativo del recorrido: cada paso con el estado inicial en
-    cero, sin pasarle el del paso anterior. Es la recurrencia rota."""
-    salidas = []
-    with torch.no_grad():
-        for t in range(x.shape[1]):
-            salida, _ = red.paso(x[:, t:t + 1, :], None)
-            salidas.append(salida[:, 0, :])
-    return torch.stack(salidas, dim=1)
+def verificar_paso_lstm() -> bool:
+    print("\nEl paso con la celda a la vista calcula lo mismo que nn.LSTM")
+    print(f"  (precisión simple, tolerancia {TOLERANCIA_RECORRIDO:g})")
+    bien = True
+    for problema, perilla in (("suma", 50), ("texto", 25)):
+        if problema == "suma":
+            d = datos.cargar_suma(SEMILLA, perilla)
+            vocabulario = 0
+        else:
+            d = datos.cargar_texto(SEMILLA, perilla)
+            vocabulario = len(d.vocabulario)
+        torch.manual_seed(SEMILLA)
+        red = modelos.construir(problema, modelos.TIPO_LSTM, vocabulario)
+        entrada = d.entrada_prueba[:64]
 
+        with torch.no_grad():
+            x = red.entrada_recurrente(entrada)
+            salidas, (h_final, c_final) = red.recurrente(x)
+            recorrido = sonda.recorrer(red, entrada)
+            a_mano_h = torch.stack(recorrido.oculto, dim=1)
+            a_mano_c = recorrido.celda[-1]
+
+            # Control negativo: con la compuerta de salida fija en uno, el
+            # estado oculto deja de ser o_t · tanh(c_t) y tiene que discrepar.
+            h, c = torch.zeros_like(h_final[0]), torch.zeros_like(c_final[0])
+            for t in range(x.shape[1]):
+                _, c, _ = sonda.paso_lstm(red.recurrente, x[:, t, :], h, c)
+                h = torch.tanh(c)
+            suelto = h
+
+        dif_h = float((a_mano_h - salidas).abs().max())
+        dif_c = float((a_mano_c - c_final[0]).abs().max())
+        dif_suelto = float((suelto - h_final[0]).abs().max())
+        etiqueta = f"{problema}, T={entrada.shape[1]}"
+        bien &= _linea(f"{etiqueta}: mismos h_t en todos los pasos",
+                       dif_h < TOLERANCIA_RECORRIDO,
+                       f"diferencia máxima {dif_h:.2e}")
+        bien &= _linea(f"{etiqueta}: misma c_T",
+                       dif_c < TOLERANCIA_RECORRIDO,
+                       f"diferencia máxima {dif_c:.2e}")
+        bien &= _linea(
+            f"{etiqueta}: control negativo, con la compuerta de salida fija en "
+            f"uno difieren",
+            dif_suelto > TOLERANCIA_RECORRIDO,
+            f"diferencia máxima {dif_suelto:.2e}")
+    return bien
+
+
+# ── 3. El recorrido paso a paso contra la capa completa ──────────────────────
 
 def verificar_recorrido() -> bool:
     print("\nEl recorrido paso a paso calcula lo mismo que la capa completa")
@@ -302,9 +353,14 @@ def verificar_recorrido() -> bool:
         with torch.no_grad():
             x = red.entrada_recurrente(entrada)
             completa, _ = red.recurrente(x)
-            estados_h, _, _ = sonda.recorrer(red, entrada)
-            paso_a_paso = torch.stack([h[0] for h in estados_h], dim=1)
-            suelto = _recorrido_suelto(red, x)
+            paso_a_paso = torch.stack(sonda.recorrer(red, entrada).oculto, dim=1)
+            # Control negativo: cada paso desde el estado en cero, sin pasarle
+            # el del paso anterior. Es la recurrencia rota.
+            sueltas = []
+            for t in range(x.shape[1]):
+                salida, _ = red.paso(x[:, t:t + 1, :], None)
+                sueltas.append(salida[:, 0, :])
+            suelto = torch.stack(sueltas, dim=1)
 
         diferencia = float((paso_a_paso - completa).abs().max())
         diferencia_suelta = float((suelto - completa).abs().max())
@@ -318,8 +374,6 @@ def verificar_recorrido() -> bool:
             f"diferencia máxima {diferencia_suelta:.2e}")
     return bien
 
-
-# ── Medición de tiempos, para §2.5 ──────────────────────────────────────────
 
 def medir_tiempos() -> None:
     print("\nTiempos en CPU, módulo Celda (solo se reportan, para §2.5)")
@@ -344,6 +398,7 @@ def main() -> int:
     print("verificar_sonda.py — la sonda del gradiente de §1.4")
     print("=" * 72)
     bien = verificar_contra_diferencias_finitas()
+    bien &= verificar_paso_lstm()
     bien &= verificar_recorrido()
     medir_tiempos()
     print("\n" + "=" * 72)

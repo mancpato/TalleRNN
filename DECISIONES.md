@@ -67,7 +67,13 @@ poda.
 - **D14** — El lote de sonda son las primeras 64 muestras del conjunto de
   prueba, siempre las mismas: si cambiaran, la fila del mapa de una época
   no sería comparable con la de la anterior.
-- **D15** — g_t para la celda del último paso vale cero y se reporta así.
-  Es el gradiente que llega desde los pasos posteriores, y a c_T no llega
-  ninguno. Afecta a la última columna del mapa de la celda, que la
-  Etapa 4 tendrá que dibujar sabiéndolo.
+- **D15** — ~~g_t para la celda del último paso vale cero~~. Reemplazada
+  por D16.
+- **D16** — El gradiente respecto a la celda es la derivada total,
+  incluido el término que pasa por el estado oculto del mismo paso:
+  dc_t = dh_t · o_t · (1 - tanh(c_t)^2) + dc_{t+1} · f_{t+1}. Reemplaza a
+  D15, que reportaba la parcial y daba cero en el último paso. Para
+  calcularla, la sonda escribe el paso de la LSTM con las cuatro
+  compuertas a la vista, usando los pesos de `nn.LSTM`, porque la capa
+  entrega h_t y c_t como hermanos y el camino de c_t a h_t queda fuera
+  del grafo.

@@ -32,6 +32,8 @@ reconstruida a partir de una copia de los pesos, corre en el hilo visual y no da
 ningún paso de optimización (D1 del proyecto).
 """
 
+from dataclasses import dataclass
+
 import torch
 from torch import nn
 
@@ -79,31 +81,91 @@ def perdida_por_muestra(problema: str, prediccion: torch.Tensor,
     raise ValueError(f"problema desconocido: {problema!r}")
 
 
-def recorrer(red: modelos.RedRecurrente, entrada: torch.Tensor) -> tuple:
-    """Recorre la secuencia paso a paso y devuelve (estados h, estados c, salida
-    de la capa de salida en el último paso).
+@dataclass
+class Recorrido:
+    """Lo que queda de recorrer la secuencia paso a paso. Cada lista tiene un
+    tensor por paso, de la forma (muestras, unidades).
 
-    `estados c` queda vacío si la celda no tiene celda, es decir en todo lo que
-    no es una LSTM. Cada estado es el tensor que la capa devolvió y que entró al
-    paso siguiente, así que el gradiente que se le pida es el que llega desde
-    todos los pasos posteriores, no solo el directo (spec §5)."""
+    `celda` queda vacía en todo lo que no es una LSTM, y `compuerta_salida`
+    guarda o_t, que es lo que hace falta para rehacer h_t a partir de un c_t
+    cambiado: el arnés lo necesita para que sus diferencias finitas midan la
+    derivada total y no la parcial."""
+    oculto:           list
+    celda:            list
+    compuerta_salida: list
+    prediccion:       torch.Tensor
+
+
+def paso_lstm(capa: nn.LSTM, x_t: torch.Tensor, h_previo: torch.Tensor,
+              c_previo: torch.Tensor) -> tuple:
+    """Un paso de la LSTM escrito con las cuatro compuertas a la vista, usando
+    los pesos de la capa de PyTorch, no una copia.
+
+    Por qué no se usa la capa aquí, cuando el resto de la sonda sí la usa.
+    `nn.LSTM` devuelve h_t y c_t como dos salidas de la misma operación, no una
+    derivada de la otra, así que el gradiente respecto al c_t que devuelve omite
+    el camino que va de c_t a h_t dentro del mismo paso. En el último paso ese
+    camino es el único que hay, y por eso la versión anterior daba cero. Lo que
+    el mapa de la celda debe mostrar es la derivada total,
+
+        dc_t = dh_t · o_t · (1 - tanh(c_t)^2) + dc_{t+1} · f_{t+1}
+
+    y para que la autodiferenciación la calcule sola hace falta que h_t se
+    construya a partir de c_t en el grafo. Escribir el paso es la forma de
+    conseguirlo; que calcula lo mismo que la capa lo comprueba el arnés.
+
+    El orden de las cuatro compuertas en los pesos de PyTorch es entrada,
+    olvido, candidato y salida."""
+    unidades = capa.hidden_size
+    puertas = (x_t @ capa.weight_ih_l0.T + capa.bias_ih_l0
+               + h_previo @ capa.weight_hh_l0.T + capa.bias_hh_l0)
+    entrada = torch.sigmoid(puertas[:, :unidades])
+    olvido = torch.sigmoid(puertas[:, unidades:2 * unidades])
+    candidato = torch.tanh(puertas[:, 2 * unidades:3 * unidades])
+    salida = torch.sigmoid(puertas[:, 3 * unidades:])
+
+    celda = olvido * c_previo + entrada * candidato
+    oculto = salida * torch.tanh(celda)
+    return oculto, celda, salida
+
+
+def recorrer(red: modelos.RedRecurrente, entrada: torch.Tensor) -> Recorrido:
+    """Recorre la secuencia un paso a la vez. Cada estado es el tensor que entró
+    al paso siguiente, así que el gradiente que se le pida es el que llega desde
+    todos los pasos posteriores, no solo el directo (spec §5).
+
+    La RNN simple y la IRNN van por la capa de PyTorch, llamada con secuencias
+    de longitud uno. La LSTM va por `paso_lstm`, por lo que explica esa
+    función."""
     x = red.entrada_recurrente(entrada)
     pasos = x.shape[1]
     if pasos < 1:
         raise ValueError("la secuencia no tiene ningún paso")
 
-    estado = None
-    estados_h, estados_c = [], []
-    for t in range(pasos):
-        _, estado = red.paso(x[:, t:t + 1, :], estado)
-        if isinstance(estado, tuple):
-            estados_h.append(estado[0])
-            estados_c.append(estado[1])
-        else:
-            estados_h.append(estado)
-    # El estado viene como (capas, muestras, unidades) y la capa de salida
-    # espera (muestras, unidades).
-    return estados_h, estados_c, red.salida(estados_h[-1][0])
+    ocultos, celdas, compuertas = [], [], []
+    if red.tipo == modelos.TIPO_LSTM:
+        muestras = x.shape[0]
+        forma = (muestras, red.unidades)
+        h = torch.zeros(forma, dtype=x.dtype, device=x.device)
+        c = torch.zeros(forma, dtype=x.dtype, device=x.device)
+        for t in range(pasos):
+            h, c, o = paso_lstm(red.recurrente, x[:, t, :], h, c)
+            ocultos.append(h)
+            celdas.append(c)
+            compuertas.append(o)
+    else:
+        # La capa devuelve el estado como (capas, muestras, unidades) y aquí se
+        # guarda sin esa primera dimensión, para que todos los estados del
+        # recorrido tengan la misma forma. El que se guarda es el que se le pasa
+        # al paso siguiente: si se guardara una vista aparte, esa vista no
+        # estaría en el camino de la pérdida y su gradiente no existiría.
+        h = None
+        for t in range(pasos):
+            previo = None if h is None else h.unsqueeze(0)
+            _, estado = red.paso(x[:, t:t + 1, :], previo)
+            h = estado[0]
+            ocultos.append(h)
+    return Recorrido(ocultos, celdas, compuertas, red.salida(ocultos[-1]))
 
 
 def gradientes(red: modelos.RedRecurrente, entrada: torch.Tensor,
@@ -124,20 +186,14 @@ def gradientes(red: modelos.RedRecurrente, entrada: torch.Tensor,
     Se usa `torch.autograd.grad` y no `backward`, así que los gradientes de los
     parámetros no se acumulan: la red de la sonda es una copia y no debe
     arrastrar nada que parezca un paso de entrenamiento."""
-    estados_h, estados_c, prediccion = recorrer(red, entrada)
-    perdida = perdida_por_muestra(problema, prediccion, objetivo).sum()
+    recorrido = recorrer(red, entrada)
+    perdida = perdida_por_muestra(problema, recorrido.prediccion, objetivo).sum()
 
-    # `allow_unused` por la celda del último paso, y solo por ella. g_t es el
-    # gradiente que llega a un estado desde los pasos posteriores (spec §5), y a
-    # c_T no llega ninguno: la secuencia termina ahí y la pérdida se calcula
-    # desde h_T, que la operación fusionada de la LSTM produce como hermano de
-    # c_T y no como su descendiente. Así que ∂L/∂c_T es cero, y es el valor
-    # correcto, no un hueco que haya que rellenar con otra cosa. Las diferencias
-    # finitas del arnés dan cero ahí también, por la misma razón: perturbar c_T
-    # no cambia un h_T que ya está calculado.
-    crudos = torch.autograd.grad(perdida, estados_h + estados_c,
-                                 allow_unused=True)
-    corte = len(estados_h)
+    # Todos los estados están en el camino de la pérdida, la celda del último
+    # paso incluida: h_t se construye a partir de c_t, así que el gradiente que
+    # sale de aquí es la derivada total.
+    crudos = torch.autograd.grad(perdida, recorrido.oculto + recorrido.celda)
+    corte = len(recorrido.oculto)
     return list(crudos[:corte]), list(crudos[corte:])
 
 
@@ -154,14 +210,9 @@ def _normas(crudos) -> torch.Tensor:
     """Pasa de los gradientes por paso a un valor por paso: la norma euclídea
     por muestra, promediada sobre las muestras. Un gradiente ausente cuenta como
     cero, que es lo que significa."""
-    valores = []
-    for g in crudos:
-        if g is None:
-            valores.append(0.0)
-            continue
-        # g es (capas, muestras, unidades); la norma es por muestra.
-        valores.append(float(g[0].norm(dim=1).mean()))
-    return torch.tensor(valores)
+    # Cada gradiente es (muestras, unidades): la norma va por muestra y luego
+    # se promedia.
+    return torch.tensor([float(g.norm(dim=1).mean()) for g in crudos])
 
 
 def reconstruir(problema: str, tipo: str, copia: dict,
