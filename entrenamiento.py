@@ -102,6 +102,7 @@ class Par:
     epocas_max:     int
     redes:          tuple
     linea_base_perdida: float
+    linea_base_metrica: float
     nombre_metrica: str
     epoca:          int = 0
     datos_problema: object = field(default=None, repr=False)
@@ -149,6 +150,16 @@ def _linea_base_en_unidades_de_la_perdida(problema: str, d) -> float:
     raise ValueError(f"problema desconocido: {problema!r}")
 
 
+def _linea_base_en_unidades_de_la_metrica(problema: str, d) -> float:
+    """La línea base expresada en las unidades de la métrica de prueba, que es
+    con lo que se compara en pantalla y en el arnés de consola. No coincide con
+    la que usa la divergencia: ésa va en unidades de la pérdida, porque es la
+    pérdida lo que se compara contra ella."""
+    if problema == "parentesis":
+        return d.linea_base_acierto
+    return d.linea_base
+
+
 def _nombre_metrica(problema: str) -> str:
     return {"suma": "error cuadrático",
             "parentesis": "acierto",
@@ -157,7 +168,7 @@ def _nombre_metrica(problema: str) -> str:
 
 
 @torch.no_grad()
-def _evaluar(par: Par, red: modelos.RedRecurrente,
+def evaluar(par: Par, red: modelos.RedRecurrente,
              entrada: torch.Tensor, objetivo: torch.Tensor) -> tuple:
     """Pérdida y métrica sobre un conjunto, en lotes para no construir de golpe
     la salida de todo el conjunto de prueba del texto, que tiene miles de
@@ -269,6 +280,7 @@ def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
         epocas_max=epocas if epocas else config.EPOCAS[problema],
         redes=tuple(redes),
         linea_base_perdida=_linea_base_en_unidades_de_la_perdida(problema, d),
+        linea_base_metrica=_linea_base_en_unidades_de_la_metrica(problema, d),
         nombre_metrica=_nombre_metrica(problema),
         datos_problema=d,
         entrada_prueba=d.entrada_prueba, objetivo_prueba=d.objetivo_prueba)
@@ -364,7 +376,7 @@ def _entrenar_una_epoca(par: Par, estado: EstadoRed, entrada: torch.Tensor,
         suma_perdida += float(perdida) * indices.numel()
         total += indices.numel()
 
-    perdida_prueba, metrica = _evaluar(par, estado.red,
+    perdida_prueba, metrica = evaluar(par, estado.red,
                                        par.entrada_prueba, par.objetivo_prueba)
     cifras = {
         "epoca": par.epoca,
@@ -374,7 +386,7 @@ def _entrenar_una_epoca(par: Par, estado: EstadoRed, entrada: torch.Tensor,
         "norma_gradiente": statistics.median(normas),
     }
     if par.problema == "parentesis":
-        _, cifras["acierto_doble"] = _evaluar(
+        _, cifras["acierto_doble"] = evaluar(
             par, estado.red, par.datos_doble.entrada_prueba,
             par.datos_doble.objetivo_prueba)
     return cifras

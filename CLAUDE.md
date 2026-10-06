@@ -107,13 +107,13 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: corregida la sonda de §1.4 sobre el commit `7b5e635`.
-  El gradiente respecto a la celda es ahora la derivada total (D16) y
-  `experimentos/verificar_sonda.py` pasa entero: coincide con
-  diferencias finitas que rehacen el estado oculto, con un error
-  relativo de 1.5e-07 en el peor caso.
-- Lo siguiente: §1.5 del plan, el arnés de consola `experimentos/par.py`,
-  con el que se cierra el hito 1.
+- Dónde estamos: cerrada la subtarea §1.5 sobre el commit `84db2fd`.
+  `experimentos/par.py` entrena el par de cualquier módulo y reporta por
+  época la pérdida, la métrica, la línea base, el estado y la sonda en el
+  primer y el último paso; las doce combinaciones de problema y módulo
+  corren sin error. Con eso la Etapa 1 tiene todas sus piezas.
+- Lo siguiente: leer con el arnés si el hito 1 se cumple, y con eso la
+  Etapa 2, que cierra las constantes provisionales.
 - Abierto: la tasa del descenso de gradiente estocástico, el umbral de
   recorte, las épocas por problema y los umbrales de divergencia están
   en `config.py` como provisionales y se calibran en la Etapa 2.
