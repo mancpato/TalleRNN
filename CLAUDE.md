@@ -15,28 +15,29 @@ pasos en la RNN simple y no en la LSTM, y cuándo eso importa y cuándo no.
 
 ## Pila y cómo se ejecuta
 
-- Python 3.11, PyTorch 2.5.1, Dear PyGui 2.3.1 (las de TalleCNN; se
-  confirman en §0.1 del plan).
+- Python 3.11, PyTorch 2.5.1, Dear PyGui 2.3.1 (las del
+  environment.yml de TalleCNN).
 - Entorno: conda, entorno `tallernn`.
-- Ejecutar: `python <arranque>.py` con el entorno activado, sin `-u`.
-  Nunca `conda run` sin `--no-capture-output`. El nombre del archivo de
-  arranque se fija en §0.2.
+- Ejecutar: `python main.py` con el entorno activado, sin `-u`. Nunca
+  `conda run` sin `--no-capture-output`.
 - Arneses: `python experimentos/par.py`, desde la raíz del repositorio.
 - CPU por defecto; la GPU es opción explícita.
 
 ## Archivos
 
-Planeados; la lista definitiva sale del inventario de §0.2 del plan.
+Los que aún no existen se crean en su etapa del plan.
 
 ```
+main.py           arranque, contexto dpg y bucle de dibujo manual
 config.py         constantes: tamaños, perillas, épocas, tasas, umbrales
 estados.py        estado de la aplicación; no importa torch
-app.py            orquestación entre interfaz y estados; lanza el hilo
+app.py            orquestación entre interfaz y estados; lanza los hilos
 ui.py             construcción de la interfaz y respuesta a controles
-visual.py         dibujo de los cuatro paneles a partir del paquete visual
+visual.py         funciones puras de dibujo (paletas, geometría); sin torch ni dpg
+visualizador.py   hilo visual: redes desde la copia de pesos; paquete visual
 datos.py          los cuatro problemas como tensores, con sus líneas base
 modelos.py        RNN simple, LSTM, IRNN, salida, incrustación, conteo
-entrenamiento.py  bucle del par, divergencia, norma del gradiente
+entrenamiento.py  bucle del par, divergencia, norma del gradiente, copia de pesos
 sonda.py          gradiente paso a paso respecto a h_t y c_t
 experimentos/     arneses de medición (par.py y los de la Etapa 2)
 datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
@@ -55,27 +56,35 @@ datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
 - Problema, perilla, módulo y semilla solo cambian en reposo.
 - Las dos redes comparten datos, permutación por época y semilla; un
   módulo cambia una sola cosa entre ellas.
+- El hilo visual trabaja solo con la copia de los pesos; nunca toca las
+  redes que entrenan.
+- Una red termina divergente o terminada; no hay parada por
+  convergencia.
 
 ## Conductas verificadas de las bibliotecas
 
 Heredadas de TalleCNN, verificadas allí:
 
-- Dear PyGui: un tema deshabilitado con el comodín `dpg.mvAll` y
-  `enabled_state=False` no se aplica; hay que declararlo por tipo.
-- `python -u` cambia la conducta del programa, no solo la consola.
-- `fork()` con un hilo vivo hereda el cerrojo del búfer de stdout.
+- Dear PyGui: `enabled=False` no bloquea la interacción; el control
+  sigue respondiendo (I27 de TalleCNN).
+- Dear PyGui: una pestaña no se puede deshabilitar; `configure_item(tab,
+  enabled=False)` lanza `SystemError` (I30). Por eso los módulos son
+  botones.
+- Dear PyGui: tocarlo sin `create_context()` aborta con SIGSEGV y sin
+  traceback.
+- `python -u` cambia la conducta del programa, no solo la consola (A15).
+- `fork()` con un hilo vivo hereda el cerrojo del búfer de stdout (I19).
   TalleRNN no crea procesos.
-- GNOME avisa "no responde" si una carga larga no cede un fotograma entre
-  fases.
+- GNOME avisa "no responde" si una carga larga no cede un fotograma
+  entre fases (I36).
 
 ## Documentos
 
 - `PROGRESO.md` — bitácora: decisiones que tocan varios archivos, lo
   observado y lo que quedó sin ejercitar.
-- `TalleRNNspec.md` y `TalleRNN_Plan.md` — de arranque, no se mantienen
-  al día.
+- `RNN_Spec.md` y `RNN_Plan.md` — de arranque, no se mantienen al día.
 
 ## Dónde estamos
 
-- Último commit: ninguno todavía.
-- Lo siguiente: §0.1 del plan, repositorio y entorno.
+- Último commit: `73777e5`, documentación inicial.
+- Lo siguiente: Etapa 1 del plan, §1.1 (datos).

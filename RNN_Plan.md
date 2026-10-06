@@ -2,7 +2,7 @@
 
 26 de septiembre de 2026 · Miguel Ángel Norzagaray Cosío
 
-El plan es de arranque: no se mantiene al día. El avance va en "Dónde estamos" del CLAUDE.md del proyecto y en `PROGRESO.md`. La especificación de referencia es `TalleRNNspec.md` (v0.3).
+El plan es de arranque: no se mantiene al día. El avance va en "Dónde estamos" del CLAUDE.md del proyecto y en `PROGRESO.md`. La especificación de referencia es `RNN_Spec.md` (v0.3).
 
 Cada etapa cierra con un hito: algo que se ve al abrir el programa, o que imprime un arnés. Las subtareas se numeran §etapa.subtarea.
 
@@ -28,7 +28,7 @@ Todo en funciones que no conocen la interfaz; el hilo de la Etapa 3 las llamará
 
 **§1.2 Modelos.** RNN simple, LSTM, IRNN, capa de salida y la incrustación del texto. Tamaños por problema desde `config.py`. Conteo de parámetros totales, comprobado en Python contra la tabla de §3.1 de la spec.
 
-**§1.3 Entrenamiento del par.** Sin DataLoader. Permutación nueva por época, compartida por las dos redes. Adam o SGD según el módulo, recorte según el módulo, detección de divergencia por red, y la mediana por época de la norma del gradiente respecto a todos los parámetros.
+**§1.3 Entrenamiento del par.** Sin DataLoader. Permutación nueva por época, compartida por las dos redes. Adam o SGD según el módulo, recorte según el módulo, detección de divergencia por red (NaN o infinito, pérdida mayor que 10 veces la línea base, o multiplicada por 10 de una época a la siguiente), copia de los pesos de las dos redes al final de cada época, y la mediana por época de la norma del gradiente respecto a todos los parámetros.
 
 **§1.4 Sonda.** Gradiente paso a paso respecto a h_t, y a c_t en la LSTM, con el lote fijo de 64 muestras (spec §5.1). Es un fallo silencioso: un arnés con un control negativo, el de la spec (T=10; el camino paso a paso da gradientes distintos de cero en los primeros pasos y el hook sobre la capa completa da ceros). El resultado pasa a "Conductas verificadas" del CLAUDE.md.
 
@@ -62,7 +62,7 @@ Lo que se copia y lo que se adapta sale de la tabla de §0.2.
 
 **§3.3 Botones de los tres módulos.**
 
-**§3.4 Hilo conectado.** El hilo llama al entrenamiento de §1.3 y a la sonda de §1.4. Detener y Reanudar. Cuando una red diverge, deja de entrenar y la otra sigue.
+**§3.4 Hilos conectados.** El hilo de entrenamiento llama al entrenamiento de §1.3 y al final de cada época manda la copia de los pesos. El hilo visual, adaptado de `visualizador.py` de TalleCNN, reconstruye las dos redes con esa copia y calcula la sonda de §1.4. Detener y Reanudar. Cuando una red diverge, deja de entrenar y la otra sigue.
 
 **Hito 3.** Desde la interfaz se eligen problema, módulo y perilla; el par entrena, se detiene y se reanuda. Los paneles están vacíos, salvo una línea de texto con la época y la pérdida de cada red.
 
@@ -80,7 +80,7 @@ Verificación: abriendo el programa. Si se toca el filtrado de paquetes por clav
 
 ## Etapa 5 — Inspección
 
-Los datos de inspección (activaciones, compuertas, la regresión de la sonda lineal, los eigenvalores, el texto generado) se calculan en el hilo de entrenamiento y viajan en el paquete visual; la interfaz solo dibuja.
+Los datos de inspección (activaciones, compuertas, la regresión de la sonda lineal, los eigenvalores, el texto generado) se calculan en el hilo visual, con la copia de los pesos de la época, y viajan en el paquete visual; la interfaz solo dibuja.
 
 **§5.1 Suma.** Estado oculto de una muestra con las dos marcas señaladas, y la compuerta de entrada de la LSTM.
 
@@ -96,7 +96,7 @@ Los datos de inspección (activaciones, compuertas, la regresión de la sonda li
 
 ## Etapa 6 — Resumen y recorrido completo
 
-**§6.1 Panel 4.** Métrica final, parámetros totales, tiempo por época, época en que cada red superó la línea base, acierto con longitud 2L en paréntesis, y el tratamiento de no convergido y divergente de TalleCNN.
+**§6.1 Panel 4.** Métrica final, parámetros totales, tiempo por época, época en que cada red superó la línea base, acierto con longitud 2L en paréntesis, y el tratamiento del divergente de TalleCNN.
 
 **§6.2 Recorrido.** Las doce combinaciones de cuatro problemas y tres módulos, cada una con una perilla pequeña y una grande. Lo que la spec dice que "debe ver el alumno" en cada módulo se confirma o se anota.
 

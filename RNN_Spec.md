@@ -18,13 +18,13 @@ Cada problema se lee en tres niveles, uno por panel: si la red aprende (curvas),
 
 ## 2. Qué se hereda de TalleCNN y qué no
 
-Se hereda el esqueleto: Python, PyTorch y Dear PyGui; el hilo de entrenamiento separado de la interfaz, que nunca toca la interfaz ni el estado de la aplicación; las colas de eventos y de paquetes visuales con su clave (token y época); la frontera de módulos interfaz → aplicación → estados, con estados sin importar torch; la barra global con semilla y dado; los botones de módulo; el tratamiento del modelo no convergido y del divergente en el panel de resumen; Detener y Reanudar.
+Se hereda el esqueleto: Python, PyTorch y Dear PyGui; el hilo de entrenamiento separado de la interfaz, que nunca toca la interfaz ni el estado de la aplicación; las colas de eventos y de paquetes visuales con su clave (token y época); la frontera de módulos interfaz → aplicación → estados, con estados sin importar torch; la barra global con semilla y dado; los botones de módulo; el hilo visual, que calcula lo que se dibuja a partir de una copia de los pesos; el tratamiento del modelo divergente en el panel de resumen; Detener y Reanudar.
 
 No se heredan Grad-CAM, la galería de mapas de características ni el carrete de imágenes. Tampoco los procesos de carga de datos: los cuatro problemas caben en memoria como tensores, así que TalleRNN baraja e indexa sin DataLoader con procesos. Con eso desaparecería la clase de problemas de fork, forkserver, calentamiento y spawn en Windows que costó TalleCNN (inferido, sin medir).
 
 Tampoco hace falta ajustar un tope de modelos según el hardware: siempre son dos.
 
-Pendiente de verificar contra TalleCNNspec.md: la disposición exacta de paneles que se copia (§6 la propone sin haberla contrastado) y el tratamiento del divergente (§7).
+La disposición de paneles y el tratamiento del divergente se contrastaron con TalleCNN en el inventario del plan (§0.2): se conservan la rejilla de 2 por 2 y sus proporciones; el Panel 3, que en TalleCNN tiene los controles del módulo, aquí es de inspección.
 
 ## 3. Modelo de comparación y módulos
 
@@ -161,7 +161,7 @@ La sonda se calcula antes de la primera época, así que la primera fila del map
 
 Para la autodiferenciación, la capa recurrente de PyTorch completa, con cuDNN o sin él, es una sola operación: recibe la secuencia y devuelve todas las salidas. La recurrencia ocurre dentro de esa operación. Si la pérdida depende solo de la última salida, el gradiente respecto a las salidas intermedias es exactamente cero. Un gancho (hook) sobre la salida de la capa no sirve.
 
-Se entrena con la capa completa, que es rápida. Al final de cada época se pasa un lote de sonda fijo de 64 muestras del conjunto de prueba, llamando a la misma capa T veces con secuencias de longitud 1 y pasándole el estado del paso anterior. Así cada estado intermedio (h_t, y c_t en la LSTM) es un tensor propio en el grafo y se retiene su gradiente. Usa los mismos pesos, sin copiarlos, y sin paso del optimizador. g_t es la media de las normas sobre las 64 muestras; con una sola muestra sería demasiado ruidoso.
+Se entrena con la capa completa, que es rápida. Al final de cada época se pasa un lote de sonda fijo de 64 muestras del conjunto de prueba, llamando a la misma capa T veces con secuencias de longitud 1 y pasándole el estado del paso anterior. Así cada estado intermedio (h_t, y c_t en la LSTM) es un tensor propio en el grafo y se retiene su gradiente. Corre en el hilo visual, con la copia de los pesos que el hilo de entrenamiento manda al final de cada época, y sin paso del optimizador. g_t es la media de las normas sobre las 64 muestras; con una sola muestra sería demasiado ruidoso.
 
 El costo de la sonda se mide contra el de la época en la PCU. Si domina, se calcula cada N épocas en lugar de cada época.
 
@@ -178,7 +178,7 @@ Propuesta de cuatro paneles, a contrastar con la disposición real de TalleCNN.
 | 1. Gradiente en el tiempo | Los dos mapas de calor de §5, con su curva de la época actual y la tasa de decaimiento. Para la LSTM, selector entre h_t y c_t |
 | 2. Curvas de entrenamiento | Pérdida y métrica de prueba de las dos redes por época, con las líneas base del problema como rectas horizontales. Debajo, la norma del gradiente respecto a todos los parámetros (mediana de los lotes de cada época), en escala logarítmica, con el umbral de recorte marcado cuando aplica |
 | 3. Inspección | Suma: estado oculto de una muestra con las dos marcas señaladas, y la compuerta de entrada de la LSTM. Paréntesis: profundidad real y la recuperada por la sonda lineal, con su R². Manchas: predicción y serie real en el tramo de prueba. Texto: muestras generadas por las dos redes. En el módulo Inicialización, además, los eigenvalores de la matriz recurrente (§3.2) |
-| 4. Resumen | Como en TalleCNN: métrica final, parámetros, tiempo por época y el tratamiento de no convergido y divergente. Además, la época en que cada red superó la línea base por primera vez y, en paréntesis, el acierto con longitud 2L |
+| 4. Resumen | Como en TalleCNN: métrica final, parámetros, tiempo por época y el tratamiento del divergente. Además, la época en que cada red superó la línea base por primera vez y, en paréntesis, el acierto con longitud 2L |
 
 La norma del gradiente respecto a todos los parámetros complementa al mapa de calor: el mapa muestra cómo se desvanece el gradiente a lo largo del tiempo; la curva muestra cuándo explota en conjunto. No son fenómenos simétricos, y verlos juntos en el módulo Recorte es parte de la lección.
 
@@ -194,7 +194,7 @@ Los problemas sintéticos se generan como tensores en memoria: 10,000 muestras d
 - Valores de partida: una capa recurrente, Adam con tasa 1e-3 (SGD en el módulo Recorte), lotes de 64 a 128, sin recorte salvo en los módulos Inicialización y Recorte.
 - El número de épocas es fijo por problema y se fija al medir.
 
-Divergencia: cuando una red diverge, deja de entrenar y la otra sigue. Su mapa de calor conserva las filas de las épocas válidas y marca la fila de la divergencia; en el resumen recibe el tratamiento de TalleCNN (sin números, marca roja). Es el momento central del módulo Recorte.
+Divergencia: cuando una red diverge, deja de entrenar y la otra sigue. Su mapa de calor conserva las filas de las épocas válidas y marca la fila de la divergencia; en el resumen recibe el tratamiento de TalleCNN (sin números, marca roja). Es el momento central del módulo Recorte. Una red es divergente si su pérdida es NaN o infinita, si supera 10 veces la línea base del problema, o si se multiplica por 10 de una época a la siguiente; el umbral es inicial y se revisa en la Etapa 2. No hay estados de convergido ni de no convergido: las dos redes corren las épocas fijadas, y una red atascada en la línea base termina normal y conserva sus números.
 
 CPU por defecto. Con redes tan pequeñas la GPU probablemente no gana, y en CPU las corridas son reproducibles entre máquinas: un alumno puede repetir en casa lo que vio en clase. La GPU queda como opción explícita, con aviso de que reaparece la no determinación de cuDNN que se vio en TalleCNN. Los tiempos se miden en la PCU.
 
