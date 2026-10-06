@@ -80,11 +80,16 @@ Heredadas de TalleCNN, verificadas allí:
 
 ## Documentos
 
-- `PROGRESO.md` — bitácora: decisiones que tocan varios archivos, lo
-  observado y lo que quedó sin ejercitar.
+- `DECISIONES.md` — una línea por decisión; no se poda.
+- `PROGRESO.md` — una entrada por hito.
 - `RNN_Spec.md` y `RNN_Plan.md` — de arranque, no se mantienen al día.
 
 ## Dónde estamos
 
-- Último commit: `73777e5`, documentación inicial.
-- Lo siguiente: Etapa 1 del plan, §1.1 (datos).
+- Dónde estamos: cerrada la subtarea §1.1 en el commit «Los cuatro
+  problemas como tensores, con sus líneas base»; los cuatro problemas se
+  construyen con su línea base y `experimentos/verificar_datos.py` pasa
+  entero.
+- Lo siguiente: §1.2 del plan, los modelos.
+- Abierto: en los paréntesis, la profundidad media a lo largo de la
+  cadena distingue las clases (D3); se acepta y no se corrige.
