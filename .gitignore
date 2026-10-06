@@ -1,0 +1,24 @@
+# Entorno conda y Python
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+.venv
+
+# Caché de PyTorch
+*.pt
+*.pth
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# VSCode
+.vscode/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
