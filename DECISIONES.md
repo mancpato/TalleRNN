@@ -38,3 +38,21 @@ poda.
 - **D8** — La RNN simple y la LSTM usan la inicialización por defecto de
   PyTorch, sin tocar el sesgo de la compuerta de olvido. Se revisa en la
   Etapa 2 si la LSTM no resuelve la suma con T grande.
+
+## Subtarea 1.3 — el entrenamiento del par
+
+- **D9** — En el módulo Recorte las dos redes parten de pesos idénticos:
+  se construye la red A y su estado se copia a la B. Lo único que difiere
+  entre ellas es el recorte; si partieran de pesos distintos, parte de lo
+  que el alumno viera sería la diferencia entre dos inicializaciones.
+- **D10** — La IRNN usa la desviación 0.001 solo en los pesos de entrada.
+  Su capa de salida, y la incrustación cuando hay, se copian de la RNN
+  simple, para que en el módulo Inicialización las dos redes difieran
+  solo en la capa recurrente.
+- **D11** — La divergencia por razón entre dos épocas no dispara con
+  pérdidas por debajo de `PERDIDA_MINIMA_RATIO`: una pérdida que pasa de
+  1e-8 a 1e-7 se multiplicó por diez y no es ninguna explosión. El umbral
+  no está en la especificación; se añadió aquí y es provisional.
+- **D12** — De la época en que una red diverge no se guarda copia de los
+  pesos, así que la última copia es siempre de una época válida: con
+  pesos que no son finitos la sonda no da nada que dibujar.

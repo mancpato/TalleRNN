@@ -92,6 +92,64 @@ DESVIACION_ENTRADA_IRNN = 0.001
 # secuencia (spec §7). Solo el texto.
 PROBLEMAS_TODOS_LOS_PASOS = ("texto",)
 
+# ── Entrenamiento ────────────────────────────────────────────────────────────
+# Los tres módulos. Cada uno fija qué es lo único que cambia entre las dos
+# redes del par (spec §3).
+MODULO_CELDA = "celda"
+MODULO_INICIALIZACION = "inicializacion"
+MODULO_RECORTE = "recorte"
+MODULOS = (MODULO_CELDA, MODULO_INICIALIZACION, MODULO_RECORTE)
+
+# El orden de los lotes es una permutación nueva en cada época, compartida por
+# las dos redes (spec §7). El tamaño del lote está dentro del rango que la
+# especificación propone, de 64 a 128.
+TAMANIO_LOTE = 128
+
+# Adam en los módulos Celda e Inicialización. En Recorte se usa descenso de
+# gradiente estocástico porque es el régimen en que se introdujo el recorte:
+# Adam normaliza el tamaño del paso y enmascara buena parte de la explosión
+# (spec §3.3).
+TASA_ADAM = 1e-3
+
+# ⚠️ PROVISIONALES, se calibran en la Etapa 2. La tasa del descenso de
+# gradiente estocástico y el umbral de recorte salen de §2.3, con el protocolo
+# de la especificación: la tasa se elige una vez y lo que el alumno mueve es la
+# perilla, para que la explosión aparezca por longitud y no por un
+# hiperparámetro ajustado para producirla.
+TASA_SGD_RECORTE = 0.01          # PROVISIONAL
+UMBRAL_RECORTE = 1.0             # PROVISIONAL
+
+# ⚠️ PROVISIONALES, salen de §2.2. Épocas por problema; el número es fijo y las
+# dos redes corren todas las que les tocan salvo que una diverja.
+EPOCAS = {                       # PROVISIONALES
+    "suma":       40,
+    "parentesis": 40,
+    "manchas":    200,
+    "texto":      30,
+}
+
+# Divergencia (spec §7). Una red es divergente si su pérdida no es finita, si
+# supera FACTOR_DIVERGENCIA_BASE veces la línea base del problema, o si se
+# multiplica por FACTOR_DIVERGENCIA_RATIO de una época a la siguiente.
+#
+# Hacen falta los dos detectores de explosión, y es lo que enseñó TalleCNN: el
+# de razón no puede ver una explosión que ocurre dentro de la primera época,
+# porque no hay época anterior con que comparar, y el absoluto sí dispara ahí.
+#
+# PERDIDA_MINIMA_RATIO existe para que la razón no dispare con pérdidas
+# diminutas: una pérdida que pasa de 1e-8 a 1e-7 se multiplicó por diez y no es
+# ninguna explosión. No está en la especificación; se añadió aquí.
+FACTOR_DIVERGENCIA_BASE = 10.0   # PROVISIONAL
+FACTOR_DIVERGENCIA_RATIO = 10.0  # PROVISIONAL
+PERDIDA_MINIMA_RATIO = 1e-3      # PROVISIONAL
+
+# Estados en que termina una red. No hay parada por convergencia ni estado de
+# no convergido: las dos corren las épocas fijadas, y una red atascada en la
+# línea base termina normal y conserva sus números (spec §7).
+ESTADO_ACTIVA = "activa"
+ESTADO_DIVERGENTE = "divergente"
+ESTADO_TERMINADA = "terminada"
+
 # ── Suma ─────────────────────────────────────────────────────────────────────
 # Línea base teórica: error cuadrático medio de predecir siempre la media de
 # la suma, que es 1. Ese error es la varianza de la suma de dos uniformes

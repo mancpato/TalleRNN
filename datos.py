@@ -47,7 +47,10 @@ def _semilla_derivada(semilla: int, perilla: int, conjunto: str) -> int:
     return int.from_bytes(hashlib.sha256(crudo).digest()[:8], "big") % (2**63)
 
 
-def _generador(semilla: int, perilla: int, conjunto: str) -> torch.Generator:
+def generador(semilla: int, perilla: int, conjunto: str) -> torch.Generator:
+    """Generador propio de un conjunto. Lo usan los cuatro problemas y también
+    `entrenamiento.py` para la permutación de cada época, que debe depender de
+    la terna y no de un contador suelto."""
     g = torch.Generator()
     g.manual_seed(_semilla_derivada(semilla, perilla, conjunto))
     return g
@@ -97,9 +100,9 @@ def cargar_suma(semilla: int, pasos: int) -> DatosSuma:
         raise ValueError(f"la suma necesita al menos 2 pasos; se pidió T={pasos}")
 
     ent_e, obj_e = _construir_suma(
-        config.N_ENTRENAMIENTO, pasos, _generador(semilla, pasos, "suma/entrenamiento"))
+        config.N_ENTRENAMIENTO, pasos, generador(semilla, pasos, "suma/entrenamiento"))
     ent_p, obj_p = _construir_suma(
-        config.N_PRUEBA_SINTETICOS, pasos, _generador(semilla, pasos, "suma/prueba"))
+        config.N_PRUEBA_SINTETICOS, pasos, generador(semilla, pasos, "suma/prueba"))
     return DatosSuma(ent_e, obj_e, ent_p, obj_p, config.LINEA_BASE_SUMA, pasos)
 
 # ── Paréntesis balanceados ───────────────────────────────────────────────────
@@ -503,10 +506,10 @@ def cargar_parentesis(semilla: int, longitud: int) -> DatosParentesis:
     plan = _plan_parentesis(longitud)
     ent_e, obj_e = _construir_parentesis(
         config.N_ENTRENAMIENTO, longitud,
-        _generador(semilla, longitud, "parentesis/entrenamiento"))
+        generador(semilla, longitud, "parentesis/entrenamiento"))
     ent_p, obj_p = _construir_parentesis(
         config.N_PRUEBA_SINTETICOS, longitud,
-        _generador(semilla, longitud, "parentesis/prueba"))
+        generador(semilla, longitud, "parentesis/prueba"))
     return DatosParentesis(
         ent_e, obj_e, ent_p, obj_p,
         config.LINEA_BASE_PARENTESIS_ACIERTO,
@@ -837,4 +840,4 @@ def generador_texto(semilla: int, pasos: int, epoca: int) -> torch.Generator:
     época entra en la semilla derivada para que cada época vea ventanas
     distintas y la corrida siga siendo reproducible: repetir semilla, perilla y
     época da exactamente las mismas ventanas."""
-    return _generador(semilla, pasos, f"texto/entrenamiento/{epoca}")
+    return generador(semilla, pasos, f"texto/entrenamiento/{epoca}")

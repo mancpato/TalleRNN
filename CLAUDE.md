@@ -86,12 +86,13 @@ Heredadas de TalleCNN, verificadas allí:
 
 ## Dónde estamos
 
-- Dónde estamos: cerrada la subtarea §1.2 sobre el commit `5de7e15`.
-  Las tres redes se construyen con el número de parámetros de la
-  especificación y `experimentos/verificar_modelos.py` pasa entero: la
-  solución a mano de la suma da un error máximo de 1.2e-07 con T=200.
-- Lo siguiente: §1.3 del plan, el entrenamiento del par.
-- Abierto: en los paréntesis, la profundidad media a lo largo de la
-  cadena distingue las clases (D3); se acepta y no se corrige. La tabla
-  de §3.1 de `RNN_Spec.md` da los conteos del texto con el vocabulario
-  estimado y ya no corresponde (D6).
+- Dónde estamos: cerrada la subtarea §1.3 sobre el commit `0de8b9c`. El
+  par entrena una época a la vez en los cuatro problemas y los tres
+  módulos, y `experimentos/verificar_entrenamiento.py` pasa entero: la
+  corrida se repite, en Recorte las dos redes solo difieren en el
+  recorte, la red que revienta no arrastra a la otra y la copia de pesos
+  de una época no se mueve.
+- Lo siguiente: §1.4 del plan, la sonda del gradiente paso a paso.
+- Abierto: la tasa del descenso de gradiente estocástico, el umbral de
+  recorte, las épocas por problema y los umbrales de divergencia están
+  en `config.py` como provisionales y se calibran en la Etapa 2.
