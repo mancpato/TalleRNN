@@ -78,6 +78,22 @@ Heredadas de TalleCNN, verificadas allí:
 - GNOME avisa "no responde" si una carga larga no cede un fotograma
   entre fases (I36).
 
+Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
+
+- Un gancho sobre la salida de la capa recurrente completa da exactamente
+  cero en todos los pasos menos el último: para la autodiferenciación la
+  capa es una sola operación y las salidas intermedias no están en el
+  camino por donde llegó la pérdida. Es la razón de ser de la sonda.
+- `nn.LSTM` devuelve h_t y c_t como dos salidas de la misma operación, no
+  una derivada de la otra. La celda del último paso no está en el camino
+  de una pérdida calculada desde h_T, así que `autograd.grad` falla sobre
+  ella sin `allow_unused=True` y su gradiente es cero. Se esperaba que
+  estuviera en el grafo.
+- Con ReLU, las diferencias finitas no sirven de referencia en las
+  unidades cuyo estado es del orden de la perturbación: la función tiene
+  un codo en cero y la diferencia centrada promedia dos derivadas
+  distintas. En la IRNN recién construida fueron 90 componentes de 5120.
+
 ## Documentos
 
 - `DECISIONES.md` — una línea por decisión; no se poda.
@@ -86,13 +102,13 @@ Heredadas de TalleCNN, verificadas allí:
 
 ## Dónde estamos
 
-- Dónde estamos: cerrada la subtarea §1.3 sobre el commit `0de8b9c`. El
-  par entrena una época a la vez en los cuatro problemas y los tres
-  módulos, y `experimentos/verificar_entrenamiento.py` pasa entero: la
-  corrida se repite, en Recorte las dos redes solo difieren en el
-  recorte, la red que revienta no arrastra a la otra y la copia de pesos
-  de una época no se mueve.
-- Lo siguiente: §1.4 del plan, la sonda del gradiente paso a paso.
+- Dónde estamos: cerrada la subtarea §1.4 sobre el commit `612afef`. La
+  sonda da la norma del gradiente respecto a h_t, y a c_t en la LSTM, y
+  `experimentos/verificar_sonda.py` pasa entero: coincide con
+  diferencias finitas con un error relativo de 1.7e-07 en el peor caso,
+  y el gancho sobre la capa completa da cero donde la sonda no.
+- Lo siguiente: §1.5 del plan, el arnés de consola `experimentos/par.py`,
+  con el que se cierra el hito 1.
 - Abierto: la tasa del descenso de gradiente estocástico, el umbral de
   recorte, las épocas por problema y los umbrales de divergencia están
   en `config.py` como provisionales y se calibran en la Etapa 2.

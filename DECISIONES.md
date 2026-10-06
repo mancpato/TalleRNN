@@ -56,3 +56,18 @@ poda.
 - **D12** — De la época en que una red diverge no se guarda copia de los
   pesos, así que la última copia es siempre de una época válida: con
   pesos que no son finitos la sonda no da nada que dibujar.
+
+## Subtarea 1.4 — la sonda
+
+- **D13** — La pérdida de la sonda se suma sobre las muestras del lote en
+  lugar de promediarse, para que el valor de g_t no dependa del tamaño
+  del lote de sonda. Con la media, cada muestra aportaría su gradiente
+  dividido entre 64 y el mapa entero se desplazaría al cambiar el tamaño
+  del lote.
+- **D14** — El lote de sonda son las primeras 64 muestras del conjunto de
+  prueba, siempre las mismas: si cambiaran, la fila del mapa de una época
+  no sería comparable con la de la anterior.
+- **D15** — g_t para la celda del último paso vale cero y se reporta así.
+  Es el gradiente que llega desde los pasos posteriores, y a c_T no llega
+  ninguno. Afecta a la última columna del mapa de la celda, que la
+  Etapa 4 tendrá que dibujar sabiéndolo.
