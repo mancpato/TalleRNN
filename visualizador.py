@@ -106,10 +106,13 @@ class PeticionVisual(NamedTuple):
 class ResultadoRed(NamedTuple):
     """La sonda de una red en una época.
 
-    `sonda` es el diccionario que devuelve `sonda.calcular`: la norma del
-    gradiente respecto al estado oculto en cada paso, y en la LSTM también
-    respecto a la celda. Es `None` cuando esa red no tenía copia en esta época o
-    cuando el cálculo falló, y para distinguir los dos casos está `error`."""
+    `sonda` lleva la norma del gradiente respecto al estado oculto en cada paso
+    y, en la LSTM, también respecto a la celda, como {"h": tupla de números,
+    "c": tupla o None}. Son números y no tensores a propósito: así el paquete
+    cruza la frontera sin arrastrar PyTorch, y quien lo dibuja no tiene que
+    importar torch para leerlo. Es `None` cuando esa red no tenía copia en esta
+    época o cuando el cálculo falló, y para distinguir los dos casos está
+    `error`."""
     indice:   int
     etiqueta: str
     sonda:    Optional[dict]
@@ -158,9 +161,11 @@ def calcular_paquete(peticion: PeticionVisual) -> PaqueteVisual:
                     f"los pesos ya movidos a la CPU")
             resultado = sonda.calcular(red, peticion.entrada,
                                        peticion.objetivo, peticion.problema)
-            resultados.append(ResultadoRed(indice=entrada.indice,
-                                           etiqueta=entrada.etiqueta,
-                                           sonda=resultado, error=None))
+            resultados.append(ResultadoRed(
+                indice=entrada.indice, etiqueta=entrada.etiqueta,
+                sonda={clave: (tuple(v.tolist()) if v is not None else None)
+                       for clave, v in resultado.items()},
+                error=None))
         except Exception as e:
             print(f"[visual] época {peticion.epoca}, red {entrada.etiqueta}: "
                   f"sin sonda por error — {e!r}")

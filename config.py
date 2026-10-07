@@ -317,7 +317,8 @@ SEPARACION_GRAFICAS_PANEL2 = 22   # píxeles entre las dos, para el eje de arrib
 # ("1.23e-3" en la escala logarítmica).
 MARGEN_IZQ_PANEL2 = 62
 MARGEN_DER_PANEL2 = 12
-MARGEN_SUP_PANEL2 = 10
+MARGEN_SUP_PANEL2 = 34          # dos filas de leyenda sobre la gráfica de arriba
+MARGEN_SUP_GRAFICA_BAJA = 18    # una fila sobre la del gradiente
 MARGEN_INF_PANEL2 = 20
 
 # Lo que se descuenta del panel para que la lista de dibujo no se salga por el
@@ -379,3 +380,91 @@ TEXTO_DIVERGIO = "divergió"
 TITULO_GRAFICA_PERDIDA = "pérdida de prueba"
 TITULO_GRAFICA_GRADIENTE = "norma del gradiente (mediana por época)"
 TEXTO_PANEL2_SIN_DATOS = "sin épocas todavía"
+
+# ── El panel de curvas: correcciones vistas en pantalla ─────────────────────
+# El eje de la pérdida va de cero a la línea base del problema por este factor,
+# y es fijo en toda la corrida. Lo que se sale por arriba se marca en el borde.
+# Antes seguía a las curvas, y con la semilla 6226 y T=100, donde ninguna red
+# baja, el eje se ajustaba al intervalo de 0.1628 a 0.1700: el ruido llenaba la
+# gráfica y se leía como oscilación.
+FACTOR_TECHO_PERDIDA = 1.12
+
+# Cuántas marcas se admiten en el eje vertical antes de espaciarlas más. En
+# escala logarítmica las marcas caen en la serie 1, 2, 5 por década, y con un
+# rango de doce décadas la serie daría treinta y seis.
+MAX_MARCAS_EJE_Y = 8
+
+# Tamaño de la marca triangular con que se señala, en el borde superior, una
+# época cuyo valor se sale por arriba del eje.
+LADO_MARCA_FUERA = 5.0
+
+# ── El mapa de gradiente ────────────────────────────────────────────────────
+# El panel 1 lleva un mapa de calor por red, uno encima del otro con el eje de
+# los pasos alineado, y debajo una gráfica con g_t de la época actual de las dos
+# redes (spec §5).
+PROP_MAPAS_PANEL1 = 0.70    # alto de los dos mapas sobre el total del panel
+SEPARACION_MAPAS = 26       # píxeles entre un mapa y el siguiente
+
+MARGEN_IZQ_PANEL1 = 62
+MARGEN_DER_PANEL1 = 12
+MARGEN_SUP_PANEL1 = 34      # cabe la banda de títulos y leyendas
+MARGEN_INF_PANEL1 = 20
+
+# El rango de la escala de color, en log10 de g_t. Es común a las dos redes y
+# fijo durante la corrida, para que dos filas de dos mapas distintos con el
+# mismo color signifiquen lo mismo.
+#
+# De dónde salen estos dos números. Medidos por Claude Code en la suma con el
+# módulo Celda, en las tres corridas de 40 épocas que decidieron el rango
+# (T=100 con semilla 0, T=10 con semilla 0, y T=100 con semilla 6226):
+#
+# - el techo. El mayor log10 g_t observado en las tres corridas es 0.31, así que
+#   con el techo en 0.5 no satura ningún valor por arriba y el color más claro
+#   queda reservado para la señal que llega entera al último paso.
+# - el piso. Con el piso en -12 la LSTM satura el 1.0 % de sus valores con T=100
+#   y la RNN simple el 34.7 %, que es justo su parte apagada: con T=100 el
+#   primer paso de la RNN simple vale cero exacto o 1e-20 en todas las épocas,
+#   mientras que el de la LSTM vale 1e-10 antes de despegar y 1e-1 después, así
+#   que el piso tiene que dejar dentro ese recorrido para que el encendido de
+#   las épocas 21 a 25 se vea. Con el piso en -10 la LSTM saturaría del 6.6 al
+#   10.2 % y taparía parte de ese recorrido; con el piso en -20 no saturaría
+#   nada, pero su recorrido útil se quedaría en el 55 % de la escala y la
+#   gradación se perdería. Con T=10 ningún valor de ninguna de las dos redes
+#   llega al piso, así que los dos mapas salen encendidos en todos los pasos.
+PISO_MAPA_GRADIENTE = -12.0
+TECHO_MAPA_GRADIENTE = 0.5
+
+# La rampa de color del mapa, de morado oscuro a amarillo claro. Crece en
+# claridad de punta a punta, así que el orden de los valores se lee sin
+# consultar la leyenda.
+PALETA_GRADIENTE = (
+    (40, 10, 70),
+    (55, 70, 135),
+    (35, 140, 140),
+    (120, 195, 90),
+    (250, 230, 60),
+)
+
+# El color de un g_t que vale exactamente cero, distinto de cualquiera de la
+# rampa. Cero exacto quiere decir que el gradiente cayó por debajo de lo
+# representable en 32 bits, y es una cosa distinta de ser pequeño.
+COLOR_CERO_EXACTO = (230, 60, 160, 255)
+
+# El tamaño de las dos texturas del mapa, una por red. Se crean una sola vez con
+# el mayor tamaño que cualquier problema puede necesitar y después se dibuja
+# solo el trozo que toca: recrear una textura con el mismo nombre es lo que en
+# TalleCNN lanzaba "Alias already exists" (I26).
+ANCHO_TEXTURA_MAPA = 200    # el mayor T de todas las perillas
+ALTO_TEXTURA_MAPA = 201     # las mayores épocas de un problema, más la cero
+
+# Los dos estados de la LSTM entre los que elige el selector del mapa.
+ESTADO_OCULTO = "h"
+ESTADO_CELDA = "c"
+ETIQUETAS_ESTADO = {ESTADO_OCULTO: "estado oculto h",
+                    ESTADO_CELDA: "celda c"}
+
+TITULO_PANEL1_MAPA = "gradiente de la pérdida respecto a {estado}, log10"
+TITULO_GRAFICA_GT = "g_t de la época {epoca}"
+TEXTO_LEYENDA_CERO = "cero exacto"
+TEXTO_FACTOR_PASO = "×{factor:.2f} por paso (t={inicio} a {fin})"
+TEXTO_PANEL1_SIN_DATOS = "sin filas todavía"

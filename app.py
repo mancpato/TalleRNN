@@ -86,7 +86,9 @@ class EstadoMotor:
         self.etiquetas = ("", "")
         self.recortes = ((False, 0.0), (False, 0.0))
         self.referencias = ()
+        self.linea_base = 0.0
         self.epocas_max = 0
+        self.perilla_cargada = 0
 
         # Las filas del mapa del gradiente que ya se han calculado,
         # {época: tupla de ResultadoRed}. Todavía no se dibujan; es lo que la
@@ -183,7 +185,14 @@ def cargar_par(entre_fases=None) -> None:
     motor.etiquetas = tuple(e.etiqueta for e in motor.par.redes)
     motor.recortes = tuple((e.recorta, e.umbral) for e in motor.par.redes)
     motor.referencias = _referencias_del_problema()
+    motor.linea_base = motor.par.linea_base_perdida
     motor.epocas_max = motor.par.epocas_max
+    # La perilla con que se construyó el par, que es el número de pasos de la
+    # secuencia y por tanto el ancho del mapa de gradiente. Se copia aquí y no
+    # se lee de `motor.perilla`, que es la que el alumno tiene elegida: entre
+    # que la cambia y que el par se rehace pasa un fotograma, y el mapa dibujado
+    # con un ancho que no es el de sus datos los desplazaría.
+    motor.perilla_cargada = motor.perilla
     _ultima_clave_publicada = None
 
     print(f"[par] {motor.problema} · {config.NOMBRE_PERILLA[motor.problema]}="

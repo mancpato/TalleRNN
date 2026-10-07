@@ -5,8 +5,10 @@ marcas y etiquetas, recorte de una curva contra la banda visible, paso de
 coordenadas de datos a píxeles y troceado de una línea en guiones.
 
 No importa `torch` ni `dearpygui`, y esa frontera es lo que permite ejercer
-todo esto desde la consola sin abrir ventana y sin cargar PyTorch. Aquí no se
-dibuja: se calcula dónde va cada cosa, y quien llama a Dear PyGui es `ui.py`.
+todo esto desde la consola sin abrir ventana y sin cargar PyTorch. Sí importa
+`numpy`, que hace falta para componer los píxeles de la textura del mapa de
+calor y que no arrastra ninguna de las dos. Aquí no se dibuja: se calcula dónde
+va cada cosa, y quien llama a Dear PyGui es `ui.py`.
 
 Buena parte está portada de TalleCNN, donde el panel de curvas se calibró en
 pantalla a lo largo de varias subtareas. Lo que cambia para TalleRNN va dicho
@@ -15,6 +17,8 @@ en el comentario de cada función.
 
 import math
 from typing import NamedTuple
+
+import numpy as np
 
 import config
 
@@ -40,17 +44,25 @@ def dos_areas(ancho: int, alto: int) -> tuple:
     borde.
 
     El reparto del alto deja una separación entre las dos: ahí van el eje
-    horizontal de la de arriba con sus etiquetas y el título de la de abajo."""
+    horizontal de la de arriba con sus etiquetas y el título de la de abajo.
+
+    Los dos márgenes superiores son distintos, y no es un descuido. Encima de
+    cada área va una banda con su título y sus leyendas, y la de arriba lleva
+    dos filas —el título con la leyenda de las dos redes, y debajo las dos
+    rectas de referencia con su valor y su nombre— mientras la de abajo lleva
+    una sola. Las leyendas están fuera del área porque dentro las tapaban las
+    curvas: con T=100 la curva de la RNN simple corre pegada a la línea base de
+    punta a punta, justo por donde pasaban el título y los rótulos de las
+    rectas."""
     separacion = config.SEPARACION_GRAFICAS_PANEL2
     alto_util = alto - separacion
     alto_arriba = int(alto_util * config.PROP_GRAFICA_PERDIDA)
-    alto_abajo = alto_util - alto_arriba
 
     x0 = config.MARGEN_IZQ_PANEL2
     x1 = ancho - config.MARGEN_DER_PANEL2
     arriba_y0 = config.MARGEN_SUP_PANEL2
     arriba_y1 = alto_arriba - config.MARGEN_INF_PANEL2
-    abajo_y0 = alto_arriba + separacion + config.MARGEN_SUP_PANEL2
+    abajo_y0 = alto_arriba + separacion + config.MARGEN_SUP_GRAFICA_BAJA
     abajo_y1 = alto - config.MARGEN_INF_PANEL2
 
     if x1 <= x0 or arriba_y1 <= arriba_y0 or abajo_y1 <= abajo_y0:
@@ -142,13 +154,6 @@ def marcas_eje_x(rango: int) -> tuple:
         redondo = 10
     paso = max(1, int(round(redondo * potencia)))
     return tuple(range(0, rango + 1, paso))
-
-
-def marcas_eje_y(suelo: float, techo: float, divisiones: int) -> tuple:
-    """Las marcas del eje vertical: `divisiones` + 1 valores repartidos por
-    igual entre el suelo y el techo."""
-    paso = (techo - suelo) / divisiones
-    return tuple(suelo + paso * i for i in range(divisiones + 1))
 
 
 def etiqueta_eje_y(valor: float, paso: float) -> str:
@@ -309,3 +314,243 @@ def trocear_en_guiones(puntos_px, largo: float, hueco: float) -> list:
             posicion += paso
             recorrido += paso
     return segmentos
+
+
+def techo_perdida(linea_base: float) -> float:
+    """El techo del eje de la pérdida: un poco más que la línea base del
+    problema.
+
+    El eje de la pérdida es fijo en toda la corrida y no sigue a las curvas, al
+    revés que el de la norma del gradiente. La razón se vio en pantalla: con la
+    semilla 6226 y T=100 ninguna de las dos redes baja de la línea base, y un
+    eje que sigue a las curvas se ajustaba al intervalo de 0.1628 a 0.1700, con
+    lo que el ruido de la pérdida llenaba la gráfica y se leía como si las redes
+    oscilaran. Con el eje fijo, esa corrida se ve como lo que es: dos curvas
+    pegadas a la línea base que no se mueven.
+
+    Lo que se sale por arriba no se pierde: el dibujo lo marca en el borde
+    superior, para que una pérdida que explota en el módulo Recorte se vea aunque
+    su valor no quepa."""
+    if linea_base <= 0:
+        raise RuntimeError(
+            f"techo_perdida necesita una línea base positiva: {linea_base}")
+    return linea_base * config.FACTOR_TECHO_PERDIDA
+
+
+def marcas_eje_y_lineal(suelo: float, techo: float) -> tuple:
+    """Las marcas del eje vertical en escala lineal, repartidas por igual."""
+    paso = (techo - suelo) / config.DIVISIONES_REJILLA_PANEL2
+    return tuple(suelo + paso * i
+                 for i in range(config.DIVISIONES_REJILLA_PANEL2 + 1))
+
+
+def marcas_eje_y_log(suelo: float, techo: float) -> tuple:
+    """Las marcas del eje vertical en escala logarítmica, en los valores de la
+    serie 1, 2, 5 por década que caigan dentro del rango.
+
+    Reparte las marcas por igual, que es lo que vale para la escala lineal, da
+    en la logarítmica valores que no se leen: con un rango de 0.1 a 0.4 salían
+    0.103, 0.211 y 0.431, que es lo que Miguel vio en pantalla. En logarítmica
+    las marcas tienen que caer en números redondos, y los redondos son las
+    potencias de diez y sus mitades y quintos.
+
+    Si la serie 1, 2, 5 da más marcas de las que caben, se pasa a solo potencias
+    de diez, y si todavía son muchas, se toma una cada varias décadas. Un rango
+    de doce décadas, que es el del mapa del gradiente, acaba con una marca cada
+    dos o tres."""
+    if techo <= suelo:
+        raise RuntimeError(
+            f"marcas_eje_y_log necesita techo mayor que suelo: {suelo}, {techo}")
+
+    def candidatos(mantisas, cada: int):
+        marcas = []
+        decada = math.floor(suelo) - 1
+        while decada <= math.ceil(techo):
+            if (decada - math.floor(suelo)) % cada == 0:
+                for m in mantisas:
+                    valor = math.log10(m) + decada
+                    if suelo <= valor <= techo:
+                        marcas.append(valor)
+            decada += 1
+        return tuple(marcas)
+
+    marcas = candidatos((1.0, 2.0, 5.0), 1)
+    if len(marcas) <= config.MAX_MARCAS_EJE_Y:
+        return marcas
+    for cada in range(1, 20):
+        marcas = candidatos((1.0,), cada)
+        if len(marcas) <= config.MAX_MARCAS_EJE_Y:
+            return marcas
+    return marcas
+
+
+def factor_por_paso(serie):
+    """La tasa de decaimiento de g_t a lo largo de la secuencia, como factor por
+    paso: 10 elevado a la pendiente del ajuste por mínimos cuadrados de log10
+    g_t contra t.
+
+    Devuelve (factor, primer paso ajustado, último paso ajustado), o None si no
+    hay con qué ajustar.
+
+    Se da como factor y no como pendiente porque es el lenguaje de la lección:
+    la señal se multiplica por un número al pasar de un paso al siguiente. Un
+    factor de 1.6 quiere decir que avanzar un paso multiplica g_t por 1.6, o lo
+    que es lo mismo, que retroceder un paso la divide por 1.6; eso es el
+    gradiente que se desvanece. Un factor de 1.00 quiere decir que la señal
+    llega igual de lejos a todos los pasos, que es lo que hace la LSTM cuando
+    resuelve el problema. Medido en la suma con T=100 y semilla 0: la RNN simple
+    se queda en 1.6 las cuarenta épocas y la LSTM pasa de 1.25 a 1.00 en la
+    época 26, que es cuando su curva despega.
+
+    Los ceros exactos se excluyen del ajuste, porque su logaritmo no existe; por
+    eso la función devuelve el primer y el último paso que entraron, para que la
+    pantalla pueda decir sobre qué tramo se ajustó. `serie` son los valores de
+    g_t en orden, empezando por el paso 1."""
+    puntos = [(t + 1, math.log10(v)) for t, v in enumerate(serie)
+              if math.isfinite(v) and v > 0.0]
+    if len(puntos) < 2:
+        return None
+    n = len(puntos)
+    media_t = sum(t for t, _ in puntos) / n
+    media_y = sum(y for _, y in puntos) / n
+    covarianza = sum((t - media_t) * (y - media_y) for t, y in puntos)
+    varianza = sum((t - media_t) ** 2 for t, _ in puntos)
+    if varianza == 0:
+        return None
+    return 10 ** (covarianza / varianza), puntos[0][0], puntos[-1][0]
+
+
+# ── La paleta del mapa de gradiente ──────────────────────────────────────────
+
+def _interpolar_paleta(puntos_control, n: int):
+    """Una tabla de n colores interpolando linealmente entre los puntos de
+    control, cada uno (R, G, B) de 0 a 255. Devuelve un array (n, 3) de floats
+    de 0 a 1, que es como Dear PyGui quiere los píxeles de una textura."""
+    control = np.array(puntos_control, dtype=np.float32) / 255.0
+    posiciones = np.linspace(0.0, 1.0, len(control))
+    destino = np.linspace(0.0, 1.0, n)
+    return np.stack([np.interp(destino, posiciones, control[:, canal])
+                     for canal in range(3)], axis=1)
+
+
+def tabla_color_gradiente(n: int = 256):
+    """La tabla de color del mapa de gradiente, del piso de la escala al techo.
+
+    Va de un morado muy oscuro a un amarillo claro, pasando por azul, verde y
+    naranja. Es una rampa que crece en claridad de punta a punta, así que el
+    orden de los valores se lee sin tener que consultar la leyenda y se sigue
+    leyendo en una copia en blanco y negro o para quien no distingue el rojo del
+    verde; una rampa de un solo tono no daría tanto contraste entre dos valores
+    cercanos."""
+    return _interpolar_paleta(config.PALETA_GRADIENTE, n)
+
+
+def mapa_a_rgba(filas, piso: float, techo: float, ancho: int, alto: int):
+    """Convierte las filas de la sonda en los píxeles de la textura del mapa de
+    calor.
+
+    `filas` es una lista con una entrada por época, de la cero hacia abajo: una
+    secuencia de g_t, o None si esa época no tiene fila —la época en que una red
+    diverge no la tiene, porque de ella no se guarda copia de los pesos—.
+    Devuelve un array (alto, ancho, 4) de floats de 0 a 1 en el tamaño que se le
+    pide, que es el de la textura entera; lo que sobra queda transparente.
+
+    Transparente y no de un color: así las épocas que todavía no se han
+    entrenado se ven del fondo de la gráfica y el mapa crece hacia abajo a la
+    vista, en lugar de aparecer sobre un bloque de color que no significa nada.
+
+    Un g_t que vale exactamente cero lleva un color propio, el de la leyenda, y
+    no el del piso de la escala. Cero exacto quiere decir que el gradiente cayó
+    por debajo de lo que un número de 32 bits puede representar, que es una cosa
+    distinta de ser pequeño: en la RNN simple con T=100 el primer paso vale cero
+    exacto desde la época 2 hasta la 16, y eso se discute en clase (D41).
+
+    El valor se mete en la escala antes de pasar a color, así que lo que queda
+    por debajo del piso o por encima del techo se dibuja con el color del
+    extremo. Cuánto satura con el rango elegido está medido y escrito en
+    `config.PISO_MAPA_GRADIENTE`."""
+    tabla = tabla_color_gradiente()
+    pixeles = np.zeros((alto, ancho, 4), dtype=np.float32)
+    color_cero = np.array(config.COLOR_CERO_EXACTO[:3],
+                          dtype=np.float32) / 255.0
+
+    for indice, fila in enumerate(filas):
+        if indice >= alto or fila is None:
+            continue
+        valores = np.asarray(fila, dtype=np.float64)
+        n = min(len(valores), ancho)
+        if n == 0:
+            continue
+        valores = valores[:n]
+
+        es_cero = valores <= 0.0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            logaritmos = np.log10(np.where(es_cero, 1.0, valores))
+        posicion = (logaritmos - piso) / (techo - piso)
+        posicion = np.clip(posicion, 0.0, 1.0)
+        indices = (posicion * (len(tabla) - 1)).astype(np.int32)
+
+        pixeles[indice, :n, :3] = tabla[indices]
+        pixeles[indice, :n, 3] = 1.0
+        # Los no finitos no son dibujables y se dejan transparentes: no debería
+        # haberlos, porque de la época en que una red diverge no se guarda copia
+        # y por tanto no se sondea, pero un hueco transparente es mejor que un
+        # color falso.
+        no_finitos = ~np.isfinite(valores)
+        pixeles[indice, :n][es_cero & ~no_finitos, :3] = color_cero
+        pixeles[indice, :n][no_finitos, 3] = 0.0
+    return pixeles
+
+
+def tres_areas_panel1(ancho: int, alto: int) -> tuple:
+    """Las tres áreas del panel del gradiente: el mapa de la red A, el de la red
+    B y, debajo, la gráfica de g_t de la época actual.
+
+    Devuelve (mapa A, mapa B, gráfica). Los dos mapas miden lo mismo y empiezan
+    y acaban en la misma x, que es lo que hace que el mismo paso de las dos
+    redes caiga en la misma columna; esa alineación es la razón de ser de la
+    disposición (D39).
+
+    Encima de cada mapa cabe una fila de texto con el nombre de su red, y encima
+    del primero dos: el título con el estado que se mira y la leyenda de la
+    escala de color. Lanza RuntimeError si alguna de las tres no cabe, como la
+    geometría del panel de curvas."""
+    separacion = config.SEPARACION_MAPAS
+    alto_mapas = int((alto - separacion) * config.PROP_MAPAS_PANEL1)
+    alto_mapa = (alto_mapas - separacion) // 2
+
+    x0 = config.MARGEN_IZQ_PANEL1
+    x1 = ancho - config.MARGEN_DER_PANEL1
+    a_y0 = config.MARGEN_SUP_PANEL1
+    a_y1 = a_y0 + alto_mapa - config.MARGEN_SUP_PANEL1
+    b_y0 = a_y1 + separacion
+    b_y1 = b_y0 + (a_y1 - a_y0)
+    gt_y0 = b_y1 + separacion + config.ALTO_LINEA_ROTULO
+    gt_y1 = alto - config.MARGEN_INF_PANEL1
+
+    if x1 <= x0 or a_y1 <= a_y0 or gt_y1 <= gt_y0:
+        raise RuntimeError(
+            f"las tres gráficas del panel del gradiente no caben en una lista "
+            f"de {ancho}×{alto} px: quedarían de {x1 - x0:.0f} px de ancho, "
+            f"los mapas de {a_y1 - a_y0:.0f} px de alto y la gráfica de "
+            f"{gt_y1 - gt_y0:.0f} px")
+    return (AreaGrafica(x0, a_y0, x1, a_y1),
+            AreaGrafica(x0, b_y0, x1, b_y1),
+            AreaGrafica(x0, gt_y0, x1, gt_y1))
+
+
+def y_de_fila(area: AreaGrafica, epoca: int, filas: int) -> float:
+    """La y en píxeles del centro de la franja que le toca a una época en un
+    mapa de calor.
+
+    El mapa tiene una fila por época más la de la época cero, y la de la época
+    cero es la de arriba: la época n cae en la franja n contando desde arriba
+    desde cero. El centro y no el borde, porque es donde va la marca de la
+    divergencia y donde se alinea la etiqueta del eje; una marca en el borde se
+    leería como si fuera de la fila de al lado."""
+    if filas < 1:
+        raise RuntimeError(f"un mapa necesita al menos una fila: {filas}")
+    if not 0 <= epoca < filas:
+        raise RuntimeError(
+            f"la época {epoca} no cae en un mapa de {filas} filas")
+    return area.y0 + (epoca + 0.5) * (area.y1 - area.y0) / filas

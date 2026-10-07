@@ -27,6 +27,8 @@ funciones de petición, y lo que el clic dejara en el widget lo deshace la
 sincronización del fotograma siguiente.
 """
 
+import math
+
 import dearpygui.dearpygui as dpg
 
 import app as orq
@@ -449,6 +451,7 @@ def construir_ventana_raiz(entre_fases=None) -> dict:
                             config.TITULO_PANEL4)
 
     construir_panel2()
+    construir_panel1()
 
     construir_zona_aviso(config.TAG_PANEL4, g["ancho_der"])
 
@@ -691,226 +694,233 @@ def sincronizar_panel2() -> None:
     _dibujar_panel2(area_perdida, area_gradiente)
 
 
-# ── El dibujo ────────────────────────────────────────────────────────────────
+# ── El dibujo del panel de curvas ────────────────────────────────────────────
 # El orden en que se crean las primitivas es el orden en que Dear PyGui las
 # pinta, de abajo arriba: el fondo, la rejilla, los ejes, las etiquetas, las
 # rectas de referencia, las marcas de divergencia y, encima de todo, las curvas
-# de las dos redes.
+# de las dos redes. Las leyendas y los títulos no van dentro del área sino en
+# una banda encima: dentro, las curvas los tapaban.
 
-def _marco(area, rango_x: int, suelo: float, techo: float, etiqueta_y,
-           titulo: str) -> None:
-    """El fondo, la rejilla, los dos ejes, sus etiquetas y el título de una
-    gráfica. Lo comparten las dos, que solo difieren en cómo se rotula el eje
-    vertical."""
-    dl = TAG_DIBUJO_PANEL2
-    tam = config.TAM_TEXTO_ROTULO
+def _texto(x, y, texto, color, parent) -> None:
+    """Una línea de texto al tamaño de los rótulos, que es el único tamaño al
+    que el ancho y el alto de un carácter están medidos. A cualquier otro,
+    centrar y alinear dejaría de tener fundamento."""
+    dpg.draw_text((x, y), texto, color=color, size=config.TAM_TEXTO_ROTULO,
+                  parent=parent)
+
+
+def _marco(area, rango_x: int, suelo: float, techo: float, marcas_y,
+           etiqueta_y, parent) -> None:
+    """El fondo, la rejilla, los dos ejes y sus etiquetas. Lo comparten todas
+    las gráficas, que solo difieren en dónde caen las marcas del eje vertical y
+    en cómo se rotulan.
+
+    Las marcas llegan ya calculadas porque no se eligen igual en las dos
+    escalas: en lineal se reparten por igual, y en logarítmica caen en la serie
+    1, 2, 5 por década, que es la que da números que se leen."""
     ancho_char = config.ANCHO_CHAR_ROTULO
     alto_linea = config.ALTO_LINEA_ROTULO
     sep = config.SEPARACION_ETIQUETA_EJE
 
     dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
                        color=config.COLOR_FONDO_GRAFICA,
-                       fill=config.COLOR_FONDO_GRAFICA, parent=dl)
+                       fill=config.COLOR_FONDO_GRAFICA, parent=parent)
 
-    marcas_y = visual.marcas_eje_y(suelo, techo,
-                                   config.DIVISIONES_REJILLA_PANEL2)
     marcas_x = visual.marcas_eje_x(rango_x)
-    # La rejilla salta la primera marca de cada eje: ahí van los ejes mismos.
-    for valor in marcas_y[1:]:
+    for valor in marcas_y:
         _, y = visual.punto_a_pixel(0, valor, area, rango_x, suelo, techo)
+        if y <= area.y0 or y >= area.y1:
+            continue           # ahí va un borde del marco, no una línea más
         dpg.draw_line((area.x0, y), (area.x1, y),
-                      color=config.COLOR_REJILLA_PANEL2, parent=dl)
+                      color=config.COLOR_REJILLA_PANEL2, parent=parent)
     for epoca in marcas_x[1:]:
         x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
         dpg.draw_line((x, area.y0), (x, area.y1),
-                      color=config.COLOR_REJILLA_PANEL2, parent=dl)
+                      color=config.COLOR_REJILLA_PANEL2, parent=parent)
 
     dpg.draw_line((area.x0, area.y0), (area.x0, area.y1),
-                  color=config.COLOR_BORDE, parent=dl)
+                  color=config.COLOR_BORDE, parent=parent)
     dpg.draw_line((area.x0, area.y1), (area.x1, area.y1),
-                  color=config.COLOR_BORDE, parent=dl)
+                  color=config.COLOR_BORDE, parent=parent)
 
     # Las del eje vertical, alineadas a la derecha junto al eje y centradas en
     # su marca; las del horizontal, centradas bajo la suya. El ancho para
-    # alinear se calcula sobre la cadena ya compuesta y no sobre el peor caso:
-    # con el peor caso, las etiquetas cortas quedarían despegadas del eje.
-    paso_y = (techo - suelo) / config.DIVISIONES_REJILLA_PANEL2
+    # alinear sale de la cadena ya compuesta y no del peor caso: con el peor
+    # caso, las etiquetas cortas quedarían despegadas del eje.
     for valor in marcas_y:
-        texto = etiqueta_y(valor, paso_y)
+        texto = etiqueta_y(valor)
         _, y = visual.punto_a_pixel(0, valor, area, rango_x, suelo, techo)
-        dpg.draw_text((area.x0 - sep - len(texto) * ancho_char,
-                       y - alto_linea / 2),
-                      texto, color=config.COLOR_ATENUADO, size=tam, parent=dl)
+        _texto(area.x0 - sep - len(texto) * ancho_char, y - alto_linea / 2,
+               texto, config.COLOR_ATENUADO, parent)
     for epoca in marcas_x:
         texto = str(epoca)
         x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
-        dpg.draw_text((x - len(texto) * ancho_char / 2, area.y1 + sep),
-                      texto, color=config.COLOR_ATENUADO, size=tam, parent=dl)
-
-    dpg.draw_text((area.x0 + sep, area.y0 + 2), titulo,
-                  color=config.COLOR_ATENUADO, size=tam, parent=dl)
+        _texto(x - len(texto) * ancho_char / 2, area.y1 + sep, texto,
+               config.COLOR_ATENUADO, parent)
 
 
 def _recta(area, valor: float, rango_x: int, suelo: float, techo: float,
-           rotulo: str, color, debajo: bool = False) -> None:
-    """Una recta horizontal de referencia, punteada y a lo ancho del área, con
-    su rótulo a la izquierda.
+           color, parent) -> None:
+    """Una recta horizontal de referencia, punteada y a lo ancho del área, sin
+    rótulo: su nombre va en la banda de leyendas de encima, porque dentro del
+    área las curvas lo tapaban.
 
-    `debajo` pone el rótulo bajo la línea en lugar de encima. Lo necesita la
-    segunda recta de la suma: cuando T crece, las dos referencias se acercan
-    —con T=200 quedan a dos píxeles— y los dos rótulos se pisarían. Uno encima y
-    otro debajo nunca se solapan, por juntas que estén las líneas.
-
-    Si el valor cae fuera de la banda visible no se dibuja nada: una línea en el
+    Si el valor cae fuera de la banda visible no se dibuja: una línea pegada al
     borde se confundiría con el eje."""
     if not (suelo <= valor <= techo):
         return
-    dl = TAG_DIBUJO_PANEL2
     _, y = visual.punto_a_pixel(0, valor, area, rango_x, suelo, techo)
     for inicio, fin in visual.trocear_en_guiones(
             [(area.x0, y), (area.x1, y)], config.LARGO_GUION,
             config.HUECO_GUION):
-        dpg.draw_line(inicio, fin, color=color, parent=dl)
-    desplazamiento = 2 if debajo else -config.ALTO_LINEA_ROTULO
-    dpg.draw_text((area.x0 + config.SEPARACION_ETIQUETA_EJE, y + desplazamiento),
-                  rotulo, color=color, size=config.TAM_TEXTO_ROTULO, parent=dl)
+        dpg.draw_line(inicio, fin, color=color, parent=parent)
 
 
 def _marca_divergencia(area, epoca: int, rango_x: int, suelo: float,
-                       techo: float, etiqueta: str, fila: int) -> None:
-    """La marca de que una red divergió: una línea vertical punteada en roja, de
-    arriba abajo del área, con el nombre de la red y la palabra en el mismo
-    rojo.
-
-    `fila` desplaza el rótulo hacia abajo, para que cuando las dos redes
-    divergen en la misma época —que es lo corriente en el módulo Recorte— los
-    dos nombres no se escriban uno encima del otro."""
+                       techo: float, parent) -> None:
+    """La marca de que una red divergió: una línea vertical punteada en rojo, de
+    arriba abajo del área. Quién divergió lo dice la leyenda, que pinta su
+    nombre en el mismo rojo; escribirlo también aquí dejaba dos rótulos encima
+    de las curvas cuando las dos redes divergían en la misma época."""
     if not (0 <= epoca <= rango_x):
         return
-    dl = TAG_DIBUJO_PANEL2
     x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
     for inicio, fin in visual.trocear_en_guiones(
             [(x, area.y0), (x, area.y1)], config.LARGO_GUION,
             config.HUECO_GUION):
-        dpg.draw_line(inicio, fin, color=config.COLOR_DIVERGENTE, parent=dl)
-    texto = f"{etiqueta}: {config.TEXTO_DIVERGIO}"
-    # El rótulo se escribe a la izquierda de la línea si no cabe a la derecha.
-    ancho_texto = len(texto) * config.ANCHO_CHAR_ROTULO
-    destino = x + config.SEPARACION_ETIQUETA_EJE
-    if destino + ancho_texto > area.x1:
-        destino = x - config.SEPARACION_ETIQUETA_EJE - ancho_texto
-    dpg.draw_text((destino, area.y0 + 2 + fila * config.ALTO_LINEA_ROTULO),
-                  texto, color=config.COLOR_DIVERGENTE,
-                  size=config.TAM_TEXTO_ROTULO, parent=dl)
+        dpg.draw_line(inicio, fin, color=config.COLOR_DIVERGENTE,
+                      parent=parent)
 
 
-def _curva(area, puntos, rango_x: int, suelo: float, techo: float,
-           color) -> None:
-    """La curva de una red, recortada contra la banda visible.
+def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
+           parent) -> None:
+    """La curva de una red, recortada contra la banda visible, con una marca
+    triangular en el borde superior en cada época cuyo valor se sale por arriba.
+
+    La marca existe porque el eje de la pérdida es fijo: sin ella, una pérdida
+    que explota desaparecería del dibujo y el alumno no sabría si la red dejó de
+    entrenar o si se fue por encima.
 
     Un tramo de un solo punto se dibuja como un círculo: una polilínea de un
-    punto no dibuja nada, así que la primera época no se vería. Es el caso que
-    el alumno mira primero."""
-    dl = TAG_DIBUJO_PANEL2
+    punto no dibuja nada, y la primera época es la que el alumno mira antes que
+    ninguna."""
     for tramo in visual.recortar_por_banda(puntos, suelo, techo):
         pixeles = [visual.punto_a_pixel(e, v, area, rango_x, suelo, techo)
                    for e, v in tramo]
         if len(pixeles) == 1:
             dpg.draw_circle(pixeles[0], config.RADIO_PUNTO_CURVA,
-                            color=color, fill=color, parent=dl)
+                            color=color, fill=color, parent=parent)
         else:
             dpg.draw_polyline(pixeles, color=color,
-                              thickness=config.GROSOR_CURVA, parent=dl)
+                              thickness=config.GROSOR_CURVA, parent=parent)
+
+    lado = config.LADO_MARCA_FUERA
+    for epoca, valor in puntos:
+        if not (math.isfinite(valor) and valor > techo):
+            continue
+        x, _ = visual.punto_a_pixel(epoca, techo, area, rango_x, suelo, techo)
+        dpg.draw_triangle((x, area.y0), (x - lado, area.y0 + lado),
+                          (x + lado, area.y0 + lado), color=color, fill=color,
+                          parent=parent)
 
 
-def _leyenda(area, divergidas) -> None:
-    """La leyenda, arriba a la derecha del área de la pérdida: un trazo del
-    color de cada red y su nombre según el módulo. El nombre de una red que
-    divergió va en rojo.
+def _banda_leyenda(x, y, entradas, parent) -> float:
+    """Una fila de leyenda: por cada entrada, un trazo de muestra y su texto, en
+    el color que se le diga. Devuelve la x en que acaba, para poner otra cosa
+    detrás.
 
-    Los nombres salen del motor y no de una lista fija, porque cambian con el
-    módulo: RNN simple y LSTM en Celda, RNN por defecto e IRNN en
-    Inicialización, sin recorte y con recorte en Recorte."""
-    dl = TAG_DIBUJO_PANEL2
-    tam = config.TAM_TEXTO_ROTULO
-    ancho_char = config.ANCHO_CHAR_ROTULO
-    alto_linea = config.ALTO_LINEA_ROTULO
-    largo_trazo = 18
-
-    etiquetas = orq.motor.etiquetas
-    ancho = max(len(e) for e in etiquetas) * ancho_char + largo_trazo + 10
-    x = area.x1 - ancho
-    for fila, etiqueta in enumerate(etiquetas):
-        y = area.y0 + 4 + fila * alto_linea
-        color = config.COLORES_RED[fila]
-        dpg.draw_line((x, y + alto_linea / 2 - 2),
-                      (x + largo_trazo, y + alto_linea / 2 - 2),
-                      color=color, thickness=config.GROSOR_CURVA, parent=dl)
-        color_texto = (config.COLOR_DIVERGENTE if fila in divergidas
-                       else config.COLOR_TEXTO)
-        dpg.draw_text((x + largo_trazo + 6, y), etiqueta, color=color_texto,
-                      size=tam, parent=dl)
+    Cada entrada es (texto, color, punteado). El trazo se dibuja punteado cuando
+    lo que representa es una recta de referencia y continuo cuando es la curva
+    de una red, para que el trazo de la leyenda y lo que hay en la gráfica se
+    reconozcan entre sí."""
+    largo_trazo = 16
+    for texto, color, punteado in entradas:
+        medio = y + config.ALTO_LINEA_ROTULO / 2 - 1
+        if punteado:
+            for inicio, fin in visual.trocear_en_guiones(
+                    [(x, medio), (x + largo_trazo, medio)], 4.0, 3.0):
+                dpg.draw_line(inicio, fin, color=color, parent=parent)
+        else:
+            dpg.draw_line((x, medio), (x + largo_trazo, medio), color=color,
+                          thickness=config.GROSOR_CURVA, parent=parent)
+        x += largo_trazo + 5
+        _texto(x, y, texto, color, parent)
+        x += len(texto) * config.ANCHO_CHAR_ROTULO + 18
+    return x
 
 
 def _dibujar_panel2(area_perdida, area_gradiente) -> None:
-    """Dibuja las dos gráficas del panel con lo que haya en el motor.
+    """Dibuja las dos gráficas del panel de curvas con lo que haya en el motor.
 
-    La escala vertical de la pérdida es lineal y no logarítmica, y es una
-    decisión, no un descuido: con escala logarítmica las dos rectas de la suma
-    —1/6 y 1/6 - 1/(3T), que con T=10 valen 0.1667 y 0.1333— quedan a una
-    décima de década y no se distinguen, y la lección del panel es justo la
-    meseta en esas rectas y el despegue (D34). La del gradiente sí es
-    logarítmica: ahí el recorrido es de varios órdenes de magnitud, que es lo
-    que una RNN simple con T grande tiene que poder enseñar."""
+    La escala vertical de la pérdida es lineal y fija, de cero a un poco más de
+    la línea base del problema, y las dos cosas son decisiones. Lineal porque en
+    logarítmica las dos rectas de la suma —1/6 y 1/6 - 1/(3T), que con T=10
+    valen 0.1667 y 0.1333— quedan a una décima de década y no se distinguen, y
+    la lección del panel es la meseta en esas rectas y el despegue (D34). Fija
+    porque un eje que sigue a las curvas convierte el ruido en oscilación cuando
+    ninguna red baja (D37). La del gradiente sí es logarítmica y sí sigue a las
+    curvas: ahí el recorrido es de varios órdenes de magnitud y no hay ninguna
+    referencia que fije el techo."""
+    dl = TAG_DIBUJO_PANEL2
     rango_x = orq.motor.epocas_max
     divergidas = set(orq.motor.divergencias)
+    alto_linea = config.ALTO_LINEA_ROTULO
 
-    # Las dos series de cada gráfica. La época sale del campo que trae cada
-    # registro y nunca de su posición en la lista: una red que divergió tiene la
-    # lista más corta, y usar la posición le desplazaría la curva.
+    # La época sale del campo que trae cada registro y nunca de su posición en
+    # la lista: una red que divergió tiene la lista más corta, y usar la
+    # posición le desplazaría la curva.
     series_perdida = [[(c["epoca"], c["perdida_prueba"]) for c in serie]
                       for serie in orq.motor.series]
     series_gradiente = [[(c["epoca"], visual.a_escala_log(c["norma_gradiente"]))
                          for c in serie]
                         for serie in orq.motor.series]
-    marcadas_perdida = [(s, i in divergidas)
-                        for i, s in enumerate(series_perdida)]
-    marcadas_gradiente = [(s, i in divergidas)
-                          for i, s in enumerate(series_gradiente)]
 
     # ── Arriba: la pérdida de prueba ─────────────────────────────────────────
-    # Las rectas de referencia entran en el rango aunque no haya ninguna curva:
-    # así se ven desde el reposo, antes de la primera época, y el alumno sabe
-    # adónde tiene que llegar la red antes de que empiece.
     referencias = orq.motor.referencias
-    suelo, techo = visual.rango_vertical(
-        marcadas_perdida, [v for v, _ in referencias], suelo_minimo=0.0)
-    _marco(area_perdida, rango_x, suelo, techo, visual.etiqueta_eje_y,
-           config.TITULO_GRAFICA_PERDIDA)
-    for fila, (valor, rotulo) in enumerate(referencias):
-        if rotulo:
-            _recta(area_perdida, valor, rango_x, suelo, techo, rotulo,
-                   config.COLOR_REFERENCIA, debajo=(fila > 0))
-    for fila, indice in enumerate(sorted(divergidas)):
+    suelo = 0.0
+    techo = visual.techo_perdida(orq.motor.linea_base)
+    _marco(area_perdida, rango_x, suelo, techo,
+           visual.marcas_eje_y_lineal(suelo, techo),
+           lambda v: visual.etiqueta_eje_y(
+               v, (techo - suelo) / config.DIVISIONES_REJILLA_PANEL2),
+           dl)
+    for valor, _ in referencias:
+        _recta(area_perdida, valor, rango_x, suelo, techo,
+               config.COLOR_REFERENCIA, dl)
+    for indice in sorted(divergidas):
         epoca, _ = orq.motor.divergencias[indice]
-        _marca_divergencia(area_perdida, epoca, rango_x, suelo, techo,
-                           orq.motor.etiquetas[indice], fila)
+        _marca_divergencia(area_perdida, epoca, rango_x, suelo, techo, dl)
     for indice, puntos in enumerate(series_perdida):
         _curva(area_perdida, puntos, rango_x, suelo, techo,
-               config.COLORES_RED[indice])
-    _leyenda(area_perdida, divergidas)
+               config.COLORES_RED[indice], dl)
 
-    # Sin ninguna época todavía, el marco y las rectas se quedan y se dice por
-    # qué: un panel vacío sin explicación se lee como un fallo de dibujo.
+    # La banda de leyendas, encima del área y no dentro: el título y las dos
+    # redes en la primera fila, las rectas de referencia en la segunda. Dentro
+    # las tapaban las curvas, que es lo que Miguel vio en pantalla (D38).
+    fila1 = area_perdida.y0 - 2 * alto_linea - 2
+    fila2 = area_perdida.y0 - alto_linea - 1
+    _texto(area_perdida.x0, fila1, config.TITULO_GRAFICA_PERDIDA,
+           config.COLOR_ATENUADO, dl)
+    redes = [(etiqueta,
+              config.COLOR_DIVERGENTE if i in divergidas
+              else config.COLORES_RED[i],
+              False)
+             for i, etiqueta in enumerate(orq.motor.etiquetas)]
+    if divergidas:
+        redes.append((config.TEXTO_DIVERGIO, config.COLOR_DIVERGENTE, True))
+    ancho_redes = sum(len(t) * config.ANCHO_CHAR_ROTULO + 39 for t, _, _ in redes)
+    _banda_leyenda(max(area_perdida.x0 + 150, area_perdida.x1 - ancho_redes),
+                   fila1, redes, dl)
+    _banda_leyenda(area_perdida.x0, fila2,
+                   [(f"{valor:.4f} {rotulo}", config.COLOR_REFERENCIA, True)
+                    for valor, rotulo in referencias if rotulo], dl)
+
     if not any(series_perdida):
         texto = config.TEXTO_PANEL2_SIN_DATOS
-        dpg.draw_text(
-            ((area_perdida.x0 + area_perdida.x1) / 2
-             - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
-             (area_perdida.y0 + area_perdida.y1) / 2
-             - config.ALTO_LINEA_ROTULO / 2),
-            texto, color=config.COLOR_ATENUADO,
-            size=config.TAM_TEXTO_ROTULO, parent=TAG_DIBUJO_PANEL2)
+        _texto((area_perdida.x0 + area_perdida.x1) / 2
+               - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
+               (area_perdida.y0 + area_perdida.y1) / 2 - alto_linea / 2,
+               texto, config.COLOR_ATENUADO, dl)
 
     # ── Abajo: la norma del gradiente ────────────────────────────────────────
     # El umbral de recorte se marca solo en los módulos que recortan: en Celda
@@ -918,22 +928,401 @@ def _dibujar_panel2(area_perdida, area_gradiente) -> None:
     # umbral, y en Recorte solo una, que es de lo que va el módulo.
     umbrales = [umbral for recorta, umbral in orq.motor.recortes if recorta]
     umbral = visual.a_escala_log(umbrales[0]) if umbrales else None
+    marcadas = [(s, i in divergidas) for i, s in enumerate(series_gradiente)]
     suelo_g, techo_g = visual.rango_vertical(
-        marcadas_gradiente, [umbral] if umbral is not None else [],
-        suelo_minimo=None)
+        marcadas, [umbral] if umbral is not None else [], suelo_minimo=None)
     _marco(area_gradiente, rango_x, suelo_g, techo_g,
-           lambda v, paso: visual.etiqueta_eje_y_log(v),
-           config.TITULO_GRAFICA_GRADIENTE)
+           visual.marcas_eje_y_log(suelo_g, techo_g),
+           visual.etiqueta_eje_y_log, dl)
     if umbral is not None:
         _recta(area_gradiente, umbral, rango_x, suelo_g, techo_g,
-               config.TEXTO_UMBRAL_RECORTE, config.COLOR_REFERENCIA)
-    for fila, indice in enumerate(sorted(divergidas)):
+               config.COLOR_REFERENCIA, dl)
+    for indice in sorted(divergidas):
         epoca, _ = orq.motor.divergencias[indice]
-        _marca_divergencia(area_gradiente, epoca, rango_x, suelo_g, techo_g,
-                           orq.motor.etiquetas[indice], fila)
+        _marca_divergencia(area_gradiente, epoca, rango_x, suelo_g, techo_g, dl)
     for indice, puntos in enumerate(series_gradiente):
         _curva(area_gradiente, puntos, rango_x, suelo_g, techo_g,
-               config.COLORES_RED[indice])
+               config.COLORES_RED[indice], dl)
+
+    entradas = [(config.TITULO_GRAFICA_GRADIENTE, config.COLOR_ATENUADO, None)]
+    _texto(area_gradiente.x0, area_gradiente.y0 - alto_linea - 1,
+           config.TITULO_GRAFICA_GRADIENTE, config.COLOR_ATENUADO, dl)
+    if umbral is not None:
+        texto = f"{umbrales[0]:.2f} {config.TEXTO_UMBRAL_RECORTE}"
+        _banda_leyenda(
+            area_gradiente.x1 - (len(texto) * config.ANCHO_CHAR_ROTULO + 39),
+            area_gradiente.y0 - alto_linea - 1,
+            [(texto, config.COLOR_REFERENCIA, True)], dl)
+
+# ── El panel del gradiente ───────────────────────────────────────────────────
+# Dos mapas de calor, uno encima del otro con el eje de los pasos alineado, y
+# debajo una gráfica con g_t de la época actual de las dos redes (spec §5).
+#
+# La red A va arriba y la red B abajo, con los ejes alineados, porque la lección
+# es dónde se apaga la señal a lo largo de t: con los dos ejes en la misma
+# vertical, el mismo paso de las dos redes queda en la misma columna y se
+# compara mirando (D39). La época cero —la sonda con los pesos de antes de
+# entrenar— es la fila de arriba, y cada época nueva agrega una fila debajo
+# (D40).
+#
+# Cada mapa se dibuja como una textura y no como una rejilla de rectángulos. Con
+# T=200 y doscientas épocas, la rejilla serían cuarenta mil rectángulos por red
+# y por repintado; la textura es un solo dibujo. Las dos texturas se crean una
+# vez, con el mayor tamaño que cualquier problema puede necesitar, y de cada una
+# se dibuja solo el trozo que toca: recrear una textura con el mismo nombre es
+# lo que en TalleCNN lanzaba "Alias already exists" (I26).
+
+TAG_DIBUJO_PANEL1 = "dibujo_panel1"
+TAG_SELECTOR_ESTADO = "selector_estado_lstm"
+TAGS_TEXTURA_MAPA = ("textura_mapa_a", "textura_mapa_b")
+
+_clave_panel1 = None
+_medida_panel1 = None
+# Qué estado de la LSTM se está mirando, el oculto o la celda. Es una
+# preferencia de visualización y vive aquí y no en el motor: no cambia nada de
+# lo que se calcula, porque el hilo visual manda los dos estados en cada paquete
+# y el selector solo elige cuál se dibuja. Por eso cambiarlo muestra toda la
+# historia en el otro estado y no solo las épocas que siguen.
+_estado_mirado = config.ESTADO_OCULTO
+
+
+def _cb_selector_estado(sender, app_data) -> None:
+    """El selector entre el estado oculto y la celda, que solo tiene sentido en
+    la LSTM. No pide nada al hilo visual: las filas de los dos estados ya están
+    guardadas, así que al cambiarlo el mapa se redibuja entero con la historia
+    completa en el otro estado."""
+    global _estado_mirado
+    for clave, etiqueta in config.ETIQUETAS_ESTADO.items():
+        if etiqueta == app_data:
+            _estado_mirado = clave
+            return
+
+
+def construir_panel1() -> None:
+    """Monta el selector de estado y la lista de dibujo dentro del panel del
+    gradiente, y crea las dos texturas de los mapas.
+
+    El selector nace oculto y lo muestra la sincronización cuando el par tiene
+    una LSTM, que es el único caso en que hay dos estados entre los que elegir:
+    la RNN simple y la IRNN solo tienen el oculto."""
+    with dpg.texture_registry():
+        vacia = [0.0] * (config.ANCHO_TEXTURA_MAPA
+                         * config.ALTO_TEXTURA_MAPA * 4)
+        for tag in TAGS_TEXTURA_MAPA:
+            dpg.add_dynamic_texture(config.ANCHO_TEXTURA_MAPA,
+                                    config.ALTO_TEXTURA_MAPA, vacia, tag=tag)
+    with dpg.group(parent=config.TAG_PANEL1, horizontal=True):
+        dpg.add_spacer(width=8)
+        dpg.add_combo(list(config.ETIQUETAS_ESTADO.values()),
+                      tag=TAG_SELECTOR_ESTADO, width=150, show=False,
+                      default_value=config.ETIQUETAS_ESTADO[_estado_mirado],
+                      callback=_cb_selector_estado)
+    dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL1,
+                     parent=config.TAG_PANEL1)
+
+
+def _medir_panel1():
+    """El tamaño que le toca a la lista de dibujo del panel del gradiente. Se
+    mide igual que la del panel de curvas: desde el borde superior de la propia
+    lista hasta el borde inferior del panel, para que la cabecera y el selector
+    de encima cuenten solos."""
+    if not (dpg.does_item_exist(config.TAG_PANEL1)
+            and dpg.does_item_exist(TAG_DIBUJO_PANEL1)):
+        return None
+    estado_panel = dpg.get_item_state(config.TAG_PANEL1)
+    estado_dibujo = dpg.get_item_state(TAG_DIBUJO_PANEL1)
+    if "rect_min" not in estado_dibujo or "rect_size" not in estado_panel:
+        return None
+    ancho = int(estado_panel["rect_size"][0]) - config.MARGEN_INTERIOR_PANEL2
+    fondo = estado_panel["pos"][1] + estado_panel["rect_size"][1]
+    alto = int(fondo - estado_dibujo["rect_min"][1]) - config.MARGEN_INTERIOR_PANEL2
+    if ancho <= 0 or alto <= 0:
+        return None
+    return ancho, alto
+
+
+def _filas_de(indice: int, estado: str) -> list:
+    """Las filas del mapa de una red, de la época cero hacia abajo, en el estado
+    que se pida.
+
+    Una época sin fila deja un hueco en None, y hay dos motivos para que falte:
+    la época en que la red divergió, de la que no se guarda copia de los pesos
+    porque con pesos que no son finitos la sonda no da nada que dibujar, y una
+    época cuyo paquete todavía no ha vuelto del hilo visual. Los dos se ven
+    igual, como una franja sin pintar, y el segundo dura lo que tarde la sonda.
+
+    Si la red no tiene el estado que se pide —la celda solo existe en la LSTM—
+    se devuelven sus filas del estado oculto, que es lo único que tiene."""
+    filas = []
+    for epoca in range(orq.motor.epocas_max + 1):
+        resultados = orq.motor.filas_sonda.get(epoca)
+        if resultados is None:
+            filas.append(None)
+            continue
+        fila = None
+        for resultado in resultados:
+            if resultado.indice != indice or resultado.sonda is None:
+                continue
+            fila = resultado.sonda.get(estado) or resultado.sonda["h"]
+        filas.append(fila)
+    return filas
+
+
+def _hay_celda() -> bool:
+    """¿Alguna de las dos redes tiene estado de celda? Solo la LSTM lo tiene, y
+    es lo que decide si el selector se muestra."""
+    for resultados in orq.motor.filas_sonda.values():
+        for resultado in resultados:
+            if resultado.sonda is not None and resultado.sonda.get("c"):
+                return True
+    return False
+
+
+def _clave_de_panel1():
+    """Lo que obliga a repintar el panel del gradiente: la vigencia del par, qué
+    épocas tienen ya su fila, qué red divergió y en qué época, el número de
+    épocas de la corrida, los pasos de la secuencia y qué estado se está
+    mirando.
+
+    Las épocas con fila van como el número de filas y la mayor, y no como el
+    conjunto entero: las filas llegan en orden, así que esos dos números
+    cambian en cuanto llega una nueva. La época actual entra con ellos, porque
+    es la de la última fila y es la que la gráfica de abajo dibuja."""
+    return (estados.app.token_visual,
+            len(orq.motor.filas_sonda),
+            max(orq.motor.filas_sonda, default=-1),
+            tuple(sorted((i, e) for i, (e, _) in orq.motor.divergencias.items())),
+            orq.motor.epocas_max,
+            orq.motor.perilla_cargada,
+            _estado_mirado)
+
+
+def sincronizar_panel1() -> None:
+    """Redimensiona y repinta el panel del gradiente, una vez por fotograma, y
+    muestra el selector de estado cuando hay una LSTM en el par."""
+    global _clave_panel1, _medida_panel1
+
+    if not dpg.does_item_exist(TAG_DIBUJO_PANEL1):
+        return
+    if orq.motor.par is None or orq.motor.epocas_max <= 0:
+        return
+
+    _escribir("show/selector_estado", _hay_celda(),
+              lambda v: dpg.configure_item(TAG_SELECTOR_ESTADO, show=v))
+
+    medida = _medir_panel1()
+    clave = _clave_de_panel1()
+    if medida is None:
+        return
+    if medida == _medida_panel1 and clave == _clave_panel1:
+        return
+
+    ancho, alto = medida
+    _medida_panel1 = medida
+    _clave_panel1 = clave
+    dpg.configure_item(TAG_DIBUJO_PANEL1, width=ancho, height=alto)
+    dpg.delete_item(TAG_DIBUJO_PANEL1, children_only=True)
+
+    try:
+        areas = visual.tres_areas_panel1(ancho, alto)
+    except RuntimeError as e:
+        print(f"[panel1] no se puede dibujar: {e}")
+        return
+    _dibujar_panel1(*areas)
+
+
+def _dibujar_mapa(area, indice: int, filas, parent) -> None:
+    """Un mapa de calor: la textura de la red con su eje de pasos y su eje de
+    épocas, y la fila de la divergencia marcada.
+
+    La textura se rellena entera y se dibuja solo el trozo que corresponde a
+    esta corrida, con las coordenadas de recorte que Dear PyGui llama uv: así la
+    textura puede ser más grande que el mapa sin que sobre nada en pantalla.
+
+    La fila de la divergencia se marca con una línea encima de la imagen y no
+    pintándola en la textura: la textura se estira para llenar el área, así que
+    una fila pintada de rojo se difuminaría con sus vecinas, y una línea
+    dibujada sale nítida."""
+    ancho_datos = orq.motor.perilla_cargada
+    alto_datos = orq.motor.epocas_max + 1
+    # El piso y el techo de la escala de color son comunes a las dos redes y
+    # fijos durante la corrida; de dónde salen sus dos valores está medido y
+    # escrito en `config.PISO_MAPA_GRADIENTE` (D43).
+    pixeles = visual.mapa_a_rgba(filas, config.PISO_MAPA_GRADIENTE,
+                                 config.TECHO_MAPA_GRADIENTE,
+                                 config.ANCHO_TEXTURA_MAPA,
+                                 config.ALTO_TEXTURA_MAPA)
+    dpg.set_value(TAGS_TEXTURA_MAPA[indice], pixeles.reshape(-1))
+
+    dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
+                       color=config.COLOR_FONDO_GRAFICA,
+                       fill=config.COLOR_FONDO_GRAFICA, parent=parent)
+    dpg.draw_image(TAGS_TEXTURA_MAPA[indice], (area.x0, area.y0),
+                   (area.x1, area.y1), uv_min=(0.0, 0.0),
+                   uv_max=(ancho_datos / config.ANCHO_TEXTURA_MAPA,
+                           alto_datos / config.ALTO_TEXTURA_MAPA),
+                   parent=parent)
+    dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
+                       color=config.COLOR_BORDE, parent=parent)
+
+    # El eje de las épocas, a la izquierda: unas pocas marcas con su número, en
+    # el centro de la franja de su fila.
+    for epoca in visual.marcas_eje_x(orq.motor.epocas_max):
+        y = visual.y_de_fila(area, epoca, alto_datos)
+        texto = str(epoca)
+        _texto(area.x0 - config.SEPARACION_ETIQUETA_EJE
+               - len(texto) * config.ANCHO_CHAR_ROTULO,
+               y - config.ALTO_LINEA_ROTULO / 2, texto,
+               config.COLOR_ATENUADO, parent)
+
+    if indice in orq.motor.divergencias:
+        epoca, _ = orq.motor.divergencias[indice]
+        y = visual.y_de_fila(area, epoca, alto_datos)
+        for inicio, fin in visual.trocear_en_guiones(
+                [(area.x0, y), (area.x1, y)], config.LARGO_GUION,
+                config.HUECO_GUION):
+            dpg.draw_line(inicio, fin, color=config.COLOR_DIVERGENTE,
+                          thickness=2.0, parent=parent)
+
+
+def _dibujar_panel1(area_a, area_b, area_gt) -> None:
+    """Los dos mapas y la gráfica de g_t de la época actual.
+
+    El estado que se dibuja es el que diga el selector, y para la red que no
+    tiene celda es siempre el oculto. Cambiar el selector no pide nada al hilo
+    visual: los dos estados vienen en cada paquete, así que el mapa se redibuja
+    con toda su historia en el otro estado."""
+    dl = TAG_DIBUJO_PANEL1
+    alto_linea = config.ALTO_LINEA_ROTULO
+    pasos = orq.motor.perilla_cargada
+
+    filas_por_red = [_filas_de(0, _estado_mirado), _filas_de(1, _estado_mirado)]
+
+    # La banda de encima: qué se está mirando y qué significa el color.
+    _texto(area_a.x0, area_a.y0 - 2 * alto_linea - 2,
+           config.TITULO_PANEL1_MAPA.format(
+               estado=config.ETIQUETAS_ESTADO[_estado_mirado]),
+           config.COLOR_ATENUADO, dl)
+    _leyenda_color(area_a, dl)
+
+    for indice, (area, filas) in enumerate(
+            zip((area_a, area_b), filas_por_red)):
+        _dibujar_mapa(area, indice, filas, dl)
+        etiqueta = orq.motor.etiquetas[indice]
+        color = (config.COLOR_DIVERGENTE if indice in orq.motor.divergencias
+                 else config.COLORES_RED[indice])
+        _texto(area.x0, area.y0 - alto_linea - 1, etiqueta, color, dl)
+
+    # El eje de los pasos va una sola vez, bajo el mapa de abajo: los dos mapas
+    # comparten las columnas, así que repetirlo sería decir lo mismo dos veces y
+    # robar alto al de arriba.
+    for paso in visual.marcas_eje_x(pasos):
+        if paso == 0:
+            continue
+        x = area_b.x0 + (paso - 0.5) / pasos * (area_b.x1 - area_b.x0)
+        texto = str(paso)
+        _texto(x - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
+               area_b.y1 + config.SEPARACION_ETIQUETA_EJE, texto,
+               config.COLOR_ATENUADO, dl)
+
+    # ── La gráfica de g_t de la época actual ─────────────────────────────────
+    epoca = max(orq.motor.filas_sonda, default=0)
+    series = []
+    for indice, filas in enumerate(filas_por_red):
+        fila = filas[epoca] if epoca < len(filas) else None
+        if fila is None:
+            # Si la época actual no tiene fila —la red divergió ahí— se dibuja
+            # la última que tenga, que es su último estado sano.
+            for anterior in range(epoca, -1, -1):
+                if filas[anterior] is not None:
+                    fila = filas[anterior]
+                    break
+        series.append(fila)
+
+    puntos = [[(t + 1, visual.a_escala_log(v)) for t, v in enumerate(fila)
+               if v > 0.0] if fila else []
+              for fila in series]
+    suelo, techo = visual.rango_vertical(
+        [(p, False) for p in puntos], suelo_minimo=None)
+    _marco(area_gt, pasos, suelo, techo,
+           visual.marcas_eje_y_log(suelo, techo), visual.etiqueta_eje_y_log,
+           dl)
+    for indice, p in enumerate(puntos):
+        _curva(area_gt, p, pasos, suelo, techo, config.COLORES_RED[indice], dl)
+
+    _texto(area_gt.x0, area_gt.y0 - alto_linea - 1,
+           config.TITULO_GRAFICA_GT.format(epoca=epoca),
+           config.COLOR_ATENUADO, dl)
+
+    # El factor por paso de cada red, a la derecha del título. Es la tasa de
+    # decaimiento de la especificación, dicha como factor y no como pendiente:
+    # un 1.6 quiere decir que avanzar un paso multiplica g_t por 1.6, o lo que
+    # es lo mismo, que retroceder un paso la divide por 1.6. Los ceros exactos
+    # quedan fuera del ajuste, así que el rótulo dice sobre qué pasos se
+    # ajustó (D42).
+    entradas = []
+    for indice, fila in enumerate(series):
+        if not fila:
+            continue
+        ajuste = visual.factor_por_paso(fila)
+        if ajuste is None:
+            continue
+        factor, inicio, fin = ajuste
+        entradas.append((config.TEXTO_FACTOR_PASO.format(
+            factor=factor, inicio=inicio, fin=fin),
+            config.COLORES_RED[indice], False))
+    if entradas:
+        ancho = sum(len(t) * config.ANCHO_CHAR_ROTULO + 39
+                    for t, _, _ in entradas)
+        _banda_leyenda(max(area_gt.x0 + 130, area_gt.x1 - ancho),
+                       area_gt.y0 - alto_linea - 1, entradas, dl)
+
+    if not any(series):
+        texto = config.TEXTO_PANEL1_SIN_DATOS
+        _texto((area_gt.x0 + area_gt.x1) / 2
+               - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
+               (area_gt.y0 + area_gt.y1) / 2 - alto_linea / 2, texto,
+               config.COLOR_ATENUADO, dl)
+
+
+def _leyenda_color(area, parent) -> None:
+    """La leyenda de la escala de color, a la derecha de la banda de títulos: una
+    barra con la rampa, el valor de sus dos extremos y el cuadro del cero
+    exacto.
+
+    Dice los extremos en potencias de diez y no en logaritmos, porque lo que el
+    color representa es g_t y no su logaritmo. El cero exacto va aparte, con su
+    color propio, porque no es el extremo de la rampa sino otra cosa: el
+    gradiente cayó por debajo de lo representable en 32 bits (D41)."""
+    alto_barra = 10
+    ancho_barra = 90
+    y = area.y0 - 2 * config.ALTO_LINEA_ROTULO - 1
+    texto_cero = config.TEXTO_LEYENDA_CERO
+    x = (area.x1 - ancho_barra - 120
+         - len(texto_cero) * config.ANCHO_CHAR_ROTULO)
+
+    # La rampa, en tramos de un píxel de ancho para que el degradado se vea sin
+    # depender de cómo estire la imagen el dibujo.
+    tabla = visual.tabla_color_gradiente(ancho_barra)
+    for columna in range(ancho_barra):
+        color = tuple(int(v * 255) for v in tabla[columna]) + (255,)
+        dpg.draw_line((x + columna, y), (x + columna, y + alto_barra),
+                      color=color, parent=parent)
+    dpg.draw_rectangle((x, y), (x + ancho_barra, y + alto_barra),
+                       color=config.COLOR_BORDE, parent=parent)
+    piso = f"1e{int(config.PISO_MAPA_GRADIENTE)}"
+    _texto(x - config.SEPARACION_ETIQUETA_EJE
+           - len(piso) * config.ANCHO_CHAR_ROTULO,
+           y - 2, piso, config.COLOR_ATENUADO, parent)
+    _texto(x + ancho_barra + config.SEPARACION_ETIQUETA_EJE, y - 2, "1",
+           config.COLOR_ATENUADO, parent)
+
+    x_cero = x + ancho_barra + 30
+    dpg.draw_rectangle((x_cero, y), (x_cero + alto_barra, y + alto_barra),
+                       color=config.COLOR_CERO_EXACTO,
+                       fill=config.COLOR_CERO_EXACTO, parent=parent)
+    _texto(x_cero + alto_barra + 5, y - 2, texto_cero,
+           config.COLOR_ATENUADO, parent)
 
 
 # ── Redimensionado ───────────────────────────────────────────────────────────

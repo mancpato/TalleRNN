@@ -79,6 +79,15 @@ Heredadas de TalleCNN, verificadas allí:
 - GNOME avisa "no responde" si una carga larga no cede un fotograma
   entre fases (I36).
 
+Verificadas en TalleRNN, con un arnés desechable:
+
+- Dear PyGui devuelve los colores normalizados de cero a uno y no en la escala
+  de 0 a 255 en que se le pasaron: `get_item_configuration` de una primitiva de
+  dibujo da `(0.886, 0.294, 0.290, 1.0)` donde se escribió `(226, 75, 74,
+  255)`. Un arnés que compare sin deshacer la escala no encuentra nada y
+  concluye que no se dibujó, que es lo que pasó al verificar la marca de la
+  divergencia.
+
 Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 - Un gancho sobre la salida de la capa recurrente completa da exactamente
@@ -116,13 +125,15 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: hecha la subtarea §4.1, el panel de curvas para la suma, sobre
-  el commit `83cccdf`. El panel dibuja la pérdida de prueba de las dos redes con
-  las dos rectas de referencia rotuladas y su leyenda, y debajo la mediana por
-  época de la norma del gradiente en escala logarítmica con el umbral de recorte
-  cuando el módulo recorta; una red que diverge deja de crecer y queda marcada.
-- Lo siguiente: §4.2, los dos mapas de calor del gradiente en el panel 1, con la
-  sonda que el hilo visual ya calcula en cada época y todavía no se dibuja.
+- Dónde estamos: cerrado el hito 4 en su versión para la suma, sobre el commit
+  `ae7d47c`. El panel del gradiente tiene los dos mapas de calor con el eje de
+  los pasos alineado, la gráfica de g_t de la época actual con el factor por
+  paso y el selector entre el estado oculto y la celda; el panel de curvas lleva
+  las cuatro correcciones que Miguel vio en pantalla.
+- Lo siguiente: la Etapa 5 para la suma, §5.1: el panel de inspección con el
+  estado oculto de una muestra, sus dos marcas señaladas y la compuerta de
+  entrada de la LSTM. Y la matriz de memoria, que entra en la aplicación por
+  D25.
 - Abierto: la tasa del descenso de gradiente estocástico, el umbral de recorte y
   las épocas por problema siguen provisionales en `config.py`, y los cierran las
   mediciones de §2.1 a §2.4, que van después del mapa de gradiente (D24). Los

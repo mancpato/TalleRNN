@@ -187,3 +187,49 @@ poda.
   red podía terminar antes por convergencia. Aquí las épocas son fijas y no hay
   parada por convergencia, así que el marco es el de la corrida completa y las
   curvas crecen dentro de él en lugar de reescalarse en cada época.
+
+## Subtareas 4.2 y 4.3 — el mapa de gradiente
+
+- **D37** — La escala vertical de las pérdidas es fija: de cero a 1.12 veces la
+  línea base del problema, en toda corrida, y lo que se sale por arriba se marca
+  con un triángulo en el borde superior. Antes seguía a las curvas, y Miguel lo
+  vio en pantalla: con la semilla 6226 y T=100, donde ninguna red baja, el eje
+  se ajustaba al intervalo de 0.1628 a 0.1700 y el ruido de la pérdida llenaba
+  la gráfica, que se leía como si las redes oscilaran. La marca del borde existe
+  para que una pérdida que explota no desaparezca sin dejar rastro.
+- **D38** — Los títulos, las leyendas y los rótulos de las rectas de referencia
+  van en una banda encima del área de dibujo y no dentro. Dentro los tapaban las
+  curvas: con T=100 la curva de la RNN simple corre pegada a la línea base de
+  punta a punta, justo por donde pasaban el título y el rótulo de la segunda
+  recta. Cada entrada de la leyenda lleva un trazo de muestra, punteado si
+  representa una recta de referencia y continuo si es la curva de una red.
+- **D39** — Los dos mapas de gradiente van uno encima del otro, la red A arriba
+  y la red B abajo, con el eje de los pasos alineado y dibujado una sola vez
+  bajo el de abajo. La lección es dónde se apaga la señal a lo largo de t, y con
+  los ejes alineados el mismo paso de las dos redes cae en la misma columna y se
+  compara mirando.
+- **D40** — La época cero, que es la sonda con los pesos de antes de entrenar,
+  es la fila de arriba, y cada época nueva agrega una fila debajo.
+- **D41** — Un g_t que vale exactamente cero —el gradiente cayó por debajo de lo
+  representable en 32 bits— se dibuja con un color propio, un rosa que no está
+  en la rampa, y la leyenda lo dice. Es distinto de ser pequeño: en la RNN
+  simple con T=100 y semilla 0, el primer paso vale cero exacto en 16 de las 41
+  filas, y con la semilla 6226 en 28 de 41.
+- **D42** — La tasa de decaimiento se muestra como factor por paso, 10 elevado a
+  la pendiente del ajuste de log10 g_t contra t, y no como pendiente. Es el
+  lenguaje de la novena página de BasicRNA, donde la señal se multiplica por un
+  factor en cada flecha. El ajuste excluye los ceros exactos, porque su
+  logaritmo no existe, y el rótulo dice sobre qué pasos se ajustó. Medido en la
+  suma con T=100 y semilla 0: la RNN simple se queda en ×1.6 las cuarenta
+  épocas y la LSTM pasa de ×1.25 a ×1.00 en la época 26, que es cuando su curva
+  despega.
+- **D43** — El rango de la escala de color del mapa va de 1e-12 a 1e0.5 en g_t,
+  es común a las dos redes y fijo durante la corrida. Medido por Claude Code en
+  tres corridas de 40 épocas de la suma con el módulo Celda (T=100 con semilla
+  0, T=10 con semilla 0, y T=100 con semilla 6226): el mayor log10 g_t observado
+  es 0.31, así que con el techo en 0.5 no satura nada por arriba; con el piso en
+  -12 la LSTM satura el 1.0 % de sus valores y la RNN simple el 34.7 %, que es
+  justo su parte apagada. Con el piso en -10 la LSTM saturaría del 6.6 al 10.2 %
+  y taparía el recorrido que recorre al encenderse en las épocas 21 a 25; con el
+  piso en -20 no saturaría nada, pero su recorrido útil se quedaría en el 55 %
+  de la escala y la gradación se perdería.
