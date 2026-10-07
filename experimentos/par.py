@@ -50,12 +50,20 @@ def _argumentos() -> argparse.Namespace:
     analizador.add_argument("--semilla", type=int, default=0)
     analizador.add_argument("--epocas", type=int, default=0,
                             help="por omisión, las provisionales de config.py")
+    analizador.add_argument("--dispositivo",
+                            default=config.DISPOSITIVO_POR_OMISION,
+                            choices=(config.DISPOSITIVO_CPU,
+                                     config.DISPOSITIVO_GPU),
+                            help="cpu por omisión; con cuda las corridas dejan "
+                                 "de ser bit a bit reproducibles")
     return analizador.parse_args()
 
 
 def _cabecera(par: ent.Par, epocas: int) -> None:
     print(f"problema {par.problema}  módulo {par.modulo}  perilla "
-          f"{par.perilla}  semilla {par.semilla}  épocas {epocas}")
+          f"{par.perilla}  semilla {par.semilla}  épocas {epocas}"
+          + (f"  dispositivo {par.dispositivo}"
+             if par.dispositivo != config.DISPOSITIVO_CPU else ""))
     print(f"redes: A = {par.redes[0].etiqueta}, B = {par.redes[1].etiqueta}")
     print(f"métrica de prueba: {par.nombre_metrica}; línea base "
           f"{par.linea_base_metrica:.6g}")
@@ -88,7 +96,7 @@ def main() -> int:
     inicio = time.perf_counter()
 
     par = ent.crear_par(args.problema, args.perilla, args.modulo, args.semilla,
-                        epocas=args.epocas)
+                        epocas=args.epocas, dispositivo=args.dispositivo)
     epocas = par.epocas_max
     _cabecera(par, epocas)
 

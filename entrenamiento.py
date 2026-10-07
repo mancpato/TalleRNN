@@ -105,6 +105,7 @@ class Par:
     linea_base_metrica: float
     nombre_metrica: str
     epoca:          int = 0
+    dispositivo:    str = config.DISPOSITIVO_CPU
     datos_problema: object = field(default=None, repr=False)
     entrada_entrenamiento:  torch.Tensor = field(default=None, repr=False)
     objetivo_entrenamiento: torch.Tensor = field(default=None, repr=False)
@@ -224,7 +225,8 @@ def _copiar_pesos(red: nn.Module) -> dict:
 
 
 def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
-              epocas: int = 0, tasas_sgd=None, umbral_recorte: float = 0.0) -> Par:
+              epocas: int = 0, tasas_sgd=None, umbral_recorte: float = 0.0,
+              dispositivo: str = config.DISPOSITIVO_POR_OMISION) -> Par:
     """Arma las dos redes de un módulo con sus datos y sus optimizadores.
 
     `epocas`, `tasas_sgd` y `umbral_recorte` existen para los arneses, que
@@ -234,7 +236,15 @@ def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
     los de `config`.
 
     Sembrar aquí es lo que hace reproducible el punto de partida: construir una
-    red consume números aleatorios del estado global de PyTorch."""
+    red consume números aleatorios del estado global de PyTorch. La siembra va
+    en la CPU y las redes se mueven después, para que los pesos iniciales sean
+    los mismos en los dos dispositivos.
+
+    `dispositivo` es "cpu" por omisión. Con la GPU el entrenamiento es el mismo
+    salvo en una cosa que no se puede evitar: cuDNN elige entre varias
+    implementaciones de la capa recurrente y sus sumas no van en el mismo orden,
+    así que dos corridas con la misma semilla pueden diferir en los últimos
+    dígitos (spec §7)."""
     if modulo not in config.MODULOS:
         raise ValueError(f"módulo desconocido: {modulo!r}; los que hay son "
                          f"{config.MODULOS}")
@@ -244,7 +254,7 @@ def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
             f"{config.PERILLAS.get(problema)}")
 
     receta = _RECETAS[modulo]
-    d = _cargar_datos(problema, perilla, semilla)
+    d = datos.mover(_cargar_datos(problema, perilla, semilla), dispositivo)
     vocabulario = len(d.vocabulario) if problema == "texto" else 0
     umbral = umbral_recorte if umbral_recorte else config.UMBRAL_RECORTE
 
@@ -260,7 +270,8 @@ def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
     torch.manual_seed(semilla)
     redes = []
     for indice in (0, 1):
-        red = modelos.construir(problema, receta["tipos"][indice], vocabulario)
+        red = modelos.construir(problema, receta["tipos"][indice],
+                                vocabulario).to(dispositivo)
         if modulo == config.MODULO_RECORTE:
             optimizador = torch.optim.SGD(red.parameters(), lr=tasas[indice])
         else:
@@ -277,6 +288,7 @@ def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
 
     par = Par(
         problema=problema, perilla=perilla, modulo=modulo, semilla=semilla,
+        dispositivo=dispositivo,
         epocas_max=epocas if epocas else config.EPOCAS[problema],
         redes=tuple(redes),
         linea_base_perdida=_linea_base_en_unidades_de_la_perdida(problema, d),
@@ -292,7 +304,8 @@ def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
         # El conjunto del doble de longitud se construye una vez y se evalúa en
         # cada época: es la lección de que la red no aprendió la regla, sino
         # algo que funciona hasta la longitud que vio (spec §4.2).
-        par.datos_doble = datos.cargar_parentesis(semilla, 2 * perilla)
+        par.datos_doble = datos.mover(
+            datos.cargar_parentesis(semilla, 2 * perilla), dispositivo)
     return par
 
 
@@ -437,7 +450,9 @@ def avanzar_epoca(par: Par) -> list:
     par.epoca += 1
     entrada, objetivo = _datos_de_epoca(par)
     g = datos.generador(par.semilla, par.perilla, f"orden/{par.epoca}")
-    orden = torch.randperm(entrada.shape[0], generator=g)
+    # El orden se sortea en la CPU y se mueve: así la misma semilla da la misma
+    # permutación en los dos dispositivos.
+    orden = torch.randperm(entrada.shape[0], generator=g).to(par.dispositivo)
 
     cifras_epoca = []
     for estado in par.redes:

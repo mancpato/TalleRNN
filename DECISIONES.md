@@ -77,3 +77,17 @@ poda.
   compuertas a la vista, usando los pesos de `nn.LSTM`, porque la capa
   entrega h_t y c_t como hermanos y el camino de c_t a h_t queda fuera
   del grafo.
+
+## Subtarea 2.5 — el costo
+
+- **D17** — El entrenamiento acepta un dispositivo y la CPU es el valor por
+  omisión. Lo que decide el azar se sortea siempre en la CPU y solo después
+  se mueve adonde estén los datos: la permutación de cada época y los
+  índices de las ventanas del texto. Con un generador de CUDA la misma
+  semilla vería otras muestras en otro orden, y las corridas de clase y de
+  la Etapa 2 dejarían de ser comparables entre dispositivos.
+- **D18** — La red que reconstruye la sonda queda en modo de entrenamiento
+  y no de evaluación. En la GPU, cuDNN se niega a retropropagar una capa
+  recurrente en modo de evaluación, que es justo lo que la sonda necesita.
+  En estas redes los dos modos calculan lo mismo, porque no llevan
+  normalización por lotes ni apagado de unidades.

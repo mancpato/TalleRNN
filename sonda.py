@@ -221,12 +221,22 @@ def reconstruir(problema: str, tipo: str, copia: dict,
 
     Es lo que hará el hilo visual en cada época: recibe la copia que el hilo de
     entrenamiento mandó y reconstruye las dos redes con ella, sin tocar las que
-    siguen entrenando. La red queda en modo de evaluación, porque la sonda no
-    entrena; da igual en estas redes, que no llevan normalización ni apagado de
-    unidades, pero deja dicho para qué es."""
+    siguen entrenando.
+
+    La red queda en modo de entrenamiento y no de evaluación, aunque la sonda no
+    entrene. No es un descuido: en la GPU, cuDNN se niega a retropropagar una
+    capa recurrente que está en modo de evaluación —"cudnn RNN backward can only
+    be called in training mode"— y la sonda necesita precisamente eso. En estas
+    redes los dos modos calculan lo mismo, porque no llevan normalización por
+    lotes ni apagado de unidades, así que el modo no cambia ningún número."""
     red = modelos.construir(problema, tipo, tamanio_vocabulario)
+    # La red se mueve adonde esté la copia: `load_state_dict` copia los valores
+    # pero conserva el dispositivo del destino, así que una red en la CPU con
+    # pesos venidos de la GPU fallaría al ejecutarse.
+    primer_tensor = next(iter(copia.values()))
+    red = red.to(primer_tensor.device)
     red.load_state_dict(copia)
-    red.eval()
+    red.train()
     return red
 
 

@@ -92,6 +92,16 @@ DESVIACION_ENTRADA_IRNN = 0.001
 # secuencia (spec §7). Solo el texto.
 PROBLEMAS_TODOS_LOS_PASOS = ("texto",)
 
+# ── Dispositivo ──────────────────────────────────────────────────────────────
+# CPU por omisión y a propósito. Con redes de unos miles de parámetros la GPU
+# no tiene gran cosa que paralelizar, y en CPU las corridas son reproducibles
+# entre máquinas: un alumno puede repetir en casa lo que vio en clase. La GPU
+# es una opción explícita para los barridos de la Etapa 2, con el aviso de que
+# reaparece la no determinación de cuDNN que se vio en TalleCNN (spec §7).
+DISPOSITIVO_CPU = "cpu"
+DISPOSITIVO_GPU = "cuda"
+DISPOSITIVO_POR_OMISION = DISPOSITIVO_CPU
+
 # ── Entrenamiento ────────────────────────────────────────────────────────────
 # Los tres módulos. Cada uno fija qué es lo único que cambia entre las dos
 # redes del par (spec §3).

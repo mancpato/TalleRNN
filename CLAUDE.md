@@ -94,6 +94,14 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   aparte no son el mismo nodo del grafo: si se guarda la vista y se le
   pasa al paso siguiente el tensor entero, la vista queda fuera del
   camino y `autograd.grad` falla sobre ella.
+- cuDNN no retropropaga una capa recurrente que está en modo de
+  evaluación: lanza `RuntimeError: cudnn RNN backward can only be called
+  in training mode`. Solo pasa en la GPU; en la CPU el mismo código
+  funciona. Por eso la sonda deja la red en modo de entrenamiento (D18).
+- La sonda es más lenta en la GPU que en la CPU, al revés que la época:
+  0.29 s contra 0.20 s en la suma con T=200. Son T llamadas seguidas con
+  un lote de 64, así que lo que domina es lanzar cada operación y no
+  calcularla.
 - Con ReLU, las diferencias finitas no sirven de referencia en las
   unidades cuyo estado es del orden de la perturbación: la función tiene
   un codo en cero y la diferencia centrada promedia dos derivadas
@@ -107,12 +115,14 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: cerrado el hito 1 sobre el commit `827d3c2`, con su
-  entrada en `PROGRESO.md`. El núcleo de cálculo está completo y
-  verificado, y de la especificación se quitó lo que el código ya
-  implementa y explica.
-- Lo siguiente: la Etapa 2, que cierra las constantes provisionales; de
-  ella, §2.5 (el costo) es la que sigue.
-- Abierto: la tasa del descenso de gradiente estocástico, el umbral de
-  recorte, las épocas por problema y los umbrales de divergencia están
-  en `config.py` como provisionales y se calibran en la Etapa 2.
+- Dónde estamos: medida la subtarea §2.5 sobre el commit `fd059c2`. El
+  entrenamiento corre en GPU como opción explícita (D17) y
+  `experimentos/costo.py` mide: en la suma con T=200 la GPU hace la época
+  33 veces más rápido que la CPU, y la sonda es 1.4 veces más lenta en
+  GPU que en CPU.
+- Lo siguiente: el resto de la Etapa 2, §2.1 a §2.4, con los barridos en
+  GPU.
+- Abierto: si la sonda se calcula en cada época o cada N, que es la
+  decisión que §2.5 deja planteada con sus cifras. Y la tasa del descenso
+  de gradiente estocástico, el umbral de recorte y las épocas por
+  problema, provisionales en `config.py`.

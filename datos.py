@@ -735,9 +735,15 @@ class DatosTexto:
             raise ValueError(
                 f"el tramo de entrenamiento tiene {n} caracteres, insuficientes "
                 f"para ventanas de {self.pasos + 1}")
+        # Los índices se sortean siempre en la CPU, con el generador sembrado, y
+        # solo después se mueven adonde esté el corpus: un generador de CUDA da
+        # otra secuencia, y entonces la misma semilla vería ventanas distintas
+        # según el dispositivo.
         inicios = torch.randint(0, topes, (config.N_ENTRENAMIENTO,), generator=generador)
         desplazamientos = torch.arange(self.pasos + 1)
-        ventanas = self.corpus_entrenamiento[inicios.unsqueeze(1) + desplazamientos]
+        indices = (inicios.unsqueeze(1) + desplazamientos).to(
+            self.corpus_entrenamiento.device)
+        ventanas = self.corpus_entrenamiento[indices]
         return ventanas[:, :-1], ventanas[:, 1:]
 
 
@@ -833,6 +839,19 @@ def cargar_texto(semilla: int, pasos: int) -> DatosTexto:
         n_caracteres_limpios=len(limpio),
         semilla=semilla,
     )
+
+
+def mover(d, dispositivo: str):
+    """Mueve al dispositivo todos los tensores de un objeto de datos, en sitio,
+    y lo devuelve.
+
+    En sitio porque cada carga construye su propio objeto y nadie más lo
+    comparte. Con el dispositivo "cpu" no hace nada: `to` devuelve el mismo
+    tensor, así que el camino de la CPU queda exactamente como estaba."""
+    for nombre, valor in vars(d).items():
+        if isinstance(valor, torch.Tensor):
+            setattr(d, nombre, valor.to(dispositivo))
+    return d
 
 
 def generador_texto(semilla: int, pasos: int, epoca: int) -> torch.Generator:
