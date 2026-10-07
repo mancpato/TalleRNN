@@ -115,14 +115,13 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: medida la subtarea §2.5 sobre el commit `fd059c2`. El
-  entrenamiento corre en GPU como opción explícita (D17) y
-  `experimentos/costo.py` mide: en la suma con T=200 la GPU hace la época
-  33 veces más rápido que la CPU, y la sonda es 1.4 veces más lenta en
-  GPU que en CPU.
-- Lo siguiente: el resto de la Etapa 2, §2.1 a §2.4, con los barridos en
-  GPU.
-- Abierto: si la sonda se calcula en cada época o cada N, que es la
-  decisión que §2.5 deja planteada con sus cifras. Y la tasa del descenso
-  de gradiente estocástico, el umbral de recorte y las épocas por
+- Dónde estamos: medida la subtarea §2.6 sobre el commit `f78d1d1`.
+  `experimentos/memoria.py` calcula la matriz de memoria —M[t, s] es la norma
+  de la derivada del estado del paso t respecto a la entrada del paso s— y la
+  mide en la suma con T=100: la LSTM entrenada sostiene las dos columnas
+  marcadas hasta el último paso y la RNN simple entrenada no sostiene ninguna.
+- Lo siguiente: el resto de la Etapa 2, §2.1 a §2.4, con los barridos en GPU.
+- Abierto: si la matriz de memoria entra en TalleRNN y cómo, que se decide
+  mirando las imágenes de `experimentos/imagenes_memoria/`. Y la tasa del
+  descenso de gradiente estocástico, el umbral de recorte y las épocas por
   problema, provisionales en `config.py`.

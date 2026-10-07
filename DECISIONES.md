@@ -91,3 +91,22 @@ poda.
   recurrente en modo de evaluación, que es justo lo que la sonda necesita.
   En estas redes los dos modos calculan lo mismo, porque no llevan
   normalización por lotes ni apagado de unidades.
+- **D19** — La sonda se calcula en cada época, en la CPU y en el hilo visual,
+  aunque el entrenamiento vaya en la GPU. Cierra lo que §2.5 dejó planteado:
+  la sonda tarda unos 0.2 s en la CPU con T=200 y es más lenta en la GPU,
+  mientras que la época en la GPU es 33 veces más rápida que en la CPU.
+
+## Subtarea 2.6 — la matriz de memoria
+
+- **D20** — La matriz de memoria se calcula por muestra y no se promedia sobre
+  un lote. En la suma, cada muestra tiene sus marcas en otras posiciones, y un
+  promedio borraría las columnas que se buscan.
+- **D21** — La norma de la matriz de memoria se toma respecto al vector de
+  entrada completo del paso s —en la suma el número y la marca, en el texto la
+  incrustación—, y es la de Frobenius de la jacobiana del estado del paso t
+  respecto a esa entrada.
+- **D22** — La función que calcula la matriz de memoria no recibe una red sino
+  una función que convierte la secuencia de entradas en la secuencia de
+  estados. Así sirve para la RNN simple, para los dos estados de la LSTM y
+  después para una red con atención, que no tiene un estado oculto de la misma
+  clase.
