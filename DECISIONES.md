@@ -110,3 +110,9 @@ poda.
   estados. Así sirve para la RNN simple, para los dos estados de la LSTM y
   después para una red con atención, que no tiene un estado oculto de la misma
   clase.
+- **D23** — La función que calcula la matriz de memoria acepta qué componentes
+  de la entrada entran en la norma, y por omisión son todas. Amplía a D21: cada
+  problema elige qué pregunta le hace a la red. En la suma se reportan las dos,
+  la del vector completo y la del canal del número, porque con el vector
+  completo la red es sensible a la marca en todos los pasos —una marca en un
+  paso no marcado sumaría su número— y eso tapa la selección.

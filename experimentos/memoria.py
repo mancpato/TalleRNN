@@ -70,6 +70,11 @@ PASOS = 100                 # la perilla de la corrida de las imágenes
 EPOCAS = 40
 MUESTRAS = 3                # las tres primeras del conjunto de prueba
 PASOS_DE_TIEMPO = (100, 200)
+# Las dos preguntas que se le hacen a la red en la suma, y el canal de entrada
+# con que se hace cada una: el canal 0 lleva el número y el 1 la marca
+# (`datos.DatosSuma`). "completo" es la matriz de la corrida anterior.
+VARIANTES = (("completo", None), ("numero", (0,)))
+CANAL_NUMERO = 0
 REPETICIONES_TIEMPO = 2
 DIRECTORIO = Path(__file__).resolve().parent / "imagenes_memoria"
 
@@ -98,6 +103,11 @@ MARGEN_SUPERIOR = 46
 MARGEN_INFERIOR = 78
 MARGEN_DERECHO = 104
 DECADAS_MAX = 20            # tope del rango de la escala, en décadas
+# La escala de color es fija y es la que salió de la corrida del commit 3ae47d3,
+# redondeada a dos decimales: así las imágenes de las dos corridas se comparan
+# una contra otra y no cada una contra sí misma. Lo que caiga por debajo del
+# piso se pinta del color del piso, y el arnés cuenta cuántas entradas son.
+ESCALA_LOG10 = (-19.38, 0.62)
 GRIS_SIN_DATO = (82, 82, 86)
 FONDO = (250, 250, 250)
 TINTA = (24, 24, 28)
@@ -133,7 +143,7 @@ VENTANA_LOCAL = 10
 # ── La matriz ────────────────────────────────────────────────────────────────
 
 def matriz_de_memoria(estados_de_la_secuencia, entrada: torch.Tensor,
-                      componentes: int) -> torch.Tensor:
+                      componentes: int, canales=None) -> torch.Tensor:
     """La matriz de memoria de una muestra, de la forma (T, T) y en la CPU.
 
     `estados_de_la_secuencia` recibe un lote de secuencias ya en el espacio que
@@ -142,6 +152,15 @@ def matriz_de_memoria(estados_de_la_secuencia, entrada: torch.Tensor,
     secuencia de una sola muestra, (T, dimensión). `componentes` es el número de
     componentes del estado, y es lo único que esta función necesita saber de la
     red.
+
+    `canales` dice qué componentes de la entrada entran en la norma, y por
+    omisión son todas: la matriz del vector completo. Restringirlas cambia la
+    pregunta que se le hace a la red. En la suma, con el vector completo la
+    pregunta es cuánto depende el estado de todo lo que pasó en el paso s, y ahí
+    entra la marca: el estado es sensible a ella en cualquier paso, porque una
+    marca en un paso no marcado sumaría su número. Con el canal del número solo,
+    la pregunta es cuánto depende el estado del número que hubo en s, que es lo
+    que la red tiene que recordar de los pasos marcados y olvidar de los demás.
 
     La muestra se repite `componentes` veces en el lote y al elemento k se le
     pide el gradiente de la componente k del estado: por eso basta una llamada a
@@ -155,7 +174,13 @@ def matriz_de_memoria(estados_de_la_secuencia, entrada: torch.Tensor,
         raise ValueError(f"el estado necesita al menos una componente; se pidió "
                          f"{componentes}")
 
-    pasos = entrada.shape[0]
+    pasos, dimension = entrada.shape
+    elegidos = (list(range(dimension)) if canales is None
+                else sorted({int(c) for c in canales}))
+    if not elegidos or elegidos[0] < 0 or elegidos[-1] >= dimension:
+        raise ValueError(f"los canales {canales} no caben en una entrada de "
+                         f"dimensión {dimension}")
+
     x = entrada.unsqueeze(0).repeat(componentes, 1, 1).requires_grad_(True)
     estados = estados_de_la_secuencia(x)
     if len(estados) != pasos:
@@ -170,9 +195,10 @@ def matriz_de_memoria(estados_de_la_secuencia, entrada: torch.Tensor,
         gradiente, = torch.autograd.grad(estado, x, grad_outputs=cotangente,
                                          retain_graph=True)
         # gradiente es (componentes, T, dimensión): la norma de Frobenius de la
-        # jacobiana del paso t respecto al paso s suma sobre componentes y
-        # dimensión.
-        matriz[t] = gradiente.double().pow(2).sum(dim=(0, 2)).sqrt().cpu()
+        # jacobiana del paso t respecto al paso s suma sobre las componentes del
+        # estado y sobre los canales elegidos de la entrada.
+        matriz[t] = (gradiente[:, :, elegidos].double()
+                     .pow(2).sum(dim=(0, 2)).sqrt().cpu())
     return matriz
 
 
@@ -238,14 +264,18 @@ def _estados_por_la_capa_completa(red: modelos.RedRecurrente,
 
 
 def _matriz_por_diferencias_finitas(red: modelos.RedRecurrente,
-                                    entrada: torch.Tensor) -> torch.Tensor:
+                                    entrada: torch.Tensor,
+                                    canales=None) -> torch.Tensor:
     """La referencia: la misma matriz con diferencias centradas, perturbando una
-    componente de una entrada a la vez."""
-    pasos, canales = entrada.shape
+    componente de una entrada a la vez. `canales` es el mismo subconjunto que
+    recibe `matriz_de_memoria`, y por omisión son todas."""
+    pasos, dimension = entrada.shape
+    elegidos = (range(dimension) if canales is None
+                else sorted({int(c) for c in canales}))
     base = entrada.unsqueeze(0)
     matriz = torch.zeros(pasos, pasos, dtype=torch.float64)
     for s in range(pasos):
-        for j in range(canales):
+        for j in elegidos:
             mas, menos = base.clone(), base.clone()
             mas[0, s, j] += EPSILON
             menos[0, s, j] -= EPSILON
@@ -270,9 +300,33 @@ def _error_relativo(medida: torch.Tensor, referencia: torch.Tensor) -> float:
                   / referencia[cuenta]).max())
 
 
+def _comprobar(red: modelos.RedRecurrente, entrada: torch.Tensor, canales,
+               nombre: str) -> tuple:
+    """Una comparación contra diferencias finitas: devuelve (error relativo,
+    control negativo) y lo imprime."""
+    medida = matriz_de_memoria(estados_de(red, "h"), entrada, UNIDADES_PRUEBA,
+                               canales)
+    referencia = _matriz_por_diferencias_finitas(red, entrada, canales)
+    error = _error_relativo(medida, referencia)
+    # Control negativo: la misma matriz con las columnas corridas un paso. Si la
+    # comparación no la rechaza, no distingue una matriz correcta de una
+    # desplazada y no prueba nada.
+    control = _error_relativo(torch.roll(medida, shifts=1, dims=1), referencia)
+    vacio = float(medida.triu(diagonal=1).abs().max())
+    print(f"   {nombre:<22} error {error:9.3e}   control (columnas corridas) "
+          f"{control:9.3e}   mayor valor con s > t {vacio:.1e}")
+    return error, control, vacio
+
+
 def verificar() -> bool:
     """Compara la matriz contra diferencias finitas en una RNN simple con tanh
-    de 4 unidades y 6 pasos, en doble precisión, con un control negativo.
+    de 4 unidades y 6 pasos, en doble precisión, con sus controles negativos.
+
+    Se comprueban las dos preguntas: la del vector de entrada completo y la de
+    un subconjunto de sus componentes. El subconjunto lleva un control negativo
+    más: su matriz comparada contra la referencia del vector completo, que la
+    comprobación tiene que rechazar. Sin él, una función que ignorara el
+    argumento `canales` y midiera siempre el vector completo pasaría.
 
     El tamaño es pequeño a propósito: la referencia cuesta dos pasadas por cada
     componente de cada entrada. No se usa ReLU porque con el codo en cero las
@@ -280,7 +334,7 @@ def verificar() -> bool:
     estado es del orden de la perturbación."""
     print("\n0. La matriz contra diferencias finitas (RNN simple con tanh, "
           f"{UNIDADES_PRUEBA} unidades, T={PASOS_PRUEBA}, doble precisión)")
-    print(f"   criterio fijado antes: error relativo < {TOLERANCIA:g}, y el "
+    print(f"   criterio fijado antes: error relativo < {TOLERANCIA:g}, y cada "
           f"control negativo lo supera por más de {FACTOR_CONTROL:g} veces")
 
     torch.manual_seed(SEMILLA)
@@ -289,21 +343,25 @@ def verificar() -> bool:
     red.train()
     entrada = torch.randn(PASOS_PRUEBA, CANALES_PRUEBA, dtype=torch.float64)
 
-    medida = matriz_de_memoria(estados_de(red, "h"), entrada, UNIDADES_PRUEBA)
-    referencia = _matriz_por_diferencias_finitas(red, entrada)
+    error_completo, control_completo, vacio_completo = _comprobar(
+        red, entrada, None, "vector completo")
+    error_canal, control_canal, vacio_canal = _comprobar(
+        red, entrada, (CANAL_NUMERO,), f"canal {CANAL_NUMERO} solo")
 
-    error = _error_relativo(medida, referencia)
-    # Control negativo: la misma matriz con las columnas corridas un paso. Si la
-    # comparación no la rechaza, no distingue una matriz correcta de una
-    # desplazada y no prueba nada.
-    control = _error_relativo(torch.roll(medida, shifts=1, dims=1), referencia)
-    triangulo_vacio = float(medida.triu(diagonal=1).abs().max())
+    # El control negativo propio del subconjunto: la matriz del canal solo
+    # contra la referencia del vector completo.
+    cruzado = _error_relativo(
+        matriz_de_memoria(estados_de(red, "h"), entrada, UNIDADES_PRUEBA,
+                          (CANAL_NUMERO,)),
+        _matriz_por_diferencias_finitas(red, entrada, None))
+    print(f"   {'control cruzado':<22} el canal solo contra la referencia del "
+          f"vector completo: {cruzado:.3e}")
 
-    print(f"   error relativo máximo      {error:.3e}")
-    print(f"   control negativo (columnas corridas un paso) {control:.3e}")
-    print(f"   mayor valor con s > t      {triangulo_vacio:.3e}  (debe ser 0)")
-    pasa = (error < TOLERANCIA and control > FACTOR_CONTROL * TOLERANCIA
-            and triangulo_vacio == 0.0)
+    piso = FACTOR_CONTROL * TOLERANCIA
+    pasa = (error_completo < TOLERANCIA and error_canal < TOLERANCIA
+            and control_completo > piso and control_canal > piso
+            and cruzado > piso
+            and vacio_completo == 0.0 and vacio_canal == 0.0)
     print(f"   {'PASA' if pasa else 'NO PASA'}")
     return pasa
 
@@ -483,6 +541,71 @@ def dibujar(matriz: torch.Tensor, marcas: list, titulo: str, pie: str,
     imagen.save(ruta)
 
 
+# ── Las compuertas de la LSTM ────────────────────────────────────────────────
+
+def compuertas_lstm(red: modelos.RedRecurrente,
+                    entrada: torch.Tensor) -> tuple:
+    """Las compuertas de entrada y de olvido de una LSTM en cada paso de una
+    muestra: dos tensores (T, unidades). No deriva nada.
+
+    `sonda.paso_lstm` devuelve solo la compuerta de salida, que es la que hace
+    falta para rehacer el estado oculto a partir de una celda cambiada; aquí
+    hacen falta las otras dos. Se calculan con la misma fórmula y los mismos
+    pesos de la capa, no con una copia. El orden de las cuatro compuertas en los
+    pesos de PyTorch es entrada, olvido, candidato y salida.
+
+    Lo que miden. La compuerta de olvido dice qué fracción de la celda sobrevive
+    de un paso al siguiente, así que su media sobre las unidades y los pasos dice
+    cuánto conserva la red; la de entrada dice cuánto de lo que acaba de llegar
+    se escribe en la celda, y comparar su media en los pasos marcados contra los
+    no marcados dice si la red aprendió a escribir solo cuando importa."""
+    if red.tipo != modelos.TIPO_LSTM:
+        raise ValueError(f"solo la LSTM tiene compuertas; esta red es "
+                         f"{red.tipo!r}")
+    capa = red.recurrente
+    unidades = capa.hidden_size
+    x = red.entrada_recurrente(entrada.unsqueeze(0))
+    h = torch.zeros(1, unidades, dtype=x.dtype, device=x.device)
+    c = torch.zeros(1, unidades, dtype=x.dtype, device=x.device)
+    entradas, olvidos = [], []
+    with torch.no_grad():
+        for paso in range(x.shape[1]):
+            puertas = (x[:, paso, :] @ capa.weight_ih_l0.T + capa.bias_ih_l0
+                       + h @ capa.weight_hh_l0.T + capa.bias_hh_l0)
+            i = torch.sigmoid(puertas[:, :unidades])
+            f = torch.sigmoid(puertas[:, unidades:2 * unidades])
+            candidato = torch.tanh(puertas[:, 2 * unidades:3 * unidades])
+            o = torch.sigmoid(puertas[:, 3 * unidades:])
+            c = f * c + i * candidato
+            h = o * torch.tanh(c)
+            entradas.append(i[0])
+            olvidos.append(f[0])
+    return torch.stack(entradas).cpu(), torch.stack(olvidos).cpu()
+
+
+def correlacion_de_rangos(a: torch.Tensor, b: torch.Tensor) -> float:
+    """La correlación de rangos de Spearman: el coeficiente de Pearson de los
+    rangos de las dos series.
+
+    Va sobre rangos y no sobre los valores porque la pregunta es si las columnas
+    de números mayores salen más intensas, no si la relación es lineal: M[T, s]
+    cae varios órdenes de magnitud con la distancia y una correlación sobre los
+    valores mediría sobre todo esa caída. Los empates no se promedian: los
+    números de la suma salen de una distribución continua y no hay empates."""
+    if a.numel() != b.numel():
+        raise ValueError(f"las dos series deben tener el mismo tamaño; llegaron "
+                         f"{a.numel()} y {b.numel()}")
+    if a.numel() < 3:
+        raise ValueError("con menos de tres puntos la correlación no significa "
+                         "nada")
+    rango_a = torch.argsort(torch.argsort(a)).double()
+    rango_b = torch.argsort(torch.argsort(b)).double()
+    rango_a = rango_a - rango_a.mean()
+    rango_b = rango_b - rango_b.mean()
+    return float((rango_a @ rango_b)
+                 / (rango_a.norm() * rango_b.norm()))
+
+
 # ── La corrida de las imágenes ───────────────────────────────────────────────
 
 def _copia_en_cpu(copia: dict) -> dict:
@@ -493,16 +616,18 @@ def _copia_en_cpu(copia: dict) -> dict:
     return {clave: valor.detach().cpu() for clave, valor in copia.items()}
 
 
-def medir_imagenes(dispositivo: str) -> None:
-    print(f"\n1 y 2. Las matrices de la corrida: suma, módulo "
-          f"{config.MODULO_CELDA}, T={PASOS}, semilla {SEMILLA}, {EPOCAS} "
-          f"épocas, entrenamiento en {dispositivo}")
+def _cifra(valor) -> str:
+    return "—" if valor is None else f"{valor:.3g}"
 
+
+def _entrenar(dispositivo: str):
+    """La corrida de la que salen todas las cifras: el par del módulo Celda en
+    la suma, entrenado hasta el final."""
     par = ent.crear_par("suma", PASOS, config.MODULO_CELDA, SEMILLA,
                         epocas=EPOCAS, dispositivo=dispositivo)
     inicio = time.perf_counter()
     while not ent.terminado(par):
-        cifras = ent.avanzar_epoca(par)
+        ent.avanzar_epoca(par)
     print(f"   entrenadas {par.epoca} épocas en "
           f"{time.perf_counter() - inicio:.1f} s")
     for estado in par.redes:
@@ -511,14 +636,16 @@ def medir_imagenes(dispositivo: str) -> None:
               f"J {ultima.get('perdida_entrenamiento', float('nan')):.5g}  "
               f"métrica {ultima.get('metrica_prueba', float('nan')):.5g}  "
               f"(línea base {par.linea_base_metrica:.5g})")
+    return par
 
-    entradas = par.datos_problema.entrada_prueba[:MUESTRAS].detach().cpu()
+
+def _todas_las_matrices(par, entradas: torch.Tensor) -> tuple:
+    """Las matrices de las dos redes, los dos momentos, las tres muestras, cada
+    estado y las dos variantes de canales. Devuelve además las redes
+    reconstruidas, que las compuertas necesitan."""
     momentos = (("inicial", 0, "antes de entrenar"),
                 (f"epoca{par.epoca:02d}", -1, f"al final de la época {par.epoca}"))
-
-    # Todas las matrices primero: la escala de color es común a todas, así que no
-    # se puede dibujar ninguna hasta tener la última.
-    calculadas = []
+    calculadas, redes = [], {}
     for estado in par.redes:
         for nombre_momento, indice, texto_momento in momentos:
             if not estado.copias or abs(indice) > len(estado.copias):
@@ -527,52 +654,165 @@ def medir_imagenes(dispositivo: str) -> None:
                 continue
             red = sonda.reconstruir("suma", estado.red.tipo,
                                     _copia_en_cpu(estado.copias[indice]))
+            redes[(red.tipo, nombre_momento)] = red
             for cual in estados_de_una_red(red):
                 for muestra in range(MUESTRAS):
-                    matriz = matriz_de_memoria(estados_de(red, cual),
-                                               entradas[muestra], red.unidades)
-                    calculadas.append({
-                        "tipo": red.tipo, "etiqueta": estado.etiqueta,
-                        "momento": nombre_momento, "texto": texto_momento,
-                        "estado": cual, "muestra": muestra, "matriz": matriz,
-                        "marcas": marcas_de(entradas[muestra])})
+                    for variante, canales in VARIANTES:
+                        matriz = matriz_de_memoria(estados_de(red, cual),
+                                                   entradas[muestra],
+                                                   red.unidades, canales)
+                        calculadas.append({
+                            "tipo": red.tipo, "etiqueta": estado.etiqueta,
+                            "momento": nombre_momento, "texto": texto_momento,
+                            "estado": cual, "muestra": muestra,
+                            "variante": variante, "matriz": matriz,
+                            "marcas": marcas_de(entradas[muestra])})
+    return calculadas, redes
 
-    rango = _escala([c["matriz"] for c in calculadas])
-    print(f"\n   escala común a todas las imágenes: log10 de {rango[0]:+.2f} a "
-          f"{rango[1]:+.2f}")
-    print(f"   imágenes en {DIRECTORIO}")
 
+def _dibujar_todas(calculadas: list) -> None:
+    """Escribe una imagen por matriz, con la escala fija. Antes borra las
+    imágenes de corridas anteriores: sus nombres pueden ser de otra versión del
+    arnés y quedarían mezcladas con las nuevas."""
+    DIRECTORIO.mkdir(parents=True, exist_ok=True)
+    for vieja in DIRECTORIO.glob("memoria_*.png"):
+        vieja.unlink()
+    nombre_variante = {"completo": "vector completo",
+                       "numero": "canal del número"}
+    for c in calculadas:
+        nombre = (f"memoria_{c['tipo']}_{c['momento']}_m{c['muestra']}_"
+                  f"{c['estado']}_{c['variante']}.png")
+        titulo = (f"{c['etiqueta']} — {c['texto']} — muestra {c['muestra']} — "
+                  f"estado {c['estado']} — {nombre_variante[c['variante']]}")
+        pie = (f"suma T={PASOS}, semilla {SEMILLA}; marcas en los pasos "
+               f"{', '.join(str(m + 1) for m in c['marcas'])}; "
+               f"gris: s > t, la entrada no había ocurrido")
+        dibujar(c["matriz"], c["marcas"], titulo, pie, ESCALA_LOG10,
+                DIRECTORIO / nombre)
+
+
+def _tabla_de_cocientes(calculadas: list) -> None:
     print(f"\n   cocientes: M[T, marca] entre la mediana de las columnas no "
           f"marcadas del mismo renglón;")
     print(f"   'mínimo' es el menor de ese cociente desde el renglón de la "
           f"marca hasta T;")
     print(f"   'local' es el de t=T comparando solo con las columnas a "
           f"{VENTANA_LOCAL} pasos o menos de la marca")
-    print(f"\n   {'red':<12} {'momento':<10} {'est':<4} {'muestra':>7} "
-          f"{'marca':>6} {'en t=T':>10} {'mínimo':>10} {'local':>8}")
-    print("   " + "-" * 73)
+    print(f"\n   {'red':<12} {'momento':<10} {'est':<4} {'canales':<9} "
+          f"{'muestra':>7} {'marca':>6} {'en t=T':>10} {'mínimo':>10} "
+          f"{'local':>8}")
+    print("   " + "-" * 83)
     for c in calculadas:
-        nombre = (f"memoria_{c['tipo']}_{c['momento']}_m{c['muestra']}_"
-                  f"{c['estado']}.png")
-        titulo = (f"{c['etiqueta']} — {c['texto']} — muestra {c['muestra']} — "
-                  f"estado {c['estado']}")
-        pie = (f"suma T={PASOS}, semilla {SEMILLA}; marcas en los pasos "
-               f"{', '.join(str(m + 1) for m in c['marcas'])}; "
-               f"gris: s > t, la entrada no había ocurrido")
-        dibujar(c["matriz"], c["marcas"], titulo, pie, rango,
-                DIRECTORIO / nombre)
         for marca in c["marcas"]:
             final, minimo = cocientes(c["matriz"], c["marcas"], marca)
             local = cociente_local(c["matriz"], c["marcas"], marca,
                                    c["matriz"].shape[0] - 1)
             print(f"   {c['etiqueta']:<12} {c['momento']:<10} {c['estado']:<4} "
-                  f"{c['muestra']:>7} {marca + 1:>6} "
+                  f"{c['variante']:<9} {c['muestra']:>7} {marca + 1:>6} "
                   f"{_cifra(final):>10} {_cifra(minimo):>10} "
                   f"{_cifra(local):>8}")
 
 
-def _cifra(valor) -> str:
-    return "—" if valor is None else f"{valor:.3g}"
+def _ceros_y_piso(calculadas: list) -> None:
+    """Cuenta dos cosas por matriz: los ceros exactos y las entradas por debajo
+    del piso de la escala fija, que la imagen no puede distinguir del piso.
+
+    Las dos se cuentan solo en el triángulo que la matriz sí mide, s <= t: el
+    otro vale cero por construcción y no es una medición."""
+    piso = 10 ** ESCALA_LOG10[0]
+    print(f"\n   ceros exactos y entradas por debajo del piso de la escala "
+          f"(10^{ESCALA_LOG10[0]:.2f}), sobre las")
+    print(f"   {PASOS * (PASOS + 1) // 2} entradas con s <= t de cada matriz")
+    hubo = False
+    for c in calculadas:
+        triangulo = torch.tril(torch.ones_like(c["matriz"], dtype=torch.bool))
+        ceros = int(((c["matriz"] == 0) & triangulo).sum())
+        bajos = int(((c["matriz"] < piso) & triangulo).sum())
+        if ceros or bajos:
+            hubo = True
+            print(f"     {c['etiqueta']:<12} {c['momento']:<10} "
+                  f"{c['estado']:<4} {c['variante']:<9} muestra {c['muestra']}:"
+                  f" {ceros} ceros, {bajos} bajo el piso")
+    if not hubo:
+        print("     ninguna matriz tiene ceros exactos ni entradas bajo el piso")
+
+
+def _correlaciones(calculadas: list, entradas: torch.Tensor) -> None:
+    """La correlación de rangos entre la intensidad de una columna no marcada y
+    el número que hubo en ese paso, en la LSTM entrenada y con el vector
+    completo.
+
+    Es la pregunta de si la matriz del vector completo está midiendo la marca o
+    el número: con el vector completo, una columna no marcada es intensa en la
+    medida en que su número habría cambiado el resultado de haber estado
+    marcada."""
+    print("\n2. Correlación de rangos entre M[T, s] de las columnas no "
+          "marcadas y el número del paso s")
+    print("   (LSTM entrenada, matriz del vector completo)")
+    print(f"\n   {'estado':<8} {'muestra':>7} {'columnas':>9} {'Spearman':>10}")
+    print("   " + "-" * 38)
+    for c in calculadas:
+        if (c["tipo"] != modelos.TIPO_LSTM or c["momento"] == "inicial"
+                or c["variante"] != "completo"):
+            continue
+        ultimo = c["matriz"].shape[0] - 1
+        columnas = [s for s in range(ultimo + 1) if s not in c["marcas"]]
+        numeros = entradas[c["muestra"]][columnas, CANAL_NUMERO]
+        rho = correlacion_de_rangos(c["matriz"][ultimo, columnas], numeros)
+        print(f"   {c['estado']:<8} {c['muestra']:>7} {len(columnas):>9} "
+              f"{rho:>10.3f}")
+
+
+def _medir_compuertas(redes: dict, entradas: torch.Tensor,
+                      epoca_final: str) -> None:
+    """Las dos compuertas de la LSTM, antes de entrenar y al final: el olvido
+    promediado sobre las unidades y los pasos, y la entrada separada entre los
+    pasos marcados y los no marcados."""
+    print("\n3 y 4. Las compuertas de la LSTM, por muestra")
+    print("   olvido: media sobre las unidades y los pasos; entrada: media "
+          "sobre las unidades,")
+    print("   separando los pasos marcados de los demás")
+    print(f"\n   {'momento':<10} {'muestra':>7} {'olvido':>9} "
+          f"{'entrada marcados':>18} {'entrada no marcados':>20}")
+    print("   " + "-" * 68)
+    for momento in ("inicial", epoca_final):
+        red = redes.get((modelos.TIPO_LSTM, momento))
+        if red is None:
+            print(f"   {momento}: sin copia de pesos; se salta")
+            continue
+        for muestra in range(MUESTRAS):
+            x = entradas[muestra]
+            marcas = marcas_de(x)
+            compuerta_entrada, compuerta_olvido = compuertas_lstm(red, x)
+            no_marcados = [s for s in range(x.shape[0]) if s not in marcas]
+            print(f"   {momento:<10} {muestra:>7} "
+                  f"{float(compuerta_olvido.mean()):>9.4f} "
+                  f"{float(compuerta_entrada[marcas].mean()):>18.4f} "
+                  f"{float(compuerta_entrada[no_marcados].mean()):>20.4f}")
+
+
+def medir_imagenes(dispositivo: str) -> None:
+    print(f"\n1. Las matrices de la corrida: suma, módulo "
+          f"{config.MODULO_CELDA}, T={PASOS}, semilla {SEMILLA}, {EPOCAS} "
+          f"épocas, entrenamiento en {dispositivo}")
+
+    par = _entrenar(dispositivo)
+    entradas = par.datos_problema.entrada_prueba[:MUESTRAS].detach().cpu()
+    calculadas, redes = _todas_las_matrices(par, entradas)
+
+    datos_rango = _escala([c["matriz"] for c in calculadas])
+    print(f"\n   escala de color fija para todas las imágenes: log10 de "
+          f"{ESCALA_LOG10[0]:+.2f} a {ESCALA_LOG10[1]:+.2f} (la de 3ae47d3)")
+    print(f"   lo que estas matrices abarcan: de {datos_rango[0]:+.2f} a "
+          f"{datos_rango[1]:+.2f}")
+
+    _dibujar_todas(calculadas)
+    print(f"   {len(calculadas)} imágenes en {DIRECTORIO}")
+
+    _tabla_de_cocientes(calculadas)
+    _ceros_y_piso(calculadas)
+    _correlaciones(calculadas, entradas)
+    _medir_compuertas(redes, entradas, f"epoca{par.epoca:02d}")
 
 
 # ── El tiempo de una matriz ──────────────────────────────────────────────────
@@ -587,7 +827,7 @@ def medir_tiempos() -> None:
     redes del módulo Celda y en dos longitudes. Con una matriz de calentamiento
     que no se cuenta, por lo mismo que en `costo.py`: la primera paga la
     inicialización de cuDNN y la reserva de memoria."""
-    print(f"\n3. Tiempo de una matriz de una muestra (media de "
+    print(f"\n5. Tiempo de una matriz de una muestra (media de "
           f"{REPETICIONES_TIEMPO}, tras una de calentamiento)")
     dispositivos = [config.DISPOSITIVO_CPU]
     if torch.cuda.is_available():

@@ -115,13 +115,13 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: medida la subtarea §2.6 sobre el commit `f78d1d1`.
-  `experimentos/memoria.py` calcula la matriz de memoria —M[t, s] es la norma
-  de la derivada del estado del paso t respecto a la entrada del paso s— y la
-  mide en la suma con T=100: la LSTM entrenada sostiene las dos columnas
-  marcadas hasta el último paso y la RNN simple entrenada no sostiene ninguna.
+- Dónde estamos: segunda corrida de la subtarea §2.6 sobre el commit `3ae47d3`.
+  La matriz respecto al canal del número separa mucho mejor que la del vector
+  completo: en la LSTM entrenada la columna marcada supera a sus vecinas no
+  marcadas de 35 a 81 veces, contra 9.5 a 17.7 con el vector completo.
 - Lo siguiente: el resto de la Etapa 2, §2.1 a §2.4, con los barridos en GPU.
-- Abierto: si la matriz de memoria entra en TalleRNN y cómo, que se decide
-  mirando las imágenes de `experimentos/imagenes_memoria/`. Y la tasa del
-  descenso de gradiente estocástico, el umbral de recorte y las épocas por
-  problema, provisionales en `config.py`.
+- Abierto: si la matriz de memoria entra en TalleRNN y cómo, con qué canales y
+  con qué escala de color, que se decide mirando las imágenes de
+  `experimentos/imagenes_memoria/`. Y la tasa del descenso de gradiente
+  estocástico, el umbral de recorte y las épocas por problema, provisionales en
+  `config.py`.
