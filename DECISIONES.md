@@ -116,3 +116,46 @@ poda.
   la del vector completo y la del canal del número, porque con el vector
   completo la red es sensible a la marca en todos los pasos —una marca en un
   paso no marcado sumaría su número— y eso tapa la selección.
+
+## Subtarea 3.1 a 3.4 — el esqueleto, con la suma
+
+- **D24** — Cambia el orden del plan. La aplicación se construye completa
+  primero para la suma: esqueleto, curvas, mapa de gradiente, matriz de
+  memoria, inspección y resumen. Las mediciones de §2.1 y §2.3 se hacen
+  después del mapa de gradiente. Los otros tres problemas entran después, uno
+  por uno, cada uno con sus mediciones, §2.2 y §2.4 incluidas. Miguel quiere
+  ver la aplicación pronto; en TalleCNN pasaron semanas sin pantalla.
+- **D25** — La matriz de memoria entra en TalleRNN, aunque la especificación no
+  la tiene. Es la única vista que separa olvidar por distancia de no saber qué
+  guardar, y es el puente hacia la atención (arnés de §2.6).
+- **D26** — La matriz de memoria se calcula a petición, en reposo, en la CPU,
+  para una muestra y en el hilo visual. En §2.6 cuesta de 1 a 10 s para las dos
+  redes, de 3 a 14 veces lo que una época en la GPU.
+- **D27** — En la suma, la matriz de memoria se toma respecto al canal del
+  número. Con el vector completo, la sensibilidad a la marca en todos los pasos
+  tapa la selección: el cociente local va de 9.5 a 17.7 con el vector completo
+  y de 35 a 81 con el número.
+- **D28** — En la LSTM, la matriz de memoria va respecto al estado oculto por
+  omisión, con el mismo selector entre el oculto y la celda que lleva el mapa
+  de gradiente. En §2.6 los dos se ven prácticamente iguales.
+- **D29** — La escala de color de la matriz de memoria es común a las dos redes
+  y fija durante la corrida. Su rango se decide al construir su panel.
+- **D30** — El hilo visual no descarta peticiones: las atiende en orden y no se
+  salta ninguna. Se aparta de TalleCNN, donde el hilo visual drenaba su cola y
+  se quedaba con la última porque lo que dibujaba era el estado actual del
+  enjambre. Aquí cada época es una fila del mapa de gradiente, y una fila que se
+  tire deja un hueco permanente en el dibujo. Lo que sí se descarta es lo que
+  pertenece a un par que ya no existe, por la clave completa y vaciando la cola
+  de peticiones al rehacer el par.
+- **D31** — El problema, la perilla, el módulo y la semilla solo se pueden tocar
+  en reposo, y para volver al reposo con la corrida detenida a medias hay un
+  botón de reiniciar que solo se ve ahí. Sin ese botón, detener encierra al
+  alumno: desde detenido lo único que ofrece el botón principal es reanudar, y
+  para cambiar de corrida habría que esperar a que se agoten las épocas. Cuando
+  el par termina no hace falta, porque ahí el botón principal ya es Reiniciar.
+- **D32** — Detener no corta la época en curso: pide la parada, el hilo termina
+  la época que tiene a medias y mientras tanto el bucle cede fotogramas para que
+  la ventana siga contestando. Cuesta lo que dure esa época, unos diez segundos
+  en la suma con T=200 en la CPU, medido por Claude Code. La alternativa es
+  pasarle el aviso de parada al bucle del par para que ceda entre lotes, que
+  toca `entrenamiento.py` y deja la época a medias sin fila en el mapa.

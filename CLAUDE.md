@@ -18,8 +18,9 @@ pasos en la RNN simple y no en la LSTM, y cuándo eso importa y cuándo no.
 - Python 3.11, PyTorch 2.5.1, Dear PyGui 2.3.1 (las del
   environment.yml de TalleCNN).
 - Entorno: conda, entorno `tallernn`.
-- Ejecutar: `python main.py` con el entorno activado, sin `-u`. Nunca
-  `conda run` sin `--no-capture-output`.
+- Ejecutar: `python main.py` con el entorno activado, sin `-u`. Con `--gpu`
+  entrena en la GPU; sin la opción, en la CPU. Nunca `conda run` sin
+  `--no-capture-output`.
 - Arneses: `python experimentos/par.py`, desde la raíz del repositorio.
 - CPU por defecto; la GPU es opción explícita.
 
@@ -115,13 +116,15 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: segunda corrida de la subtarea §2.6 sobre el commit `3ae47d3`.
-  La matriz respecto al canal del número separa mucho mejor que la del vector
-  completo: en la LSTM entrenada la columna marcada supera a sus vecinas no
-  marcadas de 35 a 81 veces, contra 9.5 a 17.7 con el vector completo.
-- Lo siguiente: el resto de la Etapa 2, §2.1 a §2.4, con los barridos en GPU.
-- Abierto: si la matriz de memoria entra en TalleRNN y cómo, con qué canales y
-  con qué escala de color, que se decide mirando las imágenes de
-  `experimentos/imagenes_memoria/`. Y la tasa del descenso de gradiente
-  estocástico, el umbral de recorte y las épocas por problema, provisionales en
-  `config.py`.
+- Dónde estamos: cerrado el hito 3 en su versión para la suma, sobre el commit
+  `82d6434`. La aplicación abre, el par entrena desde la interfaz, se detiene y
+  se reanuda, y el hilo visual calcula la sonda de cada época en la CPU; los
+  cuatro paneles están vacíos salvo una línea con la época, la pérdida de
+  prueba de cada red y la línea base.
+- Lo siguiente: la Etapa 4, las curvas del panel 2 y los dos mapas de calor del
+  panel 1, que es donde la sonda que ya se calcula empieza a verse.
+- Abierto: la tasa del descenso de gradiente estocástico, el umbral de recorte y
+  las épocas por problema siguen provisionales en `config.py`, y los cierran las
+  mediciones de §2.1 a §2.4, que ahora van después del mapa de gradiente (D24).
+  Los otros tres problemas entran uno por uno, cada uno con sus mediciones y sus
+  paneles.

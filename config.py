@@ -212,3 +212,93 @@ MARCA_INICIO_GUTENBERG = "*** START OF"
 MARCA_FIN_GUTENBERG    = "*** END OF"
 
 FRACCION_PRUEBA_TEXTO = 0.10
+
+# ── Interfaz: identidad de la ventana y reparto de la pantalla ───────────────
+# La rejilla de dos por dos y sus proporciones son las de TalleCNN, verificadas
+# allí a lo largo de las etapas de dibujo (spec §2). El alto disponible para los
+# paneles sale de restar al de la ventana la barra global, la fila de módulos y
+# dos píxeles de separación.
+TITULO_VENTANA = "TalleRNN"
+
+ANCHO_DEF, ALTO_DEF = 1280, 800
+ANCHO_MIN, ALTO_MIN = 1100, 720
+
+BARRA_H = 60            # alto de la barra global
+ALTO_MODULOS = 26       # alto de la fila de módulos y de los tres botones
+
+PROP_HORIZONTAL = 0.60  # ancho de la columna izquierda sobre el total
+PROP_VERTICAL   = 0.65  # alto de la fila superior sobre el disponible
+
+TAG_BARRA  = "barra_global"
+TAG_PANEL1 = "panel1"
+TAG_PANEL2 = "panel2"
+TAG_PANEL3 = "panel3"
+TAG_PANEL4 = "panel4"
+
+# Títulos de los cuatro paneles (spec §6). El 3 es de inspección y no de
+# controles, que es donde se aparta de TalleCNN.
+TITULO_PANEL1 = "Panel 1 · Gradiente en el tiempo"
+TITULO_PANEL2 = "Panel 2 · Curvas de entrenamiento"
+TITULO_PANEL3 = "Panel 3 · Inspección"
+TITULO_PANEL4 = "Panel 4 · Resumen"
+
+# ── Interfaz: paleta ────────────────────────────────────────────────────────
+# La de TalleCNN, para que las dos herramientas de la suite se vean como una.
+# Colores siempre como tuplas (R, G, B, A) de 0 a 255.
+COLOR_FONDO    = (240, 244, 248, 255)
+COLOR_BORDE    = (200, 208, 216, 255)
+COLOR_TEXTO    = (51, 51, 51, 255)
+COLOR_ATENUADO = (120, 130, 140, 255)
+COLOR_BOTON    = (55, 138, 221, 200)
+COLOR_MODULO_ACTIVO = (45, 74, 105, 255)
+COLOR_DESHABILITADO_FONDO = (228, 232, 236, 255)
+COLOR_DIVERGENTE = (226, 75, 74, 255)
+
+COLOR_NOTIF_FONDO  = (255, 248, 225, 230)
+COLOR_NOTIF_BORDE  = (200, 180, 120, 255)
+COLOR_NOTIF_TEXTO  = (85, 85, 85, 255)
+DURACION_NOTIF_S   = 4.0   # segundos que un aviso queda visible
+
+# Tipos de control que el tema atenúa cuando están deshabilitados. Son nombres
+# y no los valores de Dear PyGui porque este archivo no importa `dearpygui`: si
+# lo importara, importar `estados` arrastraría la biblioteca detrás y se perdería
+# la frontera que permite ejercer la máquina de estados sin abrir ventana. Un
+# tipo que falte en esta lista nace con aspecto normal aunque esté
+# deshabilitado, sin error y sin aviso; el comodín `mvAll` no sirve, porque no
+# distingue el estado (I27 y D98 de TalleCNN).
+TIPOS_DESHABILITABLES = ("mvButton", "mvCombo", "mvSliderInt", "mvCheckbox")
+
+# ── Interfaz: valores de arranque y etiquetas ───────────────────────────────
+# Un solo problema hasta que la Etapa 3 cierre; los otros tres entran uno por
+# uno, cada uno con sus mediciones.
+PROBLEMAS_DISPONIBLES = ("suma",)
+ETIQUETAS_PROBLEMA = {"suma": "Suma",
+                      "parentesis": "Paréntesis",
+                      "manchas": "Manchas solares",
+                      "texto": "Texto"}
+PROBLEMA_DEFECTO = "suma"
+
+# Nombre de la perilla de cada problema, para el rótulo de la barra global
+# (spec §6): T en la suma y el texto, L en los paréntesis, W en las manchas.
+NOMBRE_PERILLA = {"suma": "T", "parentesis": "L", "manchas": "W", "texto": "T"}
+
+# El valor de la perilla con que arranca cada problema. El pequeño del control:
+# con T=10 las dos redes de Celda bajan de la línea base, que es la primera cosa
+# que el alumno tiene que ver antes de subir la perilla.
+PERILLA_DEFECTO = {"suma": 10, "parentesis": 20, "manchas": 12, "texto": 25}
+
+ETIQUETAS_MODULO = {MODULO_CELDA: "Celda",
+                    MODULO_INICIALIZACION: "Inicialización",
+                    MODULO_RECORTE: "Recorte"}
+MODULO_DEFECTO = MODULO_CELDA
+
+SEMILLA_DEFECTO = 42
+SEMILLA_MIN = 0
+SEMILLA_MAX = 9999
+
+# ── Interfaz: hilos ─────────────────────────────────────────────────────────
+# Cuánto se espera a que cada hilo muera al detener o al cerrar. El del
+# entrenamiento cede entre épocas, así que lo que se espera es que termine la
+# época en curso; el visual cede entre peticiones y es más rápido.
+TIMEOUT_JOIN_HILO_S = 20.0
+TIMEOUT_JOIN_VISUAL_S = 5.0
