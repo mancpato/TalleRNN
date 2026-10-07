@@ -42,25 +42,13 @@ Los dos primeros módulos preguntan cómo conservar una dependencia larga. El te
 
 ### 3.1 Celda: número de parámetros
 
-Las dos redes tienen casi el mismo número total de parámetros (capa recurrente y capa de salida), para que la ventaja de la LSTM no se pueda atribuir a su tamaño. El total de cada red se muestra en el resumen.
-
-| Problema | RNN simple, 64 unidades | LSTM |
-| --- | --- | --- |
-| Suma y paréntesis (entrada de dimensión 2) | 4,417 | 4,641 (32 unidades) |
-| Manchas solares (entrada de dimensión 1) | 4,353 | 4,513 (32 unidades) |
-| Texto (§4.4) | 11,728 | 11,580 (35 unidades) |
+Las dos redes tienen casi el mismo número total de parámetros (capa recurrente y capa de salida), para que la ventaja de la LSTM no se pueda atribuir a su tamaño. El total de cada red se muestra en el resumen. Los tamaños están en `config.py` y el conteo exacto lo comprueba `experimentos/verificar_modelos.py`.
 
 ### 3.2 Inicialización
 
 Las dos redes entrenan con el mismo recorte de gradiente, con el mismo umbral. La IRNN es inestable en las primeras épocas sin recorte, y si solo una de las dos lo lleva, difieren en dos cosas. El valor exacto de los pesos de entrada de la IRNN se toma del artículo original.
 
-Predicción para la suma, escrita antes de medir: la IRNN debería rivalizar con la LSTM incluso en T=200. La razón es que existe una solución exacta con dos unidades ReLU y una matriz recurrente cercana a la identidad. Con estado (a_t, s_t) y entrada (x_t, m_t):
-
-$$
-a_t = \mathrm{ReLU}(x_t + m_t - 1), \qquad s_t = \mathrm{ReLU}(s_{t-1} + a_{t-1}), \qquad y = s_T + a_T
-$$
-
-La primera unidad no tiene recurrencia y vale x_t cuando hay marca y 0 cuando no. La segunda acumula a la primera con un paso de retraso, y la salida suma las dos para incluir el último paso. La matriz recurrente es [[0, 0], [1, 1]]: difiere de la identidad en una entrada de la diagonal y en un acoplamiento. Se verificó numéricamente con T=200 y 2,000 secuencias; el error máximo fue del orden del épsilon de la máquina. Si al medir la IRNN no se acerca a la LSTM, eso también es información (apunta a los pesos de entrada, al sesgo o al optimizador).
+Predicción para la suma, escrita antes de medir: la IRNN debería rivalizar con la LSTM incluso en T=200. La razón es que existe una solución exacta con dos unidades ReLU y una matriz recurrente cercana a la identidad; `experimentos/verificar_modelos.py` la construye a mano y comprueba que resuelve la suma. Si al medir la IRNN no se acerca a la LSTM, eso también es información (apunta a los pesos de entrada, al sesgo o al optimizador).
 
 Panel de inspección de este módulo: los eigenvalores de la matriz recurrente en el plano complejo, con el círculo unitario, al inicio y en la época actual. La frase que los acompaña: en la parte lineal de la red, los eigenvalores dentro del círculo hacen que el gradiente se encoja paso a paso y los de fuera que crezca; la IRNN empieza con todos en 1. Con tanh, las derivadas de la activación encogen el gradiente además de la matriz (§5), así que los eigenvalores no cuentan toda la historia.
 
@@ -87,9 +75,7 @@ Cuatro problemas. Cada uno tiene una perilla que controla la longitud de la depe
 
 ### 4.1 Suma (Hochreiter y Schmidhuber, 1997)
 
-Cada muestra es una secuencia de T pares: un número uniforme en [0, 1] y una marca que vale 1 en dos posiciones y 0 en las demás. La salida es la suma de los dos números marcados. La primera marca cae en la primera mitad y la segunda en la segunda, como en el original, así que la distancia entre ellas crece con T.
-
-La línea base es el error de predecir siempre la media de la suma, que es 1. Ese error es la varianza de la suma de dos uniformes independientes: 2 × 1/12 = 1/6.
+La red lee una secuencia de T pares, un número y una marca, y al final suma los dos números marcados. Una marca cae en cada mitad, así que la distancia entre ellas crece con T. La línea base es 1/6, el error de predecir siempre la media.
 
 Propuesta de valores de T: 10, 25, 50, 100, 200. El T donde la RNN simple deja de bajar de la línea base depende de la inicialización y del optimizador; la escala del control se fija después de medirlo. En el módulo Recorte puede hacer falta llegar a 500.
 
@@ -99,9 +85,7 @@ En el panel de inspección, la compuerta de entrada de la LSTM debería abrirse 
 
 La red lee una cadena de paréntesis de longitud L y al final dice si está balanceada. Todas las cadenas tienen la misma longitud L, así que la longitud no puede servir de atajo. Las dos clases van en proporción igual.
 
-Los negativos tienen el mismo número de paréntesis de cada tipo que los positivos, así que terminan con profundidad cero. Su primera violación (el primer prefijo que cierra más de los que abrió) ocurre en la primera mitad de la cadena, y después la cadena se recupera. Esa violación es la dependencia larga: la red tiene que recordar durante el resto de la cadena que algo ya falló. Como en la suma, la distancia crece con L.
-
-Los negativos se construyen directamente con esa forma, no generando cadenas al azar y descartando, para no sesgar el conjunto con un descarte agresivo. El algoritmo concreto se decide al implementar. Al implementarlo se comprueba una vez, para cada L del control: que las clases van 50/50, que ningún negativo está balanceado, que todas las primeras violaciones caen en la primera mitad, y que la profundidad máxima tiene una distribución parecida en las dos clases. No se pide que la frecuencia de cada símbolo por posición sea igual en las dos clases: los negativos tienen más cierres al principio por definición, y esa diferencia es justamente la señal.
+La primera violación de una cadena no balanceada ocurre en la primera mitad, y después la cadena se recupera. Esa violación es la dependencia larga: la red tiene que recordar durante el resto de la cadena que algo ya falló. Como en la suma, la distancia crece con L.
 
 Líneas base: 50 % de acierto y entropía cruzada ln 2 ≈ 0.693. Las dos van en el panel de curvas, porque un modelo puede tener 50 % de acierto con una entropía cruzada menor que ln 2 (confianza mal calibrada), y eso se discute en clase.
 
@@ -117,11 +101,7 @@ Serie del promedio mensual del número total de manchas, publicada por el SIDC d
 
 La red ve una ventana de W meses y predice el valor 12 meses después. Predecir el mes siguiente sería casi suavizar la serie: la persistencia es muy difícil de superar y el ciclo nunca se pone a prueba. Propuesta de ventanas: 12, 36, 66 y 132 meses.
 
-- La partición es temporal, nunca barajada, y se hace por la fecha del valor a predecir. El tramo de prueba empieza con el ciclo 22 (1986) y llega al último valor definitivo: unos 470 objetivos de prueba. Todos los objetivos de entrenamiento son anteriores.
-- Las ventanas de prueba sí pueden incluir valores del periodo de entrenamiento, porque son datos del pasado.
-- La normalización usa solo estadísticas del entrenamiento.
-- La métrica es el error cuadrático dividido entre la varianza del entrenamiento, para comparar corridas con distintas ventanas.
-- La línea base es la persistencia a 12 meses (predecir que dentro de un año habrá lo mismo que hoy), evaluada sobre exactamente los mismos objetivos de prueba.
+La partición es temporal, por la fecha del valor a predecir, y empieza con el ciclo 22. La línea base es la persistencia a 12 meses: predecir que dentro de un año habrá lo mismo que hoy.
 
 Es el problema donde la ventaja de la LSTM puede no aparecer, o ser menor que la variación entre semillas. Eso cumple el principio de la suite de mostrar un caso donde la arquitectura especializada no gana; el dado sirve para mostrar en clase cuánto varía el resultado entre semillas.
 
@@ -131,9 +111,9 @@ Licencia: los datos de SILSO se publican bajo CC BY-NC 4.0 ([política de datos]
 
 La red lee T caracteres y predice el siguiente, al estilo del char-RNN de Karpathy. El corpus es el Quijote en su edición de Project Gutenberg (texto de dominio público; revisar las condiciones de Gutenberg para redistribuir su archivo). El último 10 % del libro se reserva para prueba.
 
-En cada época se muestrean 10,000 ventanas nuevas del 90 % de entrenamiento, así que la red recorre todo el corpus a lo largo de las épocas sin que el tope de 10,000 limite lo que ve. Con la pérdida en todos los pasos, cada ventana aporta T predicciones. Con redes de unos 11,000 parámetros no se espera que memoricen el libro; el panel de curvas muestra pérdida de entrenamiento y de prueba para comprobarlo.
+En cada época se muestrean ventanas nuevas del tramo de entrenamiento, así que la red recorre todo el corpus a lo largo de las épocas. No se espera que redes de este tamaño memoricen el libro; el panel de curvas muestra pérdida de entrenamiento y de prueba para comprobarlo.
 
-Los caracteres entran por una capa de incrustación (embedding) de dimensión 16, igual en las dos redes. Con un vocabulario de unos 80 símbolos (a confirmar con el corpus), eso deja a la RNN simple de 64 unidades con 11,728 parámetros y a la LSTM de 35 con 11,580 (§3.1).
+Los caracteres entran por una capa de incrustación (embedding) de dimensión 16, igual en las dos redes.
 
 Es el problema más vistoso: en el panel de inspección se ve a la red pasar de basura a palabras. La línea base es la entropía de las frecuencias de caracteres, en bits por carácter. El mismo corpus puede reutilizarse en TalleAttn, lo que da continuidad a la suite.
 
@@ -157,17 +137,13 @@ La LSTM tiene dos estados, h_t y la celda c_t, y el camino por donde el gradient
 
 La sonda se calcula antes de la primera época, así que la primera fila del mapa muestra el flujo del gradiente antes de entrenar, con los pesos iniciales. Eso separa lo que produce la arquitectura inicializada de lo que produce el entrenamiento.
 
-### 5.1 Cómo se calcula
+### 5.1 Lo que la interfaz necesita saber
 
-Para la autodiferenciación, la capa recurrente de PyTorch completa, con cuDNN o sin él, es una sola operación: recibe la secuencia y devuelve todas las salidas. La recurrencia ocurre dentro de esa operación. Si la pérdida depende solo de la última salida, el gradiente respecto a las salidas intermedias es exactamente cero. Un gancho (hook) sobre la salida de la capa no sirve.
+La sonda usa un lote fijo de 64 muestras del conjunto de prueba, el mismo en todas las épocas y en las dos redes, y g_t es la media de las normas sobre ese lote. Corre en el hilo visual, con la copia de los pesos que el hilo de entrenamiento manda al final de cada época, y sin paso del optimizador.
 
-Se entrena con la capa completa, que es rápida. Al final de cada época se pasa un lote de sonda fijo de 64 muestras del conjunto de prueba, llamando a la misma capa T veces con secuencias de longitud 1 y pasándole el estado del paso anterior. Así cada estado intermedio (h_t, y c_t en la LSTM) es un tensor propio en el grafo y se retiene su gradiente. Corre en el hilo visual, con la copia de los pesos que el hilo de entrenamiento manda al final de cada época, y sin paso del optimizador. g_t es la media de las normas sobre las 64 muestras; con una sola muestra sería demasiado ruidoso.
+Es determinista y se recalcula; no se guarda. Si se detiene la corrida a mitad de época, esa época no tiene fila en el mapa.
 
-El costo de la sonda se mide contra el de la época en la PCU. Si domina, se calcula cada N épocas en lugar de cada época.
-
-Control negativo, una sola vez al implementar, con T=10: el camino paso a paso debe dar gradientes distintos de cero en los primeros pasos, y el gancho sobre la salida de la capa completa debe dar ceros.
-
-La sonda es determinista y se recalcula; no se guarda. Si se detiene la corrida a mitad de época, esa época no tiene fila en el mapa.
+Cómo se calcula está en `sonda.py`, y `experimentos/verificar_sonda.py` lo compara contra diferencias finitas.
 
 ## 6. Paneles
 
@@ -186,15 +162,12 @@ Barra global: selector de problema, control de la perilla (T, L o W, según el p
 
 ## 7. Datos, entrenamiento y cómputo
 
-Los problemas sintéticos se generan como tensores en memoria: 10,000 muestras de entrenamiento (el mismo tope que TalleCNN) y un conjunto de prueba que no se recorta. Los dos dependen solo de la semilla y de la perilla: repetir las dos reproduce los mismos datos. Las manchas solares y el texto se leen de archivos incluidos.
+Los problemas sintéticos se generan como tensores en memoria y dependen solo de la semilla y de la perilla. Las manchas solares y el texto se leen de archivos que se distribuyen con el programa.
 
-- El orden de los lotes es una permutación nueva en cada época, generada con un generador sembrado y compartida por las dos redes. Eso elimina la diferencia por orden de lotes que en TalleCNN llegó a ~1.2 puntos porcentuales entre modelos idénticos.
-- El estado inicial h_0 (y c_0) es cero en las dos redes.
-- La pérdida se calcula al final de la secuencia en suma, paréntesis y manchas; en todos los pasos en el texto.
 - Valores de partida: una capa recurrente, Adam con tasa 1e-3 (SGD en el módulo Recorte), lotes de 64 a 128, sin recorte salvo en los módulos Inicialización y Recorte.
 - El número de épocas es fijo por problema y se fija al medir.
 
-Divergencia: cuando una red diverge, deja de entrenar y la otra sigue. Su mapa de calor conserva las filas de las épocas válidas y marca la fila de la divergencia; en el resumen recibe el tratamiento de TalleCNN (sin números, marca roja). Es el momento central del módulo Recorte. Una red es divergente si su pérdida es NaN o infinita, si supera 10 veces la línea base del problema, o si se multiplica por 10 de una época a la siguiente; el umbral es inicial y se revisa en la Etapa 2. No hay estados de convergido ni de no convergido: las dos redes corren las épocas fijadas, y una red atascada en la línea base termina normal y conserva sus números.
+Divergencia: cuando una red diverge, deja de entrenar y la otra sigue. Su mapa de calor conserva las filas de las épocas válidas y marca la fila de la divergencia; en el resumen recibe el tratamiento de TalleCNN (sin números, marca roja). Es el momento central del módulo Recorte. No hay estados de convergido ni de no convergido: las dos redes corren las épocas fijadas, y una red atascada en la línea base termina normal y conserva sus números. El criterio está en `config.py` y sus umbrales se revisan en la Etapa 2.
 
 CPU por defecto. Con redes tan pequeñas la GPU probablemente no gana, y en CPU las corridas son reproducibles entre máquinas: un alumno puede repetir en casa lo que vio en clase. La GPU queda como opción explícita, con aviso de que reaparece la no determinación de cuDNN que se vio en TalleCNN. Los tiempos se miden en la PCU.
 
@@ -205,9 +178,7 @@ Todas se resuelven midiendo o al implementar:
 1. Escala de la perilla en la suma: en qué T se separan las dos redes.
 2. Número de épocas por problema.
 3. Tasa de SGD del módulo Recorte y umbral de recorte, con el protocolo de §3.3.
-4. Tamaño del vocabulario del corpus y, con él, el tamaño exacto de la LSTM en el texto.
-5. Costo de la sonda contra el de la época, en la PCU.
-6. Algoritmo de construcción de negativos en paréntesis, con las comprobaciones de §4.2.
+4. Costo de la sonda contra el de la época, en la PCU.
 
 ## 9. Cambios respecto a v0.2
 

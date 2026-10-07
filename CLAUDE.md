@@ -107,13 +107,12 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: cerrada la subtarea §1.5 sobre el commit `84db2fd`.
-  `experimentos/par.py` entrena el par de cualquier módulo y reporta por
-  época la pérdida, la métrica, la línea base, el estado y la sonda en el
-  primer y el último paso; las doce combinaciones de problema y módulo
-  corren sin error. Con eso la Etapa 1 tiene todas sus piezas.
-- Lo siguiente: leer con el arnés si el hito 1 se cumple, y con eso la
-  Etapa 2, que cierra las constantes provisionales.
+- Dónde estamos: cerrado el hito 1 sobre el commit `827d3c2`, con su
+  entrada en `PROGRESO.md`. El núcleo de cálculo está completo y
+  verificado, y de la especificación se quitó lo que el código ya
+  implementa y explica.
+- Lo siguiente: la Etapa 2, que cierra las constantes provisionales; de
+  ella, §2.5 (el costo) es la que sigue.
 - Abierto: la tasa del descenso de gradiente estocástico, el umbral de
   recorte, las épocas por problema y los umbrales de divergencia están
   en `config.py` como provisionales y se calibran en la Etapa 2.
