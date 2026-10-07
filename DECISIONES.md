@@ -159,3 +159,31 @@ poda.
   en la suma con T=200 en la CPU, medido por Claude Code. La alternativa es
   pasarle el aviso de parada al bucle del par para que ceda entre lotes, que
   toca `entrenamiento.py` y deja la época a medias sin fila en el mapa.
+
+## Subtarea 4.1 — el panel de curvas
+
+- **D33** — En la suma, el panel de curvas dibuja dos rectas de referencia y no
+  una: 1/6, rotulada "predecir la media", y 1/6 - 1/(3T), rotulada "sumar todo
+  sin mirar las marcas", que se recalcula al cambiar la perilla. La segunda es
+  el error mínimo de una red que suma los T números sin mirar el canal de la
+  marca —varianza del objetivo 2/12, de la suma total T/12, covarianza 2/12— y
+  con T=10 vale 0.1333. En la corrida de Miguel con semilla 556 las dos redes se
+  detuvieron ahí, la RNN simple de la época 3 a la 12 y la LSTM de la 4 a la 5,
+  y las dos redes del módulo Recorte desde la 18 hasta la 40. Se aparta de la
+  especificación, que solo tiene 1/6. `experimentos/verificar_datos.py` la
+  comprueba contra el error medido del predictor ajustado sobre los datos.
+- **D34** — La escala vertical de las pérdidas es lineal y no logarítmica. Con
+  escala logarítmica 1/6 y 0.1333 quedan a una décima de década y no se
+  distinguen, y la lección del panel es la meseta en esas rectas y el despegue.
+  La gráfica de la norma del gradiente sí es logarítmica, porque allí el
+  recorrido es de varios órdenes de magnitud.
+- **D35** — Cada red conserva su color en todos los paneles: la red A el azul y
+  la red B el naranja, en los tres módulos. El mapa de gradiente y la matriz de
+  memoria usarán los mismos, para que el alumno no tenga que volver a aprender
+  qué curva es cuál al pasar de un panel a otro.
+- **D36** — El eje de épocas va de cero al número de épocas de la corrida y no
+  se mueve. Se aparta de TalleCNN, donde el eje seguía a la mayor época
+  dibujada con un margen, porque allí el número de épocas podía cambiar y una
+  red podía terminar antes por convergencia. Aquí las épocas son fijas y no hay
+  parada por convergencia, así que el marco es el de la corrida completa y las
+  curvas crecen dentro de él en lugar de reescalarse en cada época.

@@ -227,6 +227,91 @@ def verificar_texto() -> bool:
     return bien
 
 
+# Semillas con que se mide el error del predictor que no mira las marcas, y la
+# tolerancia con que se compara contra la fórmula. Son cinco conjuntos de
+# entrenamiento, 50.000 muestras en total, porque con 2.000 el ruido de la
+# medición llega a cuatro milésimas y la comprobación no distinguiría nada.
+SEMILLAS_SIN_MARCAS = (11, 22, 33, 44, 55)
+TOLERANCIA_SIN_MARCAS = 0.004
+
+
+def _error_sin_marcas(pasos: int) -> float:
+    """El error cuadrático medio, medido, del mejor predictor que suma los
+    números de la secuencia sin mirar el canal de la marca.
+
+    Es la ruta independiente de la fórmula de `datos.linea_base_suma_sin_marcas`:
+    aquella la deduce de las varianzas, y esta la mide ajustando el predictor
+    sobre los tensores que la red va a ver de verdad. Si las dos coinciden, la
+    deducción describe estos datos y no otros.
+
+    Lo que el predictor ve son dos números por secuencia: la suma de los valores
+    de la primera mitad y la de la segunda, más una constante. No es una
+    elección arbitraria: una marca cae en cada mitad, así que promediar cada
+    mitad es lo mejor que se puede hacer sin saber dónde están las marcas. El
+    canal 1, que es el de la marca, no entra.
+
+    Se ajusta con una semilla y se mide con otras cinco, para que el error no
+    sea el del conjunto en que se ajustó."""
+    mitad = pasos // 2
+
+    def rasgos(entrada):
+        valores = entrada[:, :, 0]
+        return torch.stack([valores[:, :mitad].sum(1),
+                            valores[:, mitad:].sum(1),
+                            torch.ones(valores.shape[0])], dim=1)
+
+    ajuste = datos.cargar_suma(SEMILLA_A, pasos)
+    coeficientes = torch.linalg.lstsq(
+        rasgos(ajuste.entrada_entrenamiento),
+        ajuste.objetivo_entrenamiento.unsqueeze(1)).solution
+
+    errores = []
+    for semilla in SEMILLAS_SIN_MARCAS:
+        d = datos.cargar_suma(semilla, pasos)
+        prediccion = (rasgos(d.entrada_entrenamiento) @ coeficientes).squeeze(1)
+        errores.append((prediccion - d.objetivo_entrenamiento) ** 2)
+    return float(torch.cat(errores).mean())
+
+
+def verificar_linea_base_sin_marcas() -> bool:
+    """La segunda línea base de la suma, 1/6 - 1/(3T), contra el error medido.
+
+    El criterio se fija antes de medir: la diferencia entre la fórmula y el
+    error medido tiene que quedar por debajo de TOLERANCIA_SIN_MARCAS, cuatro
+    milésimas, que es unas tres veces el ruido del promedio de 50.000 muestras.
+
+    El control negativo es la comparación contra la otra línea base, 1/6: el
+    error medido tiene que quedar LEJOS de ella, porque si las dos rectas
+    estuvieran dentro de la tolerancia, esta comprobación pasaría con cualquiera
+    de las dos y no distinguiría nada. Solo se aplica donde distingue, es decir
+    donde las dos rectas están separadas más que la tolerancia: con T de 100 en
+    adelante la diferencia entre ellas baja de las cuatro milésimas, y el arnés
+    lo dice en lugar de callarlo. Que se junten no es un defecto de la
+    medición: es la lección del panel, que con la dependencia larga sumar sin
+    seleccionar ya no ayuda."""
+    print("\nSuma — la línea base de sumar sin mirar las marcas")
+    bien = True
+    for pasos in config.PERILLAS["suma"]:
+        formula = datos.linea_base_suma_sin_marcas(pasos)
+        medido = _error_sin_marcas(pasos)
+        separacion = abs(config.LINEA_BASE_SUMA - formula)
+        bien &= _linea(
+            f"T={pasos}: la fórmula da {formula:.5f} y lo medido {medido:.5f}",
+            abs(medido - formula) < TOLERANCIA_SIN_MARCAS,
+            f"diferencia {abs(medido - formula):.5f} < {TOLERANCIA_SIN_MARCAS}")
+        if separacion > TOLERANCIA_SIN_MARCAS:
+            bien &= _linea(
+                f"T={pasos}: control negativo, lo medido no es 1/6",
+                abs(medido - config.LINEA_BASE_SUMA) > TOLERANCIA_SIN_MARCAS,
+                f"dista {abs(medido - config.LINEA_BASE_SUMA):.5f} de "
+                f"{config.LINEA_BASE_SUMA:.5f}")
+        else:
+            print(f"  [  —  ] T={pasos}: sin control negativo, las dos rectas "
+                  f"distan {separacion:.5f} y la tolerancia es "
+                  f"{TOLERANCIA_SIN_MARCAS}")
+    return bien
+
+
 # ── 2. Mediciones ────────────────────────────────────────────────────────────
 
 def medir_suma() -> None:
@@ -360,6 +445,7 @@ def main() -> int:
 
     print("\n--- 1. Reproducibilidad y estructura (con criterio de aprobado) ---")
     bien = verificar_suma()
+    bien &= verificar_linea_base_sin_marcas()
     bien &= verificar_parentesis()
     bien &= verificar_estructura_parentesis(conjuntos)
     bien &= verificar_manchas()

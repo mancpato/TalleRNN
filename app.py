@@ -35,6 +35,7 @@ import time
 import traceback
 
 import config
+import datos
 import entrenamiento
 import estados
 import modelos
@@ -65,11 +66,27 @@ class EstadoMotor:
         # entrenamiento vaya en la GPU (D19).
         self.lote_sonda = None
 
-        # Las cifras de la última época de cada red, indexadas por su posición
-        # en el par. Las escribe `procesar_eventos` con lo que llega del hilo,
-        # así que la interfaz lee de aquí y no del par: el historial del par lo
-        # está escribiendo el otro hilo.
-        self.cifras = {}
+        # Las cifras de cada época de cada red, como una lista por red en el
+        # orden del par. Las escribe el drenaje de la cola con lo que llega del
+        # hilo de entrenamiento, así que la interfaz lee de aquí y no del par:
+        # el historial del par lo está escribiendo el otro hilo, y leerlo
+        # mientras crece obligaría a congelar su longitud en cada repintado.
+        self.series = [[], []]
+
+        # Qué red divergió, cuándo y por qué: {índice: (época, motivo)}. Lo
+        # escribe el mismo drenaje, por el mismo motivo.
+        self.divergencias = {}
+
+        # Lo que la interfaz necesita del par y no cambia durante la corrida: se
+        # copia al crear el par y así el dibujo no tiene que tocarlo. Las
+        # etiquetas son los nombres de las dos redes según el módulo; los
+        # recortes, si cada una recorta el gradiente y con qué umbral; las
+        # referencias, los valores de las rectas horizontales del panel con su
+        # rótulo.
+        self.etiquetas = ("", "")
+        self.recortes = ((False, 0.0), (False, 0.0))
+        self.referencias = ()
+        self.epocas_max = 0
 
         # Las filas del mapa del gradiente que ya se han calculado,
         # {época: tupla de ResultadoRed}. Todavía no se dibujan; es lo que la
@@ -160,8 +177,13 @@ def cargar_par(entre_fases=None) -> None:
                                             motor.problema)
     motor.lote_sonda = (entrada.to(visualizador.DISPOSITIVO_VISUAL),
                         objetivo.to(visualizador.DISPOSITIVO_VISUAL))
-    motor.cifras = {}
+    motor.series = [[] for _ in motor.par.redes]
+    motor.divergencias = {}
     motor.filas_sonda = {}
+    motor.etiquetas = tuple(e.etiqueta for e in motor.par.redes)
+    motor.recortes = tuple((e.recorta, e.umbral) for e in motor.par.redes)
+    motor.referencias = _referencias_del_problema()
+    motor.epocas_max = motor.par.epocas_max
     _ultima_clave_publicada = None
 
     print(f"[par] {motor.problema} · {config.NOMBRE_PERILLA[motor.problema]}="
@@ -172,6 +194,27 @@ def cargar_par(entre_fases=None) -> None:
               f"{modelos.contar_parametros(estado.red)} parámetros")
 
     _publicar_peticion(0, estados.app.token_visual)
+
+
+def _referencias_del_problema() -> tuple:
+    """Las rectas horizontales que el panel de curvas dibuja sobre la pérdida,
+    como pares (valor, rótulo), para el problema y la perilla vigentes.
+
+    En la suma son dos. La primera es la línea base de la especificación: el
+    error de predecir siempre la media, 1/6, que no depende de T. La segunda es
+    el error de una red que suma los números sin mirar las marcas, que sí
+    depende de T y se recalcula al cambiar la perilla; es la meseta en la que se
+    queda una red que aprendió a sumar pero no a seleccionar, y en la corrida de
+    Miguel con T=10 y semilla 556 las dos redes se pararon ahí antes de bajar
+    (D33).
+
+    Los otros tres problemas entran con sus paneles, cada uno en su subtarea; de
+    momento devuelven solo su línea base, que es la que el par ya calcula."""
+    if motor.problema == "suma":
+        return ((motor.par.linea_base_perdida, config.TEXTO_LINEA_BASE_SUMA),
+                (datos.linea_base_suma_sin_marcas(motor.perilla),
+                 config.TEXTO_LINEA_SIN_MARCAS))
+    return ((motor.par.linea_base_perdida, ""),)
 
 
 def arrancar(entre_fases=None) -> None:
@@ -480,10 +523,11 @@ def _drenar_eventos() -> None:
             _, epoca, cifras = evento
             estados.app.epoca = epoca
             for indice, numeros in cifras:
-                motor.cifras[indice] = numeros
+                motor.series[indice].append(numeros)
             _imprimir_epoca(epoca, cifras)
         elif evento[0] == "divergio":
             _, indice, etiqueta, motivo = evento
+            motor.divergencias[indice] = (estados.app.epoca, motivo)
             estados.avisar(estados.MSG_DIVERGIO.format(etiqueta=etiqueta,
                                                         motivo=motivo))
             print(f"[par] {etiqueta} divergió en la época "
@@ -620,18 +664,17 @@ def texto_estado() -> str:
     medido sobre datos que la red no vio."""
     if motor.par is None:
         return ""
-    par = motor.par
-    partes = [f"época {estados.app.epoca}/{par.epocas_max}"]
-    for indice, estado in enumerate(par.redes):
-        numeros = motor.cifras.get(indice)
-        if estado.estado == config.ESTADO_DIVERGENTE:
-            partes.append(f"{estado.etiqueta}: divergió ({estado.motivo})")
-        elif numeros is None:
-            partes.append(f"{estado.etiqueta}: sin épocas")
+    partes = [f"época {estados.app.epoca}/{motor.epocas_max}"]
+    for indice, etiqueta in enumerate(motor.etiquetas):
+        serie = motor.series[indice]
+        if indice in motor.divergencias:
+            _, motivo = motor.divergencias[indice]
+            partes.append(f"{etiqueta}: divergió ({motivo})")
+        elif not serie:
+            partes.append(f"{etiqueta}: sin épocas")
         else:
-            partes.append(f"{estado.etiqueta}: prueba "
-                          f"{numeros['perdida_prueba']:.4f}")
-    partes.append(f"línea base {par.linea_base_perdida:.4f}")
+            partes.append(f"{etiqueta}: prueba "
+                          f"{serie[-1]['perdida_prueba']:.4f}")
     return "   ·   ".join(partes)
 
 

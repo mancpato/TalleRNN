@@ -105,6 +105,41 @@ def cargar_suma(semilla: int, pasos: int) -> DatosSuma:
         config.N_PRUEBA_SINTETICOS, pasos, generador(semilla, pasos, "suma/prueba"))
     return DatosSuma(ent_e, obj_e, ent_p, obj_p, config.LINEA_BASE_SUMA, pasos)
 
+def linea_base_suma_sin_marcas(pasos: int) -> float:
+    """La segunda línea base de la suma: el error cuadrático medio de la mejor
+    red que suma los números sin mirar el canal de la marca, 1/6 - 1/(3T).
+
+    De dónde sale. El objetivo es la suma de los dos números marcados y su
+    varianza es 2/12 = 1/6, que es la primera línea base, la de predecir
+    siempre la media. Una red que no mira las marcas solo puede usar los
+    valores, y por simetría lo mejor que puede hacer es promediar cada mitad de
+    la secuencia, porque una marca cae en cada una. Ese predictor tiene varianza
+    1/(3T) y la resta de la del objetivo deja el error que queda: con la suma de
+    los T números, la varianza del predictor es T/12 y su covarianza con el
+    objetivo 2/12, así que el error mínimo es 1/6 - (2/12)^2/(T/12) = 1/6 -
+    1/(3T).
+
+    Para qué sirve en pantalla. Es la meseta en la que una red se queda cuando
+    aprendió a sumar pero no a seleccionar: con T=10 vale 0.1333, y entre 1/6 y
+    ese valor hay la quinta parte del recorrido, así que una curva parada ahí se
+    distingue de una parada en 1/6. Cuando T crece las dos se juntan —con T=200
+    la diferencia es 0.0017— y eso también es la lección: con la dependencia
+    larga, sumar todo sin seleccionar ya no ayuda.
+
+    Con T impar la cuenta exacta difiere en la quinta cifra, y se acepta. Las
+    dos mitades no miden lo mismo: la primera marca cae en [0, T//2) y la
+    segunda en [T//2, T), así que la varianza del predictor es
+    (1/12)(1/m + 1/(T-m)) con m = T//2, y con T=25 —el único valor impar del
+    control— eso da 0.013355 en lugar de 0.013333. La fórmula redonda se queda
+    porque es la que se explica en clase.
+
+    `experimentos/verificar_datos.py` la comprueba contra el error medido de ese
+    predictor ajustado sobre los datos de verdad."""
+    if pasos < 2:
+        raise ValueError(f"la suma necesita al menos 2 pasos; se pidió T={pasos}")
+    return config.LINEA_BASE_SUMA - 1.0 / (3.0 * pasos)
+
+
 # ── Paréntesis balanceados ───────────────────────────────────────────────────
 #
 # Las dos clases se igualan en profundidad máxima por construcción. Sin eso, la

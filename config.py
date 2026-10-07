@@ -302,3 +302,80 @@ SEMILLA_MAX = 9999
 # época en curso; el visual cede entre peticiones y es más rápido.
 TIMEOUT_JOIN_HILO_S = 20.0
 TIMEOUT_JOIN_VISUAL_S = 5.0
+
+# ── El panel de curvas ──────────────────────────────────────────────────────
+# El panel lleva dos gráficas, una encima de otra: arriba la pérdida de prueba
+# de las dos redes y abajo la mediana por época de la norma del gradiente
+# respecto a todos los parámetros (spec §6). La de arriba se lleva la mayor
+# parte del alto porque es la que trae la lección; la de abajo solo tiene que
+# dejar ver si el gradiente crece y dónde queda el umbral de recorte.
+PROP_GRAFICA_PERDIDA = 0.62   # alto de la gráfica de arriba sobre el total
+SEPARACION_GRAFICAS_PANEL2 = 22   # píxeles entre las dos, para el eje de arriba
+
+# Márgenes de cada gráfica dentro de la lista de dibujo. El izquierdo es ancho
+# porque ahí van las etiquetas del eje vertical, de hasta siete caracteres
+# ("1.23e-3" en la escala logarítmica).
+MARGEN_IZQ_PANEL2 = 62
+MARGEN_DER_PANEL2 = 12
+MARGEN_SUP_PANEL2 = 10
+MARGEN_INF_PANEL2 = 20
+
+# Lo que se descuenta del panel para que la lista de dibujo no se salga por el
+# borde; con no_scrollbar lo que sobra se recorta sin aviso, y abajo viven el
+# eje horizontal y sus etiquetas.
+MARGEN_INTERIOR_PANEL2 = 12
+
+# Divisiones de la rejilla y marcas que se buscan en el eje de épocas.
+DIVISIONES_REJILLA_PANEL2 = 4
+MARCAS_OBJETIVO_EJE_X = 8
+
+# El eje vertical sigue a las curvas con este margen, en fracción de su
+# recorrido, y con este mínimo cuando todas las curvas valen lo mismo, para que
+# la banda no tenga alto cero.
+MARGEN_RANGO_Y_PANEL2 = 0.08
+MARGEN_MINIMO_Y_PANEL2 = 0.01
+
+# Piso de la escala logarítmica de la norma del gradiente. Una norma puede ser
+# cero —una red cuyo gradiente se desvaneció del todo— y log10(0) no existe.
+PISO_ESCALA_LOG = 1e-12
+
+# Texto: tamaño de las etiquetas y de los rótulos, y cuánto mide un carácter a
+# ese tamaño. El ancho y el alto están medidos a este tamaño y solo a éste; a
+# cualquier otro, centrar y alinear las etiquetas deja de tener fundamento.
+TAM_TEXTO_ROTULO = 13
+ANCHO_CHAR_ROTULO = 6.0
+ALTO_LINEA_ROTULO = 14
+SEPARACION_ETIQUETA_EJE = 5
+DECIMALES_ETIQUETA_Y = 3
+DECIMALES_MAX_ETIQUETA_Y = 5
+
+# Las dos redes del par conservan su color en todos los paneles y en los tres
+# módulos: la red A el azul y la red B el naranja. El mapa de gradiente y la
+# matriz de memoria usarán los mismos, para que el alumno no tenga que volver a
+# aprender qué curva es cuál al mirar otro panel.
+COLOR_RED_A = (55, 138, 221, 255)
+COLOR_RED_B = (232, 131, 42, 255)
+COLORES_RED = (COLOR_RED_A, COLOR_RED_B)
+
+GROSOR_CURVA = 2.0
+RADIO_PUNTO_CURVA = 2.5
+
+# Las líneas de referencia: las dos rectas de la suma, el umbral de recorte y la
+# época en que una red divergió. Todas punteadas, con este largo de guion y este
+# hueco, para que no se confundan con las curvas de las redes.
+COLOR_REFERENCIA = (130, 140, 150, 255)
+COLOR_REJILLA_PANEL2 = (225, 230, 235, 255)
+COLOR_FONDO_GRAFICA = (250, 252, 254, 255)
+LARGO_GUION = 6.0
+HUECO_GUION = 4.0
+
+# Rótulos de las rectas de referencia de la suma. El primero es la línea base
+# de la especificación, el error de predecir siempre la media; el segundo es el
+# de una red que suma los números sin mirar las marcas (datos.py).
+TEXTO_LINEA_BASE_SUMA = "predecir la media"
+TEXTO_LINEA_SIN_MARCAS = "sumar todo sin mirar las marcas"
+TEXTO_UMBRAL_RECORTE = "umbral de recorte"
+TEXTO_DIVERGIO = "divergió"
+TITULO_GRAFICA_PERDIDA = "pérdida de prueba"
+TITULO_GRAFICA_GRADIENTE = "norma del gradiente (mediana por época)"
+TEXTO_PANEL2_SIN_DATOS = "sin épocas todavía"

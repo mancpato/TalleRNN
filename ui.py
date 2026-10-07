@@ -32,6 +32,7 @@ import dearpygui.dearpygui as dpg
 import app as orq
 import config
 import estados
+import visual
 
 
 # La función que dibuja un fotograma suelto, que `main` registra al construir la
@@ -172,18 +173,53 @@ def construir_tema_modulo_activo() -> int:
     el mismo color: pulsar el módulo que ya está activo no hace nada, así que
     iluminarlo al pasar por encima prometería una respuesta que no llega.
 
-    Se declara con el estado habilitado por omisión, que es el que tienen estos
-    botones en reposo. Si algún día se quisiera resaltar el activo también
-    mientras el par entrena, con los tres apagados, habría que declarar aquí
-    `enabled_state=False`: un tema del estado equivocado no se aplica y no
-    avisa, el color simplemente no llega a la pantalla."""
+    Se declara DOS VECES, una para el botón habilitado y otra para el
+    deshabilitado, y las dos hacen falta. Dear PyGui aplica a cada control el
+    componente declarado para su estado, y uno declarado para el estado
+    equivocado no se aplica: el color simplemente no llega a la pantalla, sin
+    error y sin aviso. Estos botones se apagan mientras el par entrena, que es
+    justo cuando el alumno está mirando, así que con un solo componente el
+    módulo activo se distinguiría en reposo y dejaría de distinguirse al
+    entrenar. En TalleCNN quedó una incidencia abierta por esto mismo (I29) con
+    la causa sin establecer; esto es la causa más probable, inferida de su
+    documentación y no comprobada en pantalla."""
+    with dpg.theme() as tema:
+        for habilitado in (True, False):
+            with dpg.theme_component(dpg.mvButton, enabled_state=habilitado):
+                for col in (dpg.mvThemeCol_Button,
+                            dpg.mvThemeCol_ButtonHovered,
+                            dpg.mvThemeCol_ButtonActive):
+                    dpg.add_theme_color(col, config.COLOR_MODULO_ACTIVO,
+                                        category=dpg.mvThemeCat_Core)
+                dpg.add_theme_color(dpg.mvThemeCol_Text, config.COLOR_FONDO,
+                                    category=dpg.mvThemeCat_Core)
+    return tema
+
+
+def construir_tema_modulo_inactivo() -> int:
+    """El aspecto normal de un botón, para los dos módulos que no están
+    activos.
+
+    Existe para no depender de que desenlazar un tema funcione. Quitar el tema
+    del activo pasando cero es lo que parece natural, pero si no surtiera efecto
+    el botón que fue activo se quedaría coloreado y habría dos resaltados a la
+    vez; enlazando siempre un tema explícito, cada botón tiene exactamente el
+    aspecto que se le declara.
+
+    Solo declara el estado habilitado. Para el deshabilitado no declara nada a
+    propósito, y así el botón inactivo y apagado recibe el atenuado del tema
+    global, que es lo que tiene que verse mientras el par entrena."""
     with dpg.theme() as tema:
         with dpg.theme_component(dpg.mvButton):
-            for col in (dpg.mvThemeCol_Button, dpg.mvThemeCol_ButtonHovered,
-                        dpg.mvThemeCol_ButtonActive):
-                dpg.add_theme_color(col, config.COLOR_MODULO_ACTIVO,
-                                    category=dpg.mvThemeCat_Core)
-            dpg.add_theme_color(dpg.mvThemeCol_Text, config.COLOR_FONDO,
+            dpg.add_theme_color(dpg.mvThemeCol_Button, config.COLOR_BOTON,
+                                category=dpg.mvThemeCat_Core)
+            dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered,
+                                (55, 138, 221, 255),
+                                category=dpg.mvThemeCat_Core)
+            dpg.add_theme_color(dpg.mvThemeCol_ButtonActive,
+                                (24, 95, 165, 255),
+                                category=dpg.mvThemeCat_Core)
+            dpg.add_theme_color(dpg.mvThemeCol_Text, config.COLOR_TEXTO,
                                 category=dpg.mvThemeCat_Core)
     return tema
 
@@ -320,8 +356,9 @@ def construir_fila_modulos() -> None:
     la sincronización en el primer fotograma, para que el resaltado tenga un solo
     escritor. Enlazarlo también aquí dejaría su caché creyendo que no ha pintado
     nada, y a partir de ahí las dos vías podrían discrepar sin que nada avise."""
-    global _tema_modulo_activo
+    global _tema_modulo_activo, _tema_modulo_inactivo
     _tema_modulo_activo = construir_tema_modulo_activo()
+    _tema_modulo_inactivo = construir_tema_modulo_inactivo()
 
     with dpg.group(horizontal=True, tag="grp_modulos"):
         dpg.add_spacer(width=16)
@@ -411,12 +448,7 @@ def construir_ventana_raiz(entre_fases=None) -> dict:
             construir_panel(config.TAG_PANEL4, g["ancho_der"], g["alto_inf"],
                             config.TITULO_PANEL4)
 
-    # La línea de estado va en el panel de las curvas porque es su contenido
-    # futuro: la pérdida de las dos redes con la línea base del problema
-    # (spec §6).
-    with dpg.group(parent=config.TAG_PANEL2):
-        dpg.add_spacer(height=6)
-        dpg.add_text("", tag="txt_estado", color=config.COLOR_TEXTO)
+    construir_panel2()
 
     construir_zona_aviso(config.TAG_PANEL4, g["ancho_der"])
 
@@ -425,6 +457,7 @@ def construir_ventana_raiz(entre_fases=None) -> dict:
 
 
 _tema_modulo_activo = None
+_tema_modulo_inactivo = None
 
 
 # ── Sincronización ───────────────────────────────────────────────────────────
@@ -485,14 +518,14 @@ def _sincronizar_modulos() -> None:
 
 
 def _pintar_modulo_activo(clave: str) -> None:
-    """Enlaza el tema del activo y lo quita de los otros dos. Es el único
-    escritor del resaltado."""
+    """Enlaza a cada botón de módulo el tema que le toca: el del activo a uno y
+    el de aspecto normal a los otros dos. Es el único escritor del resaltado, y
+    enlaza siempre un tema explícito en lugar de desenlazar el anterior; el
+    porqué está en `construir_tema_modulo_inactivo`."""
     for otra in config.MODULOS:
-        tag = f"btn_modulo_{otra}"
-        if otra == clave:
-            dpg.bind_item_theme(tag, _tema_modulo_activo)
-        else:
-            dpg.bind_item_theme(tag, 0)
+        dpg.bind_item_theme(
+            f"btn_modulo_{otra}",
+            _tema_modulo_activo if otra == clave else _tema_modulo_inactivo)
 
 
 def sincronizar_controles() -> None:
@@ -526,6 +559,381 @@ def sincronizar_aviso() -> None:
         dpg.set_value("txt_aviso", texto)
         dpg.configure_item("cw_aviso", show=bool(texto))
     _escribir("txt_aviso", estados.app.aviso_texto, pintar)
+
+
+# ── El panel de curvas ───────────────────────────────────────────────────────
+# Dos gráficas, una encima de otra: arriba la pérdida de prueba de las dos redes
+# con las rectas de referencia del problema, abajo la mediana por época de la
+# norma del gradiente respecto a todos los parámetros, en escala logarítmica
+# (spec §6).
+#
+# Todo lo que el dibujo lee sale del motor y nada del par: las series las
+# acumula el hilo principal con lo que llega del hilo de entrenamiento, así que
+# aquí no hay ninguna lista creciendo por debajo mientras se recorre.
+#
+# Lo que la interfaz recuerda haber pintado es privado de este bloque y
+# reconstruible desde el motor.
+
+TAG_DIBUJO_PANEL2 = "dibujo_panel2"
+
+_clave_panel2 = None       # la clave con que se pintó, o None
+_medida_panel2 = None      # (ancho, alto) con que se pintó
+
+
+def construir_panel2() -> None:
+    """Monta, dentro del panel de las curvas y debajo de su cabecera, la línea
+    de estado y la lista de dibujo.
+
+    La línea de estado va aquí arriba y no en otro panel: dice la época y la
+    pérdida de cada red con sus cifras exactas, que es lo que la gráfica no
+    puede decir, y deja la época a la vista aunque todavía no haya curvas.
+
+    La lista de dibujo se crea una sola vez, con un tamaño de un píxel que el
+    sincronizador corrige en el primer fotograma, y no se destruye nunca. Es la
+    lección de TalleCNN: lo que se destruye y se recrea con el mismo nombre es
+    lo que acaba lanzando "Alias already exists" o colocado en el sitio
+    equivocado. Lo que se vacía y se vuelve a llenar es su contenido."""
+    with dpg.group(parent=config.TAG_PANEL2):
+        dpg.add_spacer(height=4)
+        dpg.add_text("", tag="txt_estado", color=config.COLOR_TEXTO)
+    dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL2,
+                     parent=config.TAG_PANEL2)
+
+
+def _medir_panel2():
+    """El tamaño que le toca a la lista de dibujo, como (ancho, alto), o None
+    si todavía no se puede medir.
+
+    El alto no sale del tamaño del panel. El panel lleva encima una cabecera
+    —espaciador, título y separador— y la línea de estado, y restar desde el
+    alto del panel entero daría una lista más alta que el hueco que le queda;
+    como el panel no tiene barra de desplazamiento, lo que sobrara se recortaría
+    por abajo sin aviso, y abajo viven el eje horizontal y sus etiquetas. Se
+    mide desde donde la lista empieza de verdad: el borde inferior del panel
+    menos el borde superior de la lista. Así, si mañana la cabecera mide otra
+    cosa, esto lo sigue solo.
+
+    No hay realimentación: se lee el borde superior de la lista, que depende de
+    lo que tiene encima y no de su propio alto, así que configurarla no mueve la
+    medida que decidió configurarla.
+
+    En el primer fotograma la lista todavía no tiene posición concedida y esto
+    devuelve None. No es un error: es el desfase de siempre, y la comparación
+    del sincronizador lo recoge al fotograma siguiente."""
+    if not (dpg.does_item_exist(config.TAG_PANEL2)
+            and dpg.does_item_exist(TAG_DIBUJO_PANEL2)):
+        return None
+    estado_panel = dpg.get_item_state(config.TAG_PANEL2)
+    estado_dibujo = dpg.get_item_state(TAG_DIBUJO_PANEL2)
+    if "rect_min" not in estado_dibujo or "rect_size" not in estado_panel:
+        return None
+    ancho = int(estado_panel["rect_size"][0]) - config.MARGEN_INTERIOR_PANEL2
+    fondo = estado_panel["pos"][1] + estado_panel["rect_size"][1]
+    alto = int(fondo - estado_dibujo["rect_min"][1]) - config.MARGEN_INTERIOR_PANEL2
+    if ancho <= 0 or alto <= 0:
+        return None
+    return ancho, alto
+
+
+def _clave_de_panel2():
+    """Lo que, si cambia, obliga a repintar. Cuatro campos y ninguno sobra:
+
+    - la vigencia del canal visual, que sube al rehacer el par y al reiniciar.
+      Es lo que borra las curvas al volver al reposo y lo que recoge un cambio
+      de perilla, de módulo, de semilla o de problema, porque los cuatro rehacen
+      el par y con él las rectas de referencia;
+    - cuántas épocas lleva cada red, que es lo que crece época a época. Con el
+      número de puntos basta: una serie solo crece por el final;
+    - qué red divergió y en qué época, que añade su marca vertical y pinta su
+      nombre en rojo en la leyenda;
+    - el número de épocas de la corrida, que fija el eje horizontal."""
+    return (estados.app.token_visual,
+            tuple(len(s) for s in orq.motor.series),
+            tuple(sorted((i, e) for i, (e, _) in orq.motor.divergencias.items())),
+            orq.motor.epocas_max)
+
+
+def sincronizar_panel2() -> None:
+    """Redimensiona y repinta el panel de curvas, una vez por fotograma. Si no
+    cambió ni la medida ni la clave, no llama a Dear PyGui.
+
+    Redibuja la lista entera cuando algo cambia, y no por partes: son dos
+    gráficas con dos curvas cada una y unos cientos de guiones, y solo cuando
+    hay una época nueva o la ventana cambia de tamaño. Es lo que evita tener que
+    vigilar que los ejes y las curvas no se separen."""
+    global _clave_panel2, _medida_panel2
+
+    if not dpg.does_item_exist(TAG_DIBUJO_PANEL2):
+        return
+    if orq.motor.par is None or orq.motor.epocas_max <= 0:
+        return
+
+    medida = _medir_panel2()
+    clave = _clave_de_panel2()
+    if medida is None:
+        return                      # se reintenta al fotograma siguiente
+    if medida == _medida_panel2 and clave == _clave_panel2:
+        return
+
+    ancho, alto = medida
+    # La medida y la clave se anotan antes de dibujar: si el dibujo no cabe y
+    # avisa, el aviso sale una vez por medida y no uno por fotograma.
+    _medida_panel2 = medida
+    _clave_panel2 = clave
+    dpg.configure_item(TAG_DIBUJO_PANEL2, width=ancho, height=alto)
+    dpg.delete_item(TAG_DIBUJO_PANEL2, children_only=True)
+
+    try:
+        area_perdida, area_gradiente = visual.dos_areas(ancho, alto)
+    except RuntimeError as e:
+        print(f"[panel2] no se puede dibujar: {e}")
+        return
+    _dibujar_panel2(area_perdida, area_gradiente)
+
+
+# ── El dibujo ────────────────────────────────────────────────────────────────
+# El orden en que se crean las primitivas es el orden en que Dear PyGui las
+# pinta, de abajo arriba: el fondo, la rejilla, los ejes, las etiquetas, las
+# rectas de referencia, las marcas de divergencia y, encima de todo, las curvas
+# de las dos redes.
+
+def _marco(area, rango_x: int, suelo: float, techo: float, etiqueta_y,
+           titulo: str) -> None:
+    """El fondo, la rejilla, los dos ejes, sus etiquetas y el título de una
+    gráfica. Lo comparten las dos, que solo difieren en cómo se rotula el eje
+    vertical."""
+    dl = TAG_DIBUJO_PANEL2
+    tam = config.TAM_TEXTO_ROTULO
+    ancho_char = config.ANCHO_CHAR_ROTULO
+    alto_linea = config.ALTO_LINEA_ROTULO
+    sep = config.SEPARACION_ETIQUETA_EJE
+
+    dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
+                       color=config.COLOR_FONDO_GRAFICA,
+                       fill=config.COLOR_FONDO_GRAFICA, parent=dl)
+
+    marcas_y = visual.marcas_eje_y(suelo, techo,
+                                   config.DIVISIONES_REJILLA_PANEL2)
+    marcas_x = visual.marcas_eje_x(rango_x)
+    # La rejilla salta la primera marca de cada eje: ahí van los ejes mismos.
+    for valor in marcas_y[1:]:
+        _, y = visual.punto_a_pixel(0, valor, area, rango_x, suelo, techo)
+        dpg.draw_line((area.x0, y), (area.x1, y),
+                      color=config.COLOR_REJILLA_PANEL2, parent=dl)
+    for epoca in marcas_x[1:]:
+        x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
+        dpg.draw_line((x, area.y0), (x, area.y1),
+                      color=config.COLOR_REJILLA_PANEL2, parent=dl)
+
+    dpg.draw_line((area.x0, area.y0), (area.x0, area.y1),
+                  color=config.COLOR_BORDE, parent=dl)
+    dpg.draw_line((area.x0, area.y1), (area.x1, area.y1),
+                  color=config.COLOR_BORDE, parent=dl)
+
+    # Las del eje vertical, alineadas a la derecha junto al eje y centradas en
+    # su marca; las del horizontal, centradas bajo la suya. El ancho para
+    # alinear se calcula sobre la cadena ya compuesta y no sobre el peor caso:
+    # con el peor caso, las etiquetas cortas quedarían despegadas del eje.
+    paso_y = (techo - suelo) / config.DIVISIONES_REJILLA_PANEL2
+    for valor in marcas_y:
+        texto = etiqueta_y(valor, paso_y)
+        _, y = visual.punto_a_pixel(0, valor, area, rango_x, suelo, techo)
+        dpg.draw_text((area.x0 - sep - len(texto) * ancho_char,
+                       y - alto_linea / 2),
+                      texto, color=config.COLOR_ATENUADO, size=tam, parent=dl)
+    for epoca in marcas_x:
+        texto = str(epoca)
+        x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
+        dpg.draw_text((x - len(texto) * ancho_char / 2, area.y1 + sep),
+                      texto, color=config.COLOR_ATENUADO, size=tam, parent=dl)
+
+    dpg.draw_text((area.x0 + sep, area.y0 + 2), titulo,
+                  color=config.COLOR_ATENUADO, size=tam, parent=dl)
+
+
+def _recta(area, valor: float, rango_x: int, suelo: float, techo: float,
+           rotulo: str, color, debajo: bool = False) -> None:
+    """Una recta horizontal de referencia, punteada y a lo ancho del área, con
+    su rótulo a la izquierda.
+
+    `debajo` pone el rótulo bajo la línea en lugar de encima. Lo necesita la
+    segunda recta de la suma: cuando T crece, las dos referencias se acercan
+    —con T=200 quedan a dos píxeles— y los dos rótulos se pisarían. Uno encima y
+    otro debajo nunca se solapan, por juntas que estén las líneas.
+
+    Si el valor cae fuera de la banda visible no se dibuja nada: una línea en el
+    borde se confundiría con el eje."""
+    if not (suelo <= valor <= techo):
+        return
+    dl = TAG_DIBUJO_PANEL2
+    _, y = visual.punto_a_pixel(0, valor, area, rango_x, suelo, techo)
+    for inicio, fin in visual.trocear_en_guiones(
+            [(area.x0, y), (area.x1, y)], config.LARGO_GUION,
+            config.HUECO_GUION):
+        dpg.draw_line(inicio, fin, color=color, parent=dl)
+    desplazamiento = 2 if debajo else -config.ALTO_LINEA_ROTULO
+    dpg.draw_text((area.x0 + config.SEPARACION_ETIQUETA_EJE, y + desplazamiento),
+                  rotulo, color=color, size=config.TAM_TEXTO_ROTULO, parent=dl)
+
+
+def _marca_divergencia(area, epoca: int, rango_x: int, suelo: float,
+                       techo: float, etiqueta: str, fila: int) -> None:
+    """La marca de que una red divergió: una línea vertical punteada en roja, de
+    arriba abajo del área, con el nombre de la red y la palabra en el mismo
+    rojo.
+
+    `fila` desplaza el rótulo hacia abajo, para que cuando las dos redes
+    divergen en la misma época —que es lo corriente en el módulo Recorte— los
+    dos nombres no se escriban uno encima del otro."""
+    if not (0 <= epoca <= rango_x):
+        return
+    dl = TAG_DIBUJO_PANEL2
+    x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
+    for inicio, fin in visual.trocear_en_guiones(
+            [(x, area.y0), (x, area.y1)], config.LARGO_GUION,
+            config.HUECO_GUION):
+        dpg.draw_line(inicio, fin, color=config.COLOR_DIVERGENTE, parent=dl)
+    texto = f"{etiqueta}: {config.TEXTO_DIVERGIO}"
+    # El rótulo se escribe a la izquierda de la línea si no cabe a la derecha.
+    ancho_texto = len(texto) * config.ANCHO_CHAR_ROTULO
+    destino = x + config.SEPARACION_ETIQUETA_EJE
+    if destino + ancho_texto > area.x1:
+        destino = x - config.SEPARACION_ETIQUETA_EJE - ancho_texto
+    dpg.draw_text((destino, area.y0 + 2 + fila * config.ALTO_LINEA_ROTULO),
+                  texto, color=config.COLOR_DIVERGENTE,
+                  size=config.TAM_TEXTO_ROTULO, parent=dl)
+
+
+def _curva(area, puntos, rango_x: int, suelo: float, techo: float,
+           color) -> None:
+    """La curva de una red, recortada contra la banda visible.
+
+    Un tramo de un solo punto se dibuja como un círculo: una polilínea de un
+    punto no dibuja nada, así que la primera época no se vería. Es el caso que
+    el alumno mira primero."""
+    dl = TAG_DIBUJO_PANEL2
+    for tramo in visual.recortar_por_banda(puntos, suelo, techo):
+        pixeles = [visual.punto_a_pixel(e, v, area, rango_x, suelo, techo)
+                   for e, v in tramo]
+        if len(pixeles) == 1:
+            dpg.draw_circle(pixeles[0], config.RADIO_PUNTO_CURVA,
+                            color=color, fill=color, parent=dl)
+        else:
+            dpg.draw_polyline(pixeles, color=color,
+                              thickness=config.GROSOR_CURVA, parent=dl)
+
+
+def _leyenda(area, divergidas) -> None:
+    """La leyenda, arriba a la derecha del área de la pérdida: un trazo del
+    color de cada red y su nombre según el módulo. El nombre de una red que
+    divergió va en rojo.
+
+    Los nombres salen del motor y no de una lista fija, porque cambian con el
+    módulo: RNN simple y LSTM en Celda, RNN por defecto e IRNN en
+    Inicialización, sin recorte y con recorte en Recorte."""
+    dl = TAG_DIBUJO_PANEL2
+    tam = config.TAM_TEXTO_ROTULO
+    ancho_char = config.ANCHO_CHAR_ROTULO
+    alto_linea = config.ALTO_LINEA_ROTULO
+    largo_trazo = 18
+
+    etiquetas = orq.motor.etiquetas
+    ancho = max(len(e) for e in etiquetas) * ancho_char + largo_trazo + 10
+    x = area.x1 - ancho
+    for fila, etiqueta in enumerate(etiquetas):
+        y = area.y0 + 4 + fila * alto_linea
+        color = config.COLORES_RED[fila]
+        dpg.draw_line((x, y + alto_linea / 2 - 2),
+                      (x + largo_trazo, y + alto_linea / 2 - 2),
+                      color=color, thickness=config.GROSOR_CURVA, parent=dl)
+        color_texto = (config.COLOR_DIVERGENTE if fila in divergidas
+                       else config.COLOR_TEXTO)
+        dpg.draw_text((x + largo_trazo + 6, y), etiqueta, color=color_texto,
+                      size=tam, parent=dl)
+
+
+def _dibujar_panel2(area_perdida, area_gradiente) -> None:
+    """Dibuja las dos gráficas del panel con lo que haya en el motor.
+
+    La escala vertical de la pérdida es lineal y no logarítmica, y es una
+    decisión, no un descuido: con escala logarítmica las dos rectas de la suma
+    —1/6 y 1/6 - 1/(3T), que con T=10 valen 0.1667 y 0.1333— quedan a una
+    décima de década y no se distinguen, y la lección del panel es justo la
+    meseta en esas rectas y el despegue (D34). La del gradiente sí es
+    logarítmica: ahí el recorrido es de varios órdenes de magnitud, que es lo
+    que una RNN simple con T grande tiene que poder enseñar."""
+    rango_x = orq.motor.epocas_max
+    divergidas = set(orq.motor.divergencias)
+
+    # Las dos series de cada gráfica. La época sale del campo que trae cada
+    # registro y nunca de su posición en la lista: una red que divergió tiene la
+    # lista más corta, y usar la posición le desplazaría la curva.
+    series_perdida = [[(c["epoca"], c["perdida_prueba"]) for c in serie]
+                      for serie in orq.motor.series]
+    series_gradiente = [[(c["epoca"], visual.a_escala_log(c["norma_gradiente"]))
+                         for c in serie]
+                        for serie in orq.motor.series]
+    marcadas_perdida = [(s, i in divergidas)
+                        for i, s in enumerate(series_perdida)]
+    marcadas_gradiente = [(s, i in divergidas)
+                          for i, s in enumerate(series_gradiente)]
+
+    # ── Arriba: la pérdida de prueba ─────────────────────────────────────────
+    # Las rectas de referencia entran en el rango aunque no haya ninguna curva:
+    # así se ven desde el reposo, antes de la primera época, y el alumno sabe
+    # adónde tiene que llegar la red antes de que empiece.
+    referencias = orq.motor.referencias
+    suelo, techo = visual.rango_vertical(
+        marcadas_perdida, [v for v, _ in referencias], suelo_minimo=0.0)
+    _marco(area_perdida, rango_x, suelo, techo, visual.etiqueta_eje_y,
+           config.TITULO_GRAFICA_PERDIDA)
+    for fila, (valor, rotulo) in enumerate(referencias):
+        if rotulo:
+            _recta(area_perdida, valor, rango_x, suelo, techo, rotulo,
+                   config.COLOR_REFERENCIA, debajo=(fila > 0))
+    for fila, indice in enumerate(sorted(divergidas)):
+        epoca, _ = orq.motor.divergencias[indice]
+        _marca_divergencia(area_perdida, epoca, rango_x, suelo, techo,
+                           orq.motor.etiquetas[indice], fila)
+    for indice, puntos in enumerate(series_perdida):
+        _curva(area_perdida, puntos, rango_x, suelo, techo,
+               config.COLORES_RED[indice])
+    _leyenda(area_perdida, divergidas)
+
+    # Sin ninguna época todavía, el marco y las rectas se quedan y se dice por
+    # qué: un panel vacío sin explicación se lee como un fallo de dibujo.
+    if not any(series_perdida):
+        texto = config.TEXTO_PANEL2_SIN_DATOS
+        dpg.draw_text(
+            ((area_perdida.x0 + area_perdida.x1) / 2
+             - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
+             (area_perdida.y0 + area_perdida.y1) / 2
+             - config.ALTO_LINEA_ROTULO / 2),
+            texto, color=config.COLOR_ATENUADO,
+            size=config.TAM_TEXTO_ROTULO, parent=TAG_DIBUJO_PANEL2)
+
+    # ── Abajo: la norma del gradiente ────────────────────────────────────────
+    # El umbral de recorte se marca solo en los módulos que recortan: en Celda
+    # ninguna de las dos redes recorta, en Inicialización las dos con el mismo
+    # umbral, y en Recorte solo una, que es de lo que va el módulo.
+    umbrales = [umbral for recorta, umbral in orq.motor.recortes if recorta]
+    umbral = visual.a_escala_log(umbrales[0]) if umbrales else None
+    suelo_g, techo_g = visual.rango_vertical(
+        marcadas_gradiente, [umbral] if umbral is not None else [],
+        suelo_minimo=None)
+    _marco(area_gradiente, rango_x, suelo_g, techo_g,
+           lambda v, paso: visual.etiqueta_eje_y_log(v),
+           config.TITULO_GRAFICA_GRADIENTE)
+    if umbral is not None:
+        _recta(area_gradiente, umbral, rango_x, suelo_g, techo_g,
+               config.TEXTO_UMBRAL_RECORTE, config.COLOR_REFERENCIA)
+    for fila, indice in enumerate(sorted(divergidas)):
+        epoca, _ = orq.motor.divergencias[indice]
+        _marca_divergencia(area_gradiente, epoca, rango_x, suelo_g, techo_g,
+                           orq.motor.etiquetas[indice], fila)
+    for indice, puntos in enumerate(series_gradiente):
+        _curva(area_gradiente, puntos, rango_x, suelo_g, techo_g,
+               config.COLORES_RED[indice])
 
 
 # ── Redimensionado ───────────────────────────────────────────────────────────

@@ -116,15 +116,15 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: cerrado el hito 3 en su versión para la suma, sobre el commit
-  `82d6434`. La aplicación abre, el par entrena desde la interfaz, se detiene y
-  se reanuda, y el hilo visual calcula la sonda de cada época en la CPU; los
-  cuatro paneles están vacíos salvo una línea con la época, la pérdida de
-  prueba de cada red y la línea base.
-- Lo siguiente: la Etapa 4, las curvas del panel 2 y los dos mapas de calor del
-  panel 1, que es donde la sonda que ya se calcula empieza a verse.
+- Dónde estamos: hecha la subtarea §4.1, el panel de curvas para la suma, sobre
+  el commit `83cccdf`. El panel dibuja la pérdida de prueba de las dos redes con
+  las dos rectas de referencia rotuladas y su leyenda, y debajo la mediana por
+  época de la norma del gradiente en escala logarítmica con el umbral de recorte
+  cuando el módulo recorta; una red que diverge deja de crecer y queda marcada.
+- Lo siguiente: §4.2, los dos mapas de calor del gradiente en el panel 1, con la
+  sonda que el hilo visual ya calcula en cada época y todavía no se dibuja.
 - Abierto: la tasa del descenso de gradiente estocástico, el umbral de recorte y
   las épocas por problema siguen provisionales en `config.py`, y los cierran las
-  mediciones de §2.1 a §2.4, que ahora van después del mapa de gradiente (D24).
-  Los otros tres problemas entran uno por uno, cada uno con sus mediciones y sus
+  mediciones de §2.1 a §2.4, que van después del mapa de gradiente (D24). Los
+  otros tres problemas entran uno por uno, cada uno con sus mediciones y sus
   paneles.
