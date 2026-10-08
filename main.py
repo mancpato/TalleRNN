@@ -94,7 +94,7 @@ def main():
     #                         hilo de entrenamiento, y dispara las transiciones;
     #   procesar_paquetes     guarda las filas del gradiente que el hilo visual
     #                         devolvió, y va después de mover la época;
-    #   las cinco de ui       pintan lo que todo lo anterior dejó.
+    #   las seis de ui        pintan lo que todo lo anterior dejó.
     #
     # Cambiar este orden no rompe nada visiblemente: solo desfasa un fotograma
     # lo que se aplica, que es la clase de error que no se encuentra mirando la
@@ -109,6 +109,7 @@ def main():
         ui.sincronizar_estado()
         ui.sincronizar_panel1()
         ui.sincronizar_panel2()
+        ui.sincronizar_panel3()
         ui.sincronizar_aviso()
         dpg.render_dearpygui_frame()
 

@@ -2,6 +2,12 @@
 experimentos/memoria.py — TalleRNN
 Arnés de medición de la subtarea §2.6: la matriz de memoria.
 
+El cálculo vive en `memoria.py`, en la raíz, desde que la matriz entró en la
+aplicación: aquí se importa como `nucleo` para que no haya dos definiciones de
+lo mismo. Lo que queda en este archivo es lo que solo el arnés necesita: la
+comprobación contra diferencias finitas, los cocientes de la consola, las
+imágenes y las mediciones de tiempo.
+
 Se corre desde la raíz del repositorio, con el entorno activado:
 
     PYTHONPATH=. python experimentos/memoria.py
@@ -60,6 +66,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import config
 import datos
 import entrenamiento as ent
+import memoria as nucleo
 import modelos
 import sonda
 
@@ -140,113 +147,6 @@ MIN_COLUMNAS = 3
 VENTANA_LOCAL = 10
 
 
-# ── La matriz ────────────────────────────────────────────────────────────────
-
-def matriz_de_memoria(estados_de_la_secuencia, entrada: torch.Tensor,
-                      componentes: int, canales=None) -> torch.Tensor:
-    """La matriz de memoria de una muestra, de la forma (T, T) y en la CPU.
-
-    `estados_de_la_secuencia` recibe un lote de secuencias ya en el espacio que
-    ve la capa recurrente, de la forma (muestras, T, dimensión), y devuelve la
-    lista de los T estados, cada uno (muestras, componentes). `entrada` es la
-    secuencia de una sola muestra, (T, dimensión). `componentes` es el número de
-    componentes del estado, y es lo único que esta función necesita saber de la
-    red.
-
-    `canales` dice qué componentes de la entrada entran en la norma, y por
-    omisión son todas: la matriz del vector completo. Restringirlas cambia la
-    pregunta que se le hace a la red. En la suma, con el vector completo la
-    pregunta es cuánto depende el estado de todo lo que pasó en el paso s, y ahí
-    entra la marca: el estado es sensible a ella en cualquier paso, porque una
-    marca en un paso no marcado sumaría su número. Con el canal del número solo,
-    la pregunta es cuánto depende el estado del número que hubo en s, que es lo
-    que la red tiene que recordar de los pasos marcados y olvidar de los demás.
-
-    La muestra se repite `componentes` veces en el lote y al elemento k se le
-    pide el gradiente de la componente k del estado: por eso basta una llamada a
-    `autograd.grad` por paso t para tener la jacobiana completa de ese paso. El
-    gradiente se pide respecto a la secuencia entera, así que en una llamada
-    vienen las T columnas; las de s > t salen cero, que es lo que valen."""
-    if entrada.dim() != 2:
-        raise ValueError(f"la entrada es la de una muestra, (T, dimensión); "
-                         f"llegó {tuple(entrada.shape)}")
-    if componentes < 1:
-        raise ValueError(f"el estado necesita al menos una componente; se pidió "
-                         f"{componentes}")
-
-    pasos, dimension = entrada.shape
-    elegidos = (list(range(dimension)) if canales is None
-                else sorted({int(c) for c in canales}))
-    if not elegidos or elegidos[0] < 0 or elegidos[-1] >= dimension:
-        raise ValueError(f"los canales {canales} no caben en una entrada de "
-                         f"dimensión {dimension}")
-
-    x = entrada.unsqueeze(0).repeat(componentes, 1, 1).requires_grad_(True)
-    estados = estados_de_la_secuencia(x)
-    if len(estados) != pasos:
-        raise ValueError(f"la función devolvió {len(estados)} estados para una "
-                         f"secuencia de {pasos} pasos")
-
-    # El elemento k del lote lleva el cotangente e_k, así que su gradiente es el
-    # renglón k de la jacobiana.
-    cotangente = torch.eye(componentes, dtype=x.dtype, device=x.device)
-    matriz = torch.zeros(pasos, pasos, dtype=torch.float64)
-    for t, estado in enumerate(estados):
-        gradiente, = torch.autograd.grad(estado, x, grad_outputs=cotangente,
-                                         retain_graph=True)
-        # gradiente es (componentes, T, dimensión): la norma de Frobenius de la
-        # jacobiana del paso t respecto al paso s suma sobre las componentes del
-        # estado y sobre los canales elegidos de la entrada.
-        matriz[t] = (gradiente[:, :, elegidos].double()
-                     .pow(2).sum(dim=(0, 2)).sqrt().cpu())
-    return matriz
-
-
-def estados_de(red: modelos.RedRecurrente, cual: str):
-    """Arma la función que `matriz_de_memoria` necesita: de la secuencia ya
-    incrustada a la lista de estados por paso.
-
-    `cual` es "h" para el estado oculto y "c" para la celda de la LSTM. La RNN
-    simple y la IRNN van por la capa de PyTorch llamada con secuencias de
-    longitud uno, y la LSTM por `sonda.paso_lstm`, que escribe el paso con las
-    cuatro compuertas a la vista y entrega los dos estados del mismo recorrido
-    (D16). Aquí la derivada es respecto a la entrada y no respecto a un estado
-    intermedio, así que no hay la ambigüedad que obligó a escribir ese paso;
-    se reutiliza porque ya está verificado contra la capa."""
-    if cual not in ("h", "c"):
-        raise ValueError(f"estado desconocido: {cual!r}; son 'h' o 'c'")
-    if cual == "c" and red.tipo != modelos.TIPO_LSTM:
-        raise ValueError(f"solo la LSTM tiene celda; esta red es {red.tipo!r}")
-
-    def recorrido(x: torch.Tensor) -> list:
-        pasos = x.shape[1]
-        if red.tipo == modelos.TIPO_LSTM:
-            forma = (x.shape[0], red.unidades)
-            h = torch.zeros(forma, dtype=x.dtype, device=x.device)
-            c = torch.zeros(forma, dtype=x.dtype, device=x.device)
-            ocultos, celdas = [], []
-            for t in range(pasos):
-                h, c, _ = sonda.paso_lstm(red.recurrente, x[:, t, :], h, c)
-                ocultos.append(h)
-                celdas.append(c)
-            return celdas if cual == "c" else ocultos
-        h = None
-        ocultos = []
-        for t in range(pasos):
-            previo = None if h is None else h.unsqueeze(0)
-            _, estado = red.paso(x[:, t:t + 1, :], previo)
-            h = estado[0]
-            ocultos.append(h)
-        return ocultos
-
-    return recorrido
-
-
-def estados_de_una_red(red: modelos.RedRecurrente) -> tuple:
-    """Los estados que una red ofrece: ("h",) o ("h", "c") en la LSTM."""
-    return ("h", "c") if red.tipo == modelos.TIPO_LSTM else ("h",)
-
-
 # ── Verificación contra diferencias finitas ──────────────────────────────────
 
 def _estados_por_la_capa_completa(red: modelos.RedRecurrente,
@@ -304,7 +204,7 @@ def _comprobar(red: modelos.RedRecurrente, entrada: torch.Tensor, canales,
                nombre: str) -> tuple:
     """Una comparación contra diferencias finitas: devuelve (error relativo,
     control negativo) y lo imprime."""
-    medida = matriz_de_memoria(estados_de(red, "h"), entrada, UNIDADES_PRUEBA,
+    medida = nucleo.matriz_de_memoria(nucleo.estados_de(red, "h"), entrada, UNIDADES_PRUEBA,
                                canales)
     referencia = _matriz_por_diferencias_finitas(red, entrada, canales)
     error = _error_relativo(medida, referencia)
@@ -351,7 +251,7 @@ def verificar() -> bool:
     # El control negativo propio del subconjunto: la matriz del canal solo
     # contra la referencia del vector completo.
     cruzado = _error_relativo(
-        matriz_de_memoria(estados_de(red, "h"), entrada, UNIDADES_PRUEBA,
+        nucleo.matriz_de_memoria(nucleo.estados_de(red, "h"), entrada, UNIDADES_PRUEBA,
                           (CANAL_NUMERO,)),
         _matriz_por_diferencias_finitas(red, entrada, None))
     print(f"   {'control cruzado':<22} el canal solo contra la referencia del "
@@ -367,12 +267,6 @@ def verificar() -> bool:
 
 
 # ── Los cocientes ────────────────────────────────────────────────────────────
-
-def marcas_de(entrada: torch.Tensor) -> list:
-    """Las posiciones marcadas de una muestra de la suma: los pasos donde el
-    canal de la marca vale uno (spec §4.1)."""
-    return [int(i) for i in torch.nonzero(entrada[:, 1] > 0.5).flatten()]
-
 
 def cocientes(matriz: torch.Tensor, marcas: list, marca: int) -> tuple:
     """Para una marca: su cociente en el último renglón y el mínimo de ese mismo
@@ -655,10 +549,10 @@ def _todas_las_matrices(par, entradas: torch.Tensor) -> tuple:
             red = sonda.reconstruir("suma", estado.red.tipo,
                                     _copia_en_cpu(estado.copias[indice]))
             redes[(red.tipo, nombre_momento)] = red
-            for cual in estados_de_una_red(red):
+            for cual in nucleo.estados_de_una_red(red):
                 for muestra in range(MUESTRAS):
                     for variante, canales in VARIANTES:
-                        matriz = matriz_de_memoria(estados_de(red, cual),
+                        matriz = nucleo.matriz_de_memoria(nucleo.estados_de(red, cual),
                                                    entradas[muestra],
                                                    red.unidades, canales)
                         calculadas.append({
@@ -666,7 +560,7 @@ def _todas_las_matrices(par, entradas: torch.Tensor) -> tuple:
                             "momento": nombre_momento, "texto": texto_momento,
                             "estado": cual, "muestra": muestra,
                             "variante": variante, "matriz": matriz,
-                            "marcas": marcas_de(entradas[muestra])})
+                            "marcas": nucleo.marcas_de(entradas[muestra])})
     return calculadas, redes
 
 
@@ -782,7 +676,7 @@ def _medir_compuertas(redes: dict, entradas: torch.Tensor,
             continue
         for muestra in range(MUESTRAS):
             x = entradas[muestra]
-            marcas = marcas_de(x)
+            marcas = nucleo.marcas_de(x)
             compuerta_entrada, compuerta_olvido = compuertas_lstm(red, x)
             no_marcados = [s for s in range(x.shape[0]) if s not in marcas]
             print(f"   {momento:<10} {muestra:>7} "
@@ -842,18 +736,18 @@ def medir_tiempos() -> None:
         for tipo in (modelos.TIPO_RNN, modelos.TIPO_LSTM):
             torch.manual_seed(SEMILLA)
             red_base = modelos.construir("suma", tipo)
-            for cual in estados_de_una_red(red_base):
+            for cual in nucleo.estados_de_una_red(red_base):
                 tiempos = []
                 for dispositivo in dispositivos:
                     red = red_base.to(dispositivo)
                     red.train()
                     x = entrada.to(dispositivo)
-                    funcion = estados_de(red, cual)
-                    matriz_de_memoria(funcion, x, red.unidades)   # calentamiento
+                    funcion = nucleo.estados_de(red, cual)
+                    nucleo.matriz_de_memoria(funcion, x, red.unidades)   # calentamiento
                     _esperar(dispositivo)
                     inicio = time.perf_counter()
                     for _ in range(REPETICIONES_TIEMPO):
-                        matriz_de_memoria(funcion, x, red.unidades)
+                        nucleo.matriz_de_memoria(funcion, x, red.unidades)
                     _esperar(dispositivo)
                     tiempos.append((time.perf_counter() - inicio)
                                    / REPETICIONES_TIEMPO)

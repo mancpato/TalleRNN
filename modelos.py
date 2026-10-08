@@ -81,6 +81,8 @@ class RedRecurrente(nn.Module):
 
         if tipo == TIPO_IRNN:
             self.inicializar_irnn()
+        if tipo == TIPO_LSTM:
+            self.inicializar_olvido()
 
     def inicializar_irnn(self) -> None:
         """Pone la inicialización de la IRNN: matriz recurrente igual a la
@@ -104,6 +106,40 @@ class RedRecurrente(nn.Module):
             self.recurrente.bias_hh_l0.zero_()
             self.recurrente.weight_ih_l0.normal_(
                 mean=0.0, std=config.DESVIACION_ENTRADA_IRNN)
+
+    def inicializar_olvido(self) -> None:
+        """Pone el sesgo total de la compuerta de olvido de la LSTM en el valor
+        de `config.SESGO_OLVIDO_LSTM`, el mismo en todas las unidades.
+
+        Por qué no se deja la inicialización por omisión de PyTorch, que era lo
+        que el proyecto hacía hasta aquí (D8). Con el sesgo de olvido en cero la
+        compuerta arranca medio abierta, así que la celda pierde la mitad de lo
+        que guarda en cada paso y la red tiene que aprender a cerrarla antes de
+        poder aprender a sumar. Con el sesgo en uno arranca abierta en un 73 %, y
+        eso está medido en el barrido de la suma: con T=100 aprenden antes de la
+        época 40 las diez semillas, contra cuatro de diez con la inicialización
+        por omisión, y con T=200 las diez en 120 épocas contra seis (D48).
+
+        Cómo se pone, que es lo que hay que mirar al leerlo. PyTorch guarda los
+        cuatro sesgos de la capa en un solo vector de cuatro veces las unidades,
+        en el orden entrada, olvido, candidato, salida, y lo hace dos veces: uno
+        para la entrada y otro para el estado. El sesgo que la compuerta ve es la
+        SUMA de los dos, así que para que esa suma sea exactamente el valor
+        pedido se pone uno al valor y el otro a cero. Tocar solo uno dejaría la
+        suma en el valor más lo que la inicialización por omisión hubiera puesto
+        en el otro, que es un número distinto en cada unidad.
+
+        Las otras tres compuertas se quedan como PyTorch las dejó: lo único que
+        esta inicialización cambia es el olvido."""
+        if self.tipo != TIPO_LSTM:
+            raise RuntimeError(
+                f"la compuerta de olvido solo existe en una LSTM; esta red es "
+                f"de tipo {self.tipo!r}")
+        unidades = self.unidades
+        with torch.no_grad():
+            self.recurrente.bias_ih_l0[unidades:2 * unidades] = \
+                config.SESGO_OLVIDO_LSTM
+            self.recurrente.bias_hh_l0[unidades:2 * unidades] = 0.0
 
     def entrada_recurrente(self, x: torch.Tensor) -> torch.Tensor:
         """Lo que recibe la capa recurrente: la incrustación de los índices

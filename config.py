@@ -100,7 +100,14 @@ PROBLEMAS_TODOS_LOS_PASOS = ("texto",)
 # reaparece la no determinación de cuDNN que se vio en TalleCNN (spec §7).
 DISPOSITIVO_CPU = "cpu"
 DISPOSITIVO_GPU = "cuda"
-DISPOSITIVO_POR_OMISION = DISPOSITIVO_CPU
+# El programa usa la GPU si existe y calcula, y la CPU si no; una opción de la
+# línea de comandos fuerza la CPU. Se aparta de la especificación, que pedía la
+# CPU por omisión para que las corridas fueran reproducibles entre máquinas: en
+# el barrido de la suma el destino de cada semilla fue el mismo en los dos
+# dispositivos en los cuatro casos medidos, así que lo que se gana en velocidad
+# —treinta y tres veces por época— no se paga con una lección distinta (D50). La
+# ventana dice cuál se está usando.
+DISPOSITIVO_POR_OMISION = DISPOSITIVO_GPU
 
 # ── Entrenamiento ────────────────────────────────────────────────────────────
 # Los tres módulos. Cada uno fija qué es lo único que cambia entre las dos
@@ -129,10 +136,15 @@ TASA_ADAM = 1e-3
 TASA_SGD_RECORTE = 0.01          # PROVISIONAL
 UMBRAL_RECORTE = 1.0             # PROVISIONAL
 
-# ⚠️ PROVISIONALES, salen de §2.2. Épocas por problema; el número es fijo y las
-# dos redes corren todas las que les tocan salvo que una diverja.
-EPOCAS = {                       # PROVISIONALES
-    "suma":       40,
+# Épocas por problema; el número es fijo y las dos redes corren todas las que
+# les tocan salvo que una diverja. Las de la suma salen del barrido de §2.1 y
+# §2.2 y ya no son provisionales: con el sesgo de olvido en uno, T=100 despega
+# en todas las semillas entre las épocas 26 y 40, y con T=200 la mediana de
+# despegue es 56, así que con sesenta el alumno ve que la LSTM también tiene un
+# límite en el extremo de la perilla (D49). Las otras tres siguen
+# ⚠️ PROVISIONALES hasta que se mida cada problema.
+EPOCAS = {
+    "suma":       60,
     "parentesis": 40,
     "manchas":    200,
     "texto":      30,
@@ -474,3 +486,73 @@ TEXTO_LEYENDA_CERO = "cero exacto"
 # decir que se apaga (D44).
 TEXTO_FACTOR_PASO = "×{factor:.2f} por paso hacia atrás (t={inicio} a {fin})"
 TEXTO_PANEL1_SIN_DATOS = "sin filas todavía"
+
+# ── La inicialización de la compuerta de olvido de la LSTM ──────────────────
+# El sesgo total de la compuerta de olvido, el mismo en todas las unidades. Con
+# el valor por omisión de PyTorch, que ronda el cero, la compuerta arranca medio
+# abierta y la celda pierde la mitad de lo que guarda en cada paso. Con el sesgo
+# en uno arranca abierta en un 73 %, y en el barrido de la suma eso cambia el
+# resultado: con T=100 aprenden antes de la época 40 las diez semillas, contra
+# cuatro de diez con la inicialización por omisión (D48). Vale para todos los
+# problemas y se revisa al medir cada uno.
+SESGO_OLVIDO_LSTM = 1.0
+
+# ── La matriz de memoria ────────────────────────────────────────────────────
+# Qué canal de la entrada de la suma lleva el número. El otro lleva la marca, y
+# la matriz de memoria no lo mira: la red es sensible a la marca en cualquier
+# paso, porque una marca en un paso no marcado sumaría su número, y eso tapa la
+# selección que la matriz busca enseñar (D27).
+CANAL_NUMERO_SUMA = 0
+
+# ── El panel de una muestra: la matriz de memoria ───────────────────────────
+# Las dos matrices van lado a lado, la red A a la izquierda y la red B a la
+# derecha, con el eje del paso de la entrada (s) en horizontal y el del estado
+# (t) en vertical. El triángulo s > t queda vacío: ahí la entrada todavía no
+# había ocurrido y la derivada es cero por construcción, no por medición.
+MARGEN_IZQ_PANEL3 = 44
+MARGEN_DER_PANEL3 = 12
+MARGEN_SUP_PANEL3 = 48      # el título, la leyenda de la escala
+                            # y los nombres de las dos redes
+MARGEN_INF_PANEL3 = 20
+SEPARACION_MATRICES = 34    # píxeles entre la matriz de la izquierda y la otra
+
+# El rango de la escala de color, en log10 del valor de la matriz. Es común a
+# las dos redes y fijo, para que el mismo color signifique lo mismo en las dos.
+#
+# De dónde salen los dos números. Medidos por Claude Code en la suma con T=50 y
+# el módulo Celda, sobre tres muestras del lote de sonda y los dos estados de la
+# LSTM, antes de entrenar y después de las sesenta épocas:
+#
+# - el techo. El mayor valor observado en todas las matrices es 10^0.80, así que
+#   con el techo en 1.0 no se recorta nada por arriba.
+# - el piso. Con el piso en -3 la distancia entre la mediana de las columnas
+#   marcadas y la de las no marcadas es del 25 al 28 % de la escala en la LSTM
+#   entrenada, así que sus columnas se distinguen del fondo; con el piso en -4
+#   baja al 20-23 % y el dibujo pierde contraste. En la RNN simple entrenada esa
+#   misma distancia es del 3 al 5 %, y eso no es un defecto de la escala sino la
+#   lección: no selecciona. Su recorrido entero, de 10^-2.21 a 10^0.80, cabe
+#   dentro, así que se ve cómo su banda se apaga con la distancia. Lo que satura
+#   en el piso es la red sin entrenar, que olvida hasta 10^-11: su matriz sale
+#   casi toda en el piso salvo junto a la diagonal, que es justo lo que hay que
+#   ver de una red que no ha aprendido a guardar nada.
+PISO_MATRIZ_MEMORIA = -3.0
+TECHO_MATRIZ_MEMORIA = 1.0
+
+# El tamaño de las dos texturas de las matrices. Como las del mapa de gradiente,
+# se crean una vez con el mayor tamaño que cualquier problema puede necesitar.
+LADO_TEXTURA_MATRIZ = 200   # el mayor T de todas las perillas
+
+# El color del triángulo que la matriz no mide, s > t.
+COLOR_SIN_MEDIR = (228, 230, 234, 255)
+
+TITULO_PANEL3_MATRIZ = "matriz de memoria · {estado} · muestra {muestra} · pesos de la época {epoca}"
+TEXTO_BOTON_MATRIZ = "Calcular la matriz"
+TEXTO_PANEL3_SIN_MATRIZ = "pulsa «Calcular la matriz» con el par detenido"
+TEXTO_PANEL3_CALCULANDO = "calculando la matriz de memoria..."
+TEXTO_EJE_ENTRADA = "paso de la entrada (s)"
+TEXTO_EJE_ESTADO = "estado (t)"
+
+# Cuántas muestras tiene el lote de la sonda, que es también entre cuántas elige
+# el selector de la matriz de memoria. Es el valor por omisión de
+# `sonda.lote_de_sonda`, y vive aquí para que la interfaz no lo adivine.
+N_LOTE_SONDA = 64

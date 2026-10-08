@@ -206,9 +206,15 @@ def corrida_una_red(perilla: int, modulo: str, indice: int, variante,
     estado = par.redes[indice]
     while not entrenamiento.terminado(par):
         entrenamiento.avanzar_epoca(par)
-    perdidas = [h["perdida_prueba"] for h in estado.historial]
+    # Las dos pérdidas. La de prueba es la que se compara con la línea base y
+    # la que las tablas reportan; la de entrenamiento es la que miran los
+    # detectores de divergencia, y sin ella una divergencia no se puede explicar:
+    # la de prueba puede estar en la línea base mientras la de entrenamiento se
+    # fue por encima del umbral.
     return {
-        "perdidas": perdidas,
+        "perdidas": [h["perdida_prueba"] for h in estado.historial],
+        "perdidas_entrenamiento": [h["perdida_entrenamiento"]
+                                   for h in estado.historial],
         "divergio": estado.estado == config.ESTADO_DIVERGENTE,
         "motivo": estado.motivo,
         "epoca_divergencia": len(estado.historial)
@@ -383,6 +389,65 @@ def medicion1(crudo: dict, dispositivo: str, lineas: list,
                 f"{min(ceros)} a {max(ceros)} de {perilla}")
 
 
+def tabla_divergencias(crudo: dict, dispositivo: str, lineas: list) -> None:
+    """Las divergencias de la medición 1, con qué detector disparó y las dos
+    pérdidas de la época anterior y de la que se marcó.
+
+    Por qué hace falta mirarlas una por una. Una red marcada como divergente deja
+    de entrenar y en el panel aparece en rojo, así que si el detector se dispara
+    con una red que resolvió el problema, el alumno ve lo contrario de lo que
+    pasó. En la IRNN con T=25 eso es lo corriente: divergen ocho de diez semillas
+    con la pérdida de prueba por debajo de 0.01, es decir después de aprender.
+
+    Las dos pérdidas, y no solo la de prueba, porque los detectores miran la de
+    ENTRENAMIENTO: sin ella los números no cuadran con los umbrales y la tabla
+    parece decir que el detector disparó sin motivo."""
+    lineas.append("")
+    lineas.append("=" * 78)
+    lineas.append("LAS DIVERGENCIAS DE LA MEDICIÓN 1, UNA POR UNA")
+    lineas.append(f"  los detectores miran la pérdida de ENTRENAMIENTO "
+                  f"(entrenamiento.py)")
+    lineas.append(f"  umbral absoluto: {config.FACTOR_DIVERGENCIA_BASE} veces la "
+                  f"línea base = "
+                  f"{config.FACTOR_DIVERGENCIA_BASE * config.LINEA_BASE_SUMA:.4f}")
+    lineas.append(f"  umbral de razón: {config.FACTOR_DIVERGENCIA_RATIO}x entre "
+                  f"épocas, y solo si la pérdida pasa de "
+                  f"{config.PERDIDA_MINIMA_RATIO} (D11)")
+    lineas.append("=" * 78)
+    lineas.append("  red        T  sem  ép.  detector                         "
+                  "   entrenamiento      prueba")
+    lineas.append("                                                           "
+                  "  antes  marcada   antes  marcada")
+    hubo = False
+    for nombre, _, _, _ in REDES_M1:
+        for perilla in PERILLAS_M1:
+            for semilla in SEMILLAS_M1:
+                caso = crudo.get(f"m1/{nombre}/T{perilla}/s{semilla}/"
+                                 f"{dispositivo}")
+                if caso is None or not caso["divergio"]:
+                    continue
+                hubo = True
+                prueba = caso["perdidas"]
+                entre = caso.get("perdidas_entrenamiento") or []
+                def par(serie):
+                    antes = f"{serie[-2]:7.4f}" if len(serie) >= 2 else "      —"
+                    ahora = f"{serie[-1]:8.4f}" if serie else "       —"
+                    return antes, ahora
+                e_antes, e_ahora = par(entre)
+                p_antes, p_ahora = par(prueba)
+                motivo = caso["motivo"]
+                corto = ("no finita" if "no finita" in motivo
+                         else "sobre 10x la línea base" if "línea base" in motivo
+                         else "razón entre épocas" if "multiplicó" in motivo
+                         else motivo)
+                lineas.append(
+                    f"  {nombre[:9]:<9s} {perilla:4d} {semilla:3d} "
+                    f"{len(prueba):4d}  {corto:<33s} {e_antes} {e_ahora} "
+                    f"{p_antes} {p_ahora}")
+    if not hubo:
+        lineas.append("  ninguna red divergió en la medición 1")
+
+
 def medicion2(crudo: dict, lineas: list) -> None:
     """CPU contra GPU, con las dos semillas que Miguel vio en pantalla."""
     for dispositivo in (config.DISPOSITIVO_CPU, config.DISPOSITIVO_GPU):
@@ -529,6 +594,7 @@ def main() -> int:
 
     if opciones.medicion in ("1", "todas"):
         medicion1(crudo, opciones.dispositivo, lineas, opciones.red)
+        tabla_divergencias(crudo, opciones.dispositivo, lineas)
     if opciones.medicion in ("2", "todas"):
         medicion2(crudo, lineas)
     if opciones.medicion in ("3", "todas"):

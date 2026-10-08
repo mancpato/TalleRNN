@@ -38,6 +38,7 @@ import config
 import datos
 import entrenamiento
 import estados
+import memoria
 import modelos
 import sonda
 import visualizador
@@ -54,6 +55,9 @@ class EstadoMotor:
         self.modulo = config.MODULO_DEFECTO
         self.semilla = config.SEMILLA_DEFECTO
         self.dispositivo = config.DISPOSITIVO_POR_OMISION
+        # El nombre de la tarjeta, para que la barra global pueda decirlo. Vacío
+        # mientras el dispositivo sea la CPU.
+        self.nombre_dispositivo = ""
 
         # El par de `entrenamiento.py`: las dos redes con sus datos y sus
         # optimizadores. Lo crea `cargar_par` y lo avanza el hilo de
@@ -83,6 +87,16 @@ class EstadoMotor:
         # recortes, si cada una recorta el gradiente y con qué umbral; las
         # referencias, los valores de las rectas horizontales del panel con su
         # rótulo.
+        # La matriz de memoria que se está mirando, o None. Es un PaqueteMatriz
+        # tal como vino del hilo visual, con las matrices de las dos redes y de
+        # los dos estados de la LSTM, y dice de qué época son los pesos con que
+        # se calculó. Se borra al rehacer el par: una matriz de la corrida
+        # anterior dibujaría una red que ya no existe.
+        self.matriz = None
+        # Qué muestra del lote de sonda se mira, y si hay un cálculo en marcha.
+        self.muestra = 0
+        self.matriz_pedida = False
+
         self.etiquetas = ("", "")
         self.recortes = ((False, 0.0), (False, 0.0))
         self.referencias = ()
@@ -181,6 +195,8 @@ def cargar_par(entre_fases=None) -> None:
                         objetivo.to(visualizador.DISPOSITIVO_VISUAL))
     motor.series = [[] for _ in motor.par.redes]
     motor.divergencias = {}
+    motor.matriz = None
+    motor.matriz_pedida = False
     motor.filas_sonda = {}
     motor.etiquetas = tuple(e.etiqueta for e in motor.par.redes)
     motor.recortes = tuple((e.recorta, e.umbral) for e in motor.par.redes)
@@ -341,6 +357,77 @@ def _publicar_peticion(epoca: int, token: int) -> None:
         return
     _ultima_clave_publicada = clave
     visualizador.cola_peticiones.put((clave, _peticion(epoca)))
+
+
+def pedir_matriz() -> bool:
+    """Pide al hilo visual la matriz de memoria de la muestra elegida, con los
+    pesos de la última época que tenga copia. Devuelve si la pidió.
+
+    No se puede pedir mientras el par entrena, y la barrera está aquí y no en
+    que el botón esté apagado: Dear PyGui no bloquea la interacción de un control
+    apagado (I27). El motivo no es que el cálculo estorbe —corre en el hilo
+    visual, que es otro hilo— sino que los pesos cambiarían debajo: la matriz
+    dice de qué época es, y a media época no hay ninguna de la que sea.
+
+    Se piden las dos redes y, dentro de cada una, todos los estados que tenga;
+    el selector entre el estado oculto y la celda solo elige cuál se dibuja."""
+    if motor.par is None:
+        return False
+    if estados.en_estado(estados.ENTRENANDO):
+        estados.avisar(estados.MSG_MATRIZ_ENTRENANDO)
+        return False
+    if motor.matriz_pedida:
+        return False            # ya hay una en camino
+
+    epoca = max(0, len(motor.par.redes[0].copias) - 1)
+    entradas, _ = motor.lote_sonda
+    if not 0 <= motor.muestra < entradas.shape[0]:
+        raise RuntimeError(
+            f"la muestra {motor.muestra} no está en el lote de sonda, que tiene "
+            f"{entradas.shape[0]}")
+
+    vocabulario = (len(motor.par.datos_problema.vocabulario)
+                   if motor.problema == "texto" else 0)
+    redes = []
+    for indice, estado in enumerate(motor.par.redes):
+        if not estado.copias:
+            continue
+        copia = {nombre: tensor.to(visualizador.DISPOSITIVO_VISUAL)
+                 for nombre, tensor in estado.copias[-1].items()}
+        redes.append(visualizador.EntradaRed(
+            indice=indice, etiqueta=estado.etiqueta, tipo=estado.red.tipo,
+            copia=copia))
+    if not redes:
+        return False
+
+    clave = visualizador.ClaveMatriz(token=estados.app.token_visual,
+                                     epoca=epoca, muestra=motor.muestra)
+    peticion = visualizador.PeticionMatriz(
+        epoca=epoca, muestra=motor.muestra, problema=motor.problema,
+        redes=tuple(redes), entrada=entradas[motor.muestra],
+        canales=memoria.canales_del_problema(motor.problema),
+        tamanio_vocabulario=vocabulario)
+    motor.matriz_pedida = True
+    visualizador.cola_peticiones.put((clave, peticion))
+    estados.avisar(estados.MSG_CALCULANDO_MATRIZ)
+    return True
+
+
+def fijar_muestra(indice: int) -> None:
+    """Cambia la muestra que la matriz mira y la recalcula si ya había una.
+
+    Se recalcula sola y no se espera a que se pulse el botón otra vez: la matriz
+    en pantalla es de otra muestra, así que dejarla ahí con el selector movido
+    sería enseñar una cosa y rotularla con otra. Si no había ninguna calculada,
+    cambiar de muestra no calcula nada: el primer cálculo lo pide el botón."""
+    entradas, _ = motor.lote_sonda if motor.lote_sonda else (None, None)
+    if entradas is None or not 0 <= indice < entradas.shape[0]:
+        return
+    if indice == motor.muestra:
+        return
+    motor.muestra = indice
+    if motor.matriz is not None:
+        pedir_matriz()
 
 
 def _bucle_entrenamiento(evento_parada: threading.Event, token: int) -> None:
@@ -640,6 +727,13 @@ def procesar_paquetes() -> None:
         if clave.token != estados.app.token_visual:
             _paquetes_superados += 1
             continue
+        # Las dos clases de paquete vuelven por la misma cola y se distinguen
+        # por su tipo, no por la clave: la sonda de una época y la matriz de
+        # memoria de una muestra.
+        if isinstance(paquete, visualizador.PaqueteMatriz):
+            motor.matriz = paquete
+            motor.matriz_pedida = False
+            continue
         motor.filas_sonda[paquete.epoca] = paquete.resultados
 
 
@@ -697,50 +791,70 @@ def filas_calculadas() -> int:
 # ── Arranque y cierre ────────────────────────────────────────────────────────
 
 def leer_linea_de_comandos() -> None:
-    """Lee las opciones de la línea de comandos y fija el dispositivo.
+    """Lee las opciones de la línea de comandos y decide el dispositivo.
 
-    La CPU es el valor por omisión y a propósito: con redes de unos miles de
-    parámetros la GPU no tiene gran cosa que paralelizar, y en la CPU las
-    corridas son reproducibles entre máquinas, así que un alumno puede repetir
-    en casa lo que vio en clase. La GPU es una opción explícita y no tiene
-    control en la interfaz, para que nadie la active por descuido en clase: con
-    ella reaparece la no determinación de cuDNN, que elige entre varias
-    implementaciones de la capa recurrente y no suma en el mismo orden, así que
-    dos corridas con la misma semilla pueden diferir en los últimos dígitos
-    (spec §7).
+    La GPU se usa si existe y calcula, y la CPU si no; `--cpu` la fuerza. Se
+    aparta de la especificación, que pedía la CPU por omisión para que las
+    corridas fueran reproducibles entre máquinas: en el barrido de la suma el
+    destino de cada semilla fue el mismo en los dos dispositivos en los cuatro
+    casos medidos, así que la velocidad —una época es unas treinta veces más
+    rápida— no se paga con una lección distinta (D50). Con la GPU reaparece la
+    no determinación de cuDNN, que elige entre varias implementaciones de la
+    capa recurrente y no suma en el mismo orden, así que dos corridas con la
+    misma semilla pueden diferir en los últimos dígitos (spec §7); la ventana
+    dice qué dispositivo se está usando.
 
-    Si se pide la GPU y no sirve, se avisa y se sigue en la CPU en lugar de
-    terminar con una traza. Y no basta preguntar si está: eso dice que hay
-    tarjeta y controlador, no que PyTorch pueda calcular en ella, y ese fallo
-    sale en el primer cálculo, que sin esta prueba sería el de la primera época
-    con la ventana ya abierta. Leer el resultado obliga a esperarlo, porque los
-    cálculos en la tarjeta son asíncronos y un error suyo puede no aparecer
-    hasta la siguiente sincronización."""
+    No basta preguntar si hay GPU. Eso dice que hay tarjeta y controlador, no que
+    PyTorch pueda calcular en ella, y ese fallo sale en el primer cálculo, que
+    sin esta prueba sería el de la primera época con la ventana ya abierta. Leer
+    el resultado obliga a esperarlo, porque los cálculos en la tarjeta son
+    asíncronos y un error suyo puede no aparecer hasta la siguiente
+    sincronización. Si algo falla se avisa y se sigue en la CPU, en lugar de
+    terminar con una traza."""
     analizador = argparse.ArgumentParser(
         description="TalleRNN: dos redes recurrentes que entrenan en paralelo "
                     "y difieren en una sola cosa.")
     analizador.add_argument(
-        "--gpu", action="store_true",
-        help="entrena en la GPU en lugar de la CPU. Reaparece la no "
-             "determinación de cuDNN: la misma semilla puede dar números "
-             "distintos en los últimos dígitos.")
+        "--cpu", action="store_true",
+        help="entrena en la CPU aunque haya GPU. En la CPU las corridas son "
+             "reproducibles entre máquinas; en la GPU, la misma semilla puede "
+             "dar números distintos en los últimos dígitos.")
     opciones = analizador.parse_args()
 
-    if not opciones.gpu:
+    if opciones.cpu:
+        motor.dispositivo = config.DISPOSITIVO_CPU
+        print("[dispositivo] CPU, pedida en la línea de comandos")
         return
 
     import torch
+    if not torch.cuda.is_available():
+        motor.dispositivo = config.DISPOSITIVO_CPU
+        print("[dispositivo] CPU: no hay GPU disponible")
+        return
     try:
         x = torch.arange(8, dtype=torch.float32,
                          device=config.DISPOSITIVO_GPU)
         (x * x).sum().item()
     except Exception as e:
-        print(f"[dispositivo] se pidió la GPU y no se puede calcular en ella; "
-              f"se entrena en la CPU. Detalle: {e!r}")
+        motor.dispositivo = config.DISPOSITIVO_CPU
+        print(f"[dispositivo] CPU: hay GPU pero no se puede calcular en ella. "
+              f"Detalle: {e!r}")
         return
     motor.dispositivo = config.DISPOSITIVO_GPU
-    print(f"[dispositivo] GPU: {torch.cuda.get_device_name(0)}. La misma "
-          f"semilla puede dar números distintos en los últimos dígitos.")
+    motor.nombre_dispositivo = torch.cuda.get_device_name(0)
+    print(f"[dispositivo] GPU: {motor.nombre_dispositivo}. La misma semilla "
+          f"puede dar números distintos en los últimos dígitos.")
+
+
+def texto_dispositivo() -> str:
+    """Qué dispositivo se está usando, para la barra global. El alumno tiene que
+    poder saberlo sin mirar la consola: en la GPU la corrida no se repite dígito
+    a dígito, y eso explica que la misma semilla dé números algo distintos en
+    otra máquina."""
+    if motor.dispositivo == config.DISPOSITIVO_GPU:
+        return f"GPU: {motor.nombre_dispositivo}" if motor.nombre_dispositivo \
+            else "GPU"
+    return "CPU"
 
 
 def cerrar() -> None:

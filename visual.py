@@ -547,7 +547,10 @@ def tres_areas_panel1(ancho: int, alto: int) -> tuple:
     a_y1 = a_y0 + alto_mapa - config.MARGEN_SUP_PANEL1
     b_y0 = a_y1 + separacion
     b_y1 = b_y0 + (a_y1 - a_y0)
-    gt_y0 = b_y1 + separacion + config.ALTO_LINEA_ROTULO
+    # Dos filas de texto sobre la gráfica de g_t: su título en una y el factor
+    # por paso de cada red en la otra. En la misma fila no caben con la ventana
+    # en su tamaño mínimo, y el título se encimaba con el factor.
+    gt_y0 = b_y1 + separacion + 2 * config.ALTO_LINEA_ROTULO
     gt_y1 = alto - config.MARGEN_INF_PANEL1
 
     if x1 <= x0 or a_y1 <= a_y0 or gt_y1 <= gt_y0:
@@ -576,3 +579,74 @@ def y_de_fila(area: AreaGrafica, epoca: int, filas: int) -> float:
         raise RuntimeError(
             f"la época {epoca} no cae en un mapa de {filas} filas")
     return area.y0 + (epoca + 0.5) * (area.y1 - area.y0) / filas
+
+
+def dos_areas_cuadradas(ancho: int, alto: int) -> tuple:
+    """Las dos áreas de la matriz de memoria, lado a lado y cuadradas.
+
+    Cuadradas porque los dos ejes son el mismo paso de la secuencia: con un área
+    más ancha que alta, la diagonal —que es donde la entrada acaba de ocurrir— no
+    saldría a cuarenta y cinco grados y el triángulo vacío se vería torcido.
+
+    El lado es el menor de los dos que caben, así que las dos matrices se dibujan
+    al mismo tamaño y el color de una celda de la izquierda se compara con el de
+    la de la derecha sin corregir nada. Lanza RuntimeError si no caben."""
+    disponible_ancho = (ancho - config.MARGEN_IZQ_PANEL3
+                        - config.MARGEN_DER_PANEL3
+                        - config.SEPARACION_MATRICES)
+    disponible_alto = (alto - config.MARGEN_SUP_PANEL3
+                       - config.MARGEN_INF_PANEL3)
+    lado = min(disponible_ancho // 2, disponible_alto)
+    if lado <= 0:
+        raise RuntimeError(
+            f"las dos matrices no caben en una lista de {ancho}×{alto} px: "
+            f"quedaría un lado de {lado} px")
+    x0 = config.MARGEN_IZQ_PANEL3
+    y0 = config.MARGEN_SUP_PANEL3
+    return (AreaGrafica(x0, y0, x0 + lado, y0 + lado),
+            AreaGrafica(x0 + lado + config.SEPARACION_MATRICES, y0,
+                        x0 + 2 * lado + config.SEPARACION_MATRICES, y0 + lado))
+
+
+def matriz_a_rgba(filas, piso: float, techo: float, lado_textura: int):
+    """Convierte la matriz de memoria en los píxeles de su textura.
+
+    `filas` es la matriz como una secuencia de T filas de T valores: la fila t
+    dice cuánto depende el estado del paso t de la entrada de cada paso s. El
+    eje horizontal es s y el vertical t, con t creciendo hacia abajo, así que la
+    diagonal va de la esquina de arriba a la izquierda a la de abajo a la
+    derecha y el triángulo vacío queda arriba a la derecha.
+
+    El triángulo s > t se pinta de un gris propio y no del color del piso: ahí
+    la entrada no había ocurrido y la derivada es cero por construcción, no
+    porque se haya medido que la red no recuerda. Son dos cosas distintas y el
+    dibujo no debe confundirlas.
+
+    Los datos se reparten por toda la textura repitiendo cada valor en el bloque
+    que le toca, como en el mapa de gradiente, para que cada celda salga nítida
+    en lugar de mezclarse con su vecina al estirar la imagen."""
+    tabla = tabla_color_gradiente()
+    sin_medir = np.array(config.COLOR_SIN_MEDIR[:3], dtype=np.float32) / 255.0
+    n = len(filas)
+    if n == 0:
+        return np.zeros((lado_textura, lado_textura, 4), dtype=np.float32)
+
+    valores = np.asarray([list(f) for f in filas], dtype=np.float64)
+    celdas = np.zeros((n, n, 4), dtype=np.float32)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        logaritmos = np.log10(np.where(valores > 0.0, valores, 1.0))
+    posicion = np.clip((logaritmos - piso) / (techo - piso), 0.0, 1.0)
+    indices = (posicion * (len(tabla) - 1)).astype(np.int32)
+    celdas[:, :, :3] = tabla[indices]
+    celdas[:, :, 3] = 1.0
+
+    # El triángulo de arriba a la derecha, s > t, y los ceros exactos del
+    # triángulo medido, que son el olvido total.
+    arriba = np.triu(np.ones((n, n), dtype=bool), 1)
+    celdas[arriba, :3] = sin_medir
+    ceros = (valores <= 0.0) & ~arriba
+    celdas[ceros, :3] = np.array(config.COLOR_CERO_EXACTO[:3],
+                                 dtype=np.float32) / 255.0
+
+    paso = np.minimum((np.arange(lado_textura) * n) // lado_textura, n - 1)
+    return celdas[paso[:, None], paso[None, :]]

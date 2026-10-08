@@ -18,11 +18,11 @@ pasos en la RNN simple y no en la LSTM, y cuándo eso importa y cuándo no.
 - Python 3.11, PyTorch 2.5.1, Dear PyGui 2.3.1 (las del
   environment.yml de TalleCNN).
 - Entorno: conda, entorno `tallernn`.
-- Ejecutar: `python main.py` con el entorno activado, sin `-u`. Con `--gpu`
-  entrena en la GPU; sin la opción, en la CPU. Nunca `conda run` sin
+- Ejecutar: `python main.py` con el entorno activado, sin `-u`. Usa la GPU si
+  hay y calcula; `--cpu` la fuerza a la CPU. Nunca `conda run` sin
   `--no-capture-output`.
 - Arneses: `python experimentos/par.py`, desde la raíz del repositorio.
-- CPU por defecto; la GPU es opción explícita.
+- GPU si existe y calcula, CPU si no; `--cpu` fuerza la CPU (D50).
 
 ## Archivos
 
@@ -36,6 +36,7 @@ app.py            orquestación entre interfaz y estados; lanza los hilos
 ui.py             construcción de la interfaz y respuesta a controles
 visual.py         funciones puras de dibujo (paletas, geometría); sin torch ni dpg
 visualizador.py   hilo visual: redes desde la copia de pesos; paquete visual
+memoria.py        la matriz de memoria: qué entrada sigue presente en cada estado
 datos.py          los cuatro problemas como tensores, con sus líneas base
 modelos.py        RNN simple, LSTM, IRNN, salida, incrustación, conteo
 entrenamiento.py  bucle del par, divergencia, norma del gradiente, copia de pesos
@@ -54,6 +55,8 @@ datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
 - Sin DataLoader con procesos: los datos son tensores en memoria.
 - La sonda llama la capa paso a paso; nunca un hook sobre la salida de la
   capa completa.
+- El cálculo de la matriz de memoria está en `memoria.py` y solo ahí; el arnés
+  de `experimentos/` lo importa (D52).
 - Problema, perilla, módulo y semilla solo cambian en reposo.
 - Las dos redes comparten datos, permutación por época y semilla; un
   módulo cambia una sola cosa entre ellas.
@@ -125,18 +128,19 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: hechas las mediciones de la Etapa 2 para la suma, con las
-  tablas en `experimentos/resultados/barrido_suma.txt`, y las cuatro
-  correcciones del panel del gradiente que Miguel vio en pantalla. Nada de
-  `config.py` ha cambiado: los valores que salen de las tablas los decide
-  Miguel.
-- Lo siguiente: fijar con las tablas las épocas de la suma, la escala de T y si
-  cambia la inicialización de la LSTM (D8), y decidir qué hacer con el módulo
-  Recorte, que con las tres tasas medidas no explota en ningún T. Después, el
-  paso 4 de la ruta de D24: la inspección de la suma (§5.1) y la matriz de
-  memoria (D25).
-- Abierto: la tasa del descenso de gradiente estocástico, el umbral de recorte y
-  las épocas por problema siguen provisionales en `config.py`. En la suma el
-  gradiente no explota al crecer T —las normas por lote bajan, de una mediana de
-  0.36 con T=10 a 0.16 con T=200—, así que el módulo Recorte no puede enseñar la
-  explosión con este problema y hay que revisarlo.
+- Dónde estamos: hecho el paso 4 de la ruta de D24, sobre el commit `0af2244`.
+  La matriz de memoria se ve en el panel 3, a petición y para una muestra, con
+  las dos matrices lado a lado; y están aplicadas las tres decisiones que
+  salieron del barrido: el sesgo de la compuerta de olvido en uno (D48), sesenta
+  épocas en la suma (D49) y la GPU por omisión con la barra diciendo cuál se usa
+  (D50).
+- Lo siguiente: el paso 5, la inspección de la suma (§5.1 del plan) en el mismo
+  panel 3: el estado oculto de una muestra con sus dos marcas señaladas y la
+  compuerta de entrada de la LSTM.
+- Abierto: qué hacer con el detector de divergencia por razón entre épocas
+  (D11), que marca como divergentes ocho de diez IRNN con T=25 después de que
+  hayan resuelto el problema; y el módulo Recorte, que con las tres tasas
+  medidas no explota en ningún T porque en la suma el gradiente se desvanece al
+  crecer T en lugar de crecer. Las épocas de los otros tres problemas, su tasa
+  del descenso de gradiente y el umbral de recorte siguen provisionales en
+  `config.py`.

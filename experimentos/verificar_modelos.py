@@ -189,6 +189,58 @@ def verificar_funcional() -> bool:
     return bien
 
 
+def verificar_olvido() -> bool:
+    """El sesgo total de la compuerta de olvido de la LSTM, que D48 pone en uno.
+
+    Lo que se comprueba es la SUMA de los dos sesgos que PyTorch guarda para esa
+    compuerta, porque es la que la compuerta ve: el de la entrada y el del
+    estado se suman antes de pasar por la sigmoide. Comprobar solo uno de los dos
+    dejaría pasar una inicialización que puso uno en uno y dejó el otro con el
+    valor que la inicialización por omisión le diera.
+
+    El control negativo son las otras tres compuertas: entrada, candidato y
+    salida tienen que seguir con la inicialización de PyTorch, que reparte los
+    sesgos en un intervalo alrededor del cero. Si salieran también en uno, esta
+    comprobación no distinguiría entre tocar la compuerta de olvido y tocarlas
+    todas, y lo segundo cambiaría la red entera sin que nada avise."""
+    print("\nLa compuerta de olvido de la LSTM")
+    bien = True
+    for problema in ("suma", "parentesis", "manchas"):
+        red = modelos.construir(problema, modelos.TIPO_LSTM)
+        unidades = red.unidades
+        capa = red.recurrente
+        total = (capa.bias_ih_l0[unidades:2 * unidades]
+                 + capa.bias_hh_l0[unidades:2 * unidades])
+        bien &= _linea(
+            f"{problema}: el sesgo total del olvido es "
+            f"{config.SESGO_OLVIDO_LSTM} en las {unidades} unidades",
+            bool(torch.allclose(total, torch.full_like(
+                total, config.SESGO_OLVIDO_LSTM))),
+            f"de {float(total.min()):.4f} a {float(total.max()):.4f}")
+
+        # El control negativo: las otras tres compuertas, sin tocar.
+        otras = torch.cat([
+            capa.bias_ih_l0[:unidades] + capa.bias_hh_l0[:unidades],
+            capa.bias_ih_l0[2 * unidades:] + capa.bias_hh_l0[2 * unidades:]])
+        bien &= _linea(
+            f"{problema}: control negativo, las otras tres compuertas NO están "
+            f"en {config.SESGO_OLVIDO_LSTM}",
+            not bool(torch.allclose(otras, torch.full_like(
+                otras, config.SESGO_OLVIDO_LSTM))),
+            f"de {float(otras.min()):.4f} a {float(otras.max()):.4f}")
+
+    # Y que la RNN simple no tiene compuerta que tocar.
+    red = modelos.construir("suma", modelos.TIPO_RNN)
+    try:
+        red.inicializar_olvido()
+        bien &= _linea("la RNN simple rechaza la inicialización del olvido",
+                       False, "no lanzó")
+    except RuntimeError:
+        bien &= _linea("la RNN simple rechaza la inicialización del olvido",
+                       True)
+    return bien
+
+
 def main() -> int:
     print("=" * 72)
     print("verificar_modelos.py — los modelos de §1.2")
@@ -201,6 +253,7 @@ def main() -> int:
 
     bien = verificar_conteos(vocabulario)
     bien &= verificar_irnn()
+    bien &= verificar_olvido()
     bien &= verificar_funcional()
 
     print("\n" + "=" * 72)

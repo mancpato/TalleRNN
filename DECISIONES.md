@@ -35,9 +35,10 @@ poda.
   el texto, calculadas sobre un vocabulario estimado de unos 80.
 - **D7** — Los paréntesis tienen una sola salida, un logit con entropía
   cruzada binaria, y no dos clases.
-- **D8** — La RNN simple y la LSTM usan la inicialización por defecto de
-  PyTorch, sin tocar el sesgo de la compuerta de olvido. Se revisa en la
-  Etapa 2 si la LSTM no resuelve la suma con T grande.
+- **D8** — ~~La RNN simple y la LSTM usan la inicialización por defecto de
+  PyTorch, sin tocar el sesgo de la compuerta de olvido~~. Reemplazada por D48:
+  la LSTM pone el sesgo de la compuerta de olvido en uno. La RNN simple sigue
+  con la inicialización por defecto.
 
 ## Subtarea 1.3 — el entrenamiento del par
 
@@ -266,3 +267,55 @@ poda.
   entrenar una sola red de un par marca la otra como terminada; la trayectoria
   de la que queda es la misma, porque las dos redes no se tocan y la permutación
   de cada época se sortea igual.
+
+## Paso 4 de la ruta de D24 — la matriz de memoria en pantalla
+
+- **D48** — La LSTM inicia el sesgo total de su compuerta de olvido en uno en
+  todas las unidades. Reemplaza a D8. Con el sesgo en cero la compuerta arranca
+  medio abierta y la celda pierde la mitad de lo que guarda en cada paso, así
+  que la red tiene que aprender a cerrarla antes de poder aprender a sumar; con
+  el sesgo en uno arranca abierta en un 73 %. Medido en el barrido de 0af2244:
+  con T=100 aprenden antes de la época 40 las diez semillas, contra cuatro de
+  diez con la inicialización por omisión, y con T=200 las diez en 120 épocas
+  contra seis. Vale para todos los problemas y se revisa al medir cada uno. Lo
+  comprueba `experimentos/verificar_modelos.py`, con las otras tres compuertas
+  como control negativo.
+- **D49** — La suma entrena 60 épocas. Con el sesgo de olvido en uno, T=100
+  despega en todas las semillas entre las épocas 26 y 40, y con T=200 la mediana
+  de despegue es 56: con sesenta el alumno ve que la LSTM también tiene un
+  límite en el extremo de la perilla.
+- **D50** — El entrenamiento usa la GPU si existe y calcula, y la CPU si no; la
+  barra global dice cuál. Una opción de la línea de comandos, `--cpu`, fuerza la
+  CPU. Se aparta de la especificación, que pedía la CPU por omisión para que las
+  corridas fueran reproducibles entre máquinas: en el barrido el destino de cada
+  semilla fue el mismo en los dos dispositivos en los cuatro casos medidos, así
+  que la velocidad no se paga con una lección distinta. No basta preguntar si hay
+  GPU: eso dice que hay tarjeta y controlador, no que PyTorch pueda calcular en
+  ella, así que al arrancar se hace una operación y se lee el resultado.
+- **D51** — El panel 3 es el panel de una muestra. La matriz de memoria es su
+  primer contenido y la inspección de la suma (§5.1 del plan) se agrega ahí en
+  el paso 5. Se aparta de la especificación, que lo llamaba panel de inspección.
+- **D52** — El cálculo de la matriz de memoria vive en `memoria.py`, en la raíz,
+  y el arnés `experimentos/memoria.py` lo importa de ahí en lugar de tener su
+  propia copia. Es donde se verificó contra diferencias finitas, y dos
+  definiciones de lo mismo se separan en cuanto una se toca.
+- **D53** — La matriz se pide a mano con un botón que solo funciona con el par
+  detenido, y al pedirla se calculan los dos estados de la LSTM de una vez. El
+  selector entre el estado oculto y la celda, que es el mismo del panel del
+  gradiente, solo elige cuál se dibuja: cambiarlo no espera entre uno y diez
+  segundos a que se recalcule lo que ya se podía haber calculado. Cambiar de
+  muestra sí recalcula, porque la matriz en pantalla sería de otra.
+- **D54** — El rango de la escala de color de la matriz va de 1e-3 a 1e1, común
+  a las dos redes y fijo. Medido por Claude Code en la suma con T=50 y el módulo
+  Celda, sobre tres muestras y los dos estados de la LSTM, antes de entrenar y
+  después de las sesenta épocas: el mayor valor observado es 10^0.80, así que el
+  techo no recorta nada; con el piso en -3 la distancia entre la mediana de las
+  columnas marcadas y la de las no marcadas es del 25 al 28 % de la escala en la
+  LSTM entrenada, y del 3 al 5 % en la RNN simple, que no selecciona. Con el
+  piso en -4 esa distancia baja al 20-23 % y el dibujo pierde contraste. Lo que
+  satura en el piso es la red sin entrenar, que olvida hasta 10^-11.
+- **D55** — El triángulo s > t de la matriz se pinta de un gris propio, distinto
+  del piso de la escala y del color del cero exacto. Ahí la entrada todavía no
+  había ocurrido y la derivada es cero por construcción, no porque se haya
+  medido que la red no recuerda; son dos cosas distintas y el dibujo no debe
+  confundirlas.

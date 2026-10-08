@@ -345,6 +345,13 @@ def construir_barra_global(ancho: int) -> None:
                     # sincronización en cuanto el par está cargado.
                     dpg.add_text("", tag="txt_arquitecturas",
                                  color=config.COLOR_ATENUADO)
+                    dpg.add_spacer(width=16)
+                    # Qué dispositivo se está usando. El alumno tiene que poder
+                    # saberlo sin mirar la consola: en la GPU la corrida no se
+                    # repite dígito a dígito (D50).
+                    dpg.add_text(orq.texto_dispositivo(),
+                                 tag="txt_dispositivo",
+                                 color=config.COLOR_ATENUADO)
 
 
 def construir_fila_modulos() -> None:
@@ -452,6 +459,7 @@ def construir_ventana_raiz(entre_fases=None) -> dict:
 
     construir_panel2()
     construir_panel1()
+    construir_panel3()
 
     construir_zona_aviso(config.TAG_PANEL4, g["ancho_der"])
 
@@ -507,6 +515,8 @@ def _sincronizar_barra() -> None:
               lambda v: dpg.set_value("txt_semilla", _texto_semilla(v)))
     _escribir("txt_arquitecturas", orq.texto_arquitecturas(),
               lambda v: dpg.set_value("txt_arquitecturas", v))
+    _escribir("txt_dispositivo", orq.texto_dispositivo(),
+              lambda v: dpg.set_value("txt_dispositivo", v))
 
 
 def _sincronizar_modulos() -> None:
@@ -1255,7 +1265,7 @@ def _dibujar_panel1(area_a, area_b, area_gt) -> None:
     for indice, p in enumerate(puntos):
         _curva(area_gt, p, pasos, suelo, techo, config.COLORES_RED[indice], dl)
 
-    _texto(area_gt.x0, area_gt.y0 - alto_linea - 1,
+    _texto(area_gt.x0, area_gt.y0 - 2 * alto_linea - 1,
            config.TITULO_GRAFICA_GT.format(epoca=epoca),
            config.COLOR_ATENUADO, dl)
 
@@ -1277,10 +1287,7 @@ def _dibujar_panel1(area_a, area_b, area_gt) -> None:
             factor=factor, inicio=inicio, fin=fin),
             config.COLORES_RED[indice], False))
     if entradas:
-        ancho = sum(len(t) * config.ANCHO_CHAR_ROTULO + 39
-                    for t, _, _ in entradas)
-        _banda_leyenda(max(area_gt.x0 + 130, area_gt.x1 - ancho),
-                       area_gt.y0 - alto_linea - 1, entradas, dl)
+        _banda_leyenda(area_gt.x0, area_gt.y0 - alto_linea - 1, entradas, dl)
 
     if not any(series):
         texto = config.TEXTO_PANEL1_SIN_DATOS
@@ -1328,6 +1335,267 @@ def _leyenda_color(area, parent) -> None:
                        fill=config.COLOR_CERO_EXACTO, parent=parent)
     _texto(x_cero + alto_barra + 5, y - 2, texto_cero,
            config.COLOR_ATENUADO, parent)
+
+
+# ── El panel de una muestra: la matriz de memoria ────────────────────────────
+# Las dos matrices lado a lado, la red A a la izquierda y la red B a la derecha,
+# con el paso de la entrada (s) en el eje horizontal y el del estado (t) en el
+# vertical. Es la vista que separa dos cosas que la curva de pérdida no separa:
+# olvidar por distancia, que se ve como una banda que se apaga al alejarse de la
+# diagonal, y no saber qué guardar, que se ve como un dibujo sin columnas (D25).
+#
+# La matriz se pide a mano y se calcula en el hilo visual, en la CPU y para una
+# muestra: cuesta de uno a diez segundos para las dos redes, de tres a catorce
+# veces lo que una época en la GPU (D26). Mientras se calcula, la ventana sigue
+# respondiendo, porque quien calcula es el otro hilo.
+#
+# El panel 3 es el panel de una muestra, y la matriz es su primer contenido; la
+# inspección de la suma se agregará aquí (D51).
+
+TAG_DIBUJO_PANEL3 = "dibujo_panel3"
+TAG_BOTON_MATRIZ = "btn_matriz"
+TAG_SELECTOR_MUESTRA = "selector_muestra"
+TAGS_TEXTURA_MATRIZ = ("textura_matriz_a", "textura_matriz_b")
+
+_clave_panel3 = None
+_medida_panel3 = None
+
+
+def _cb_boton_matriz(sender, app_data) -> None:
+    """El botón que pide la matriz. La barrera de estado está en `app`, no en que
+    el botón esté apagado: un control apagado sigue recibiendo el clic (I27)."""
+    orq.pedir_matriz()
+
+
+def _cb_selector_muestra(sender, app_data) -> None:
+    """El selector de la muestra, entre las del lote de la sonda. Si ya había una
+    matriz calculada, cambiar de muestra la recalcula: dejar en pantalla la de
+    otra muestra con el selector movido sería enseñar una cosa y rotularla con
+    otra."""
+    orq.fijar_muestra(int(app_data))
+
+
+def construir_panel3() -> None:
+    """Monta los controles de la matriz y su lista de dibujo dentro del panel de
+    una muestra, y crea las dos texturas.
+
+    Las texturas se crean una sola vez con el mayor lado que cualquier problema
+    puede necesitar, y de cada una se dibuja lo que toca: recrear una textura con
+    el mismo nombre es lo que en TalleCNN lanzaba "Alias already exists"."""
+    lado = config.LADO_TEXTURA_MATRIZ
+    with dpg.texture_registry():
+        vacia = [0.0] * (lado * lado * 4)
+        for tag in TAGS_TEXTURA_MATRIZ:
+            dpg.add_dynamic_texture(lado, lado, vacia, tag=tag)
+    with dpg.group(parent=config.TAG_PANEL3, horizontal=True):
+        dpg.add_spacer(width=8)
+        dpg.add_button(tag=TAG_BOTON_MATRIZ,
+                       label=config.TEXTO_BOTON_MATRIZ, width=150, height=22,
+                       callback=_cb_boton_matriz)
+        dpg.add_spacer(width=12)
+        dpg.add_text("muestra:", color=config.COLOR_ATENUADO)
+        dpg.add_slider_int(tag=TAG_SELECTOR_MUESTRA, width=150, min_value=0,
+                           max_value=config.N_LOTE_SONDA - 1, default_value=0,
+                           callback=_cb_selector_muestra)
+    dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL3,
+                     parent=config.TAG_PANEL3)
+
+
+def _medir_panel3():
+    """El tamaño de la lista de dibujo del panel de una muestra, medido como en
+    los otros dos paneles: desde el borde superior de la propia lista hasta el
+    borde inferior del panel."""
+    if not (dpg.does_item_exist(config.TAG_PANEL3)
+            and dpg.does_item_exist(TAG_DIBUJO_PANEL3)):
+        return None
+    estado_panel = dpg.get_item_state(config.TAG_PANEL3)
+    estado_dibujo = dpg.get_item_state(TAG_DIBUJO_PANEL3)
+    if "rect_min" not in estado_dibujo or "rect_size" not in estado_panel:
+        return None
+    ancho = int(estado_panel["rect_size"][0]) - config.MARGEN_INTERIOR_PANEL2
+    fondo = estado_panel["pos"][1] + estado_panel["rect_size"][1]
+    alto = int(fondo - estado_dibujo["rect_min"][1]) - config.MARGEN_INTERIOR_PANEL2
+    if ancho <= 0 or alto <= 0:
+        return None
+    return ancho, alto
+
+
+def _clave_de_panel3():
+    """Lo que obliga a repintar el panel de una muestra: la vigencia del par, de
+    qué época y qué muestra es la matriz que hay, si hay un cálculo en marcha, y
+    qué estado se está mirando.
+
+    El estado entra aunque la matriz no se recalcule al cambiarlo: las dos vienen
+    en el mismo paquete y lo único que cambia es cuál se dibuja."""
+    matriz = orq.motor.matriz
+    return (estados.app.token_visual,
+            matriz.epoca if matriz else None,
+            matriz.muestra if matriz else None,
+            orq.motor.matriz_pedida,
+            _estado_mirado)
+
+
+def sincronizar_panel3() -> None:
+    """Redimensiona y repinta el panel de una muestra, y pone el botón y el
+    selector en su sitio."""
+    global _clave_panel3, _medida_panel3
+
+    if not dpg.does_item_exist(TAG_DIBUJO_PANEL3):
+        return
+
+    # El botón solo funciona con el par detenido. Apagarlo no es la barrera
+    # —un control apagado sigue recibiendo el clic (I27)—, es la señal.
+    _escribir("enabled/btn_matriz",
+              orq.motor.par is not None
+              and not estados.en_estado(estados.ENTRENANDO),
+              lambda v: dpg.configure_item(TAG_BOTON_MATRIZ, enabled=v))
+    if dpg.get_value(TAG_SELECTOR_MUESTRA) != orq.motor.muestra:
+        dpg.set_value(TAG_SELECTOR_MUESTRA, orq.motor.muestra)
+
+    medida = _medir_panel3()
+    clave = _clave_de_panel3()
+    if medida is None:
+        return
+    if medida == _medida_panel3 and clave == _clave_panel3:
+        return
+
+    ancho, alto = medida
+    _medida_panel3 = medida
+    _clave_panel3 = clave
+    dpg.configure_item(TAG_DIBUJO_PANEL3, width=ancho, height=alto)
+    dpg.delete_item(TAG_DIBUJO_PANEL3, children_only=True)
+
+    try:
+        areas = visual.dos_areas_cuadradas(ancho, alto)
+    except RuntimeError as e:
+        print(f"[panel3] no se puede dibujar: {e}")
+        return
+    _dibujar_panel3(*areas)
+
+
+def _dibujar_matriz(area, indice: int, filas, marcas, parent) -> None:
+    """Una matriz: su textura, el marco, la diagonal y las posiciones marcadas
+    señaladas en el eje de la entrada.
+
+    Las marcas van en el eje horizontal y no sobre el dibujo: son posiciones de
+    la entrada, y una línea encima de la matriz taparía justo la columna que se
+    quiere mirar."""
+    dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
+                       color=config.COLOR_FONDO_GRAFICA,
+                       fill=config.COLOR_FONDO_GRAFICA, parent=parent)
+    if filas:
+        pixeles = visual.matriz_a_rgba(filas, config.PISO_MATRIZ_MEMORIA,
+                                        config.TECHO_MATRIZ_MEMORIA,
+                                        config.LADO_TEXTURA_MATRIZ)
+        dpg.set_value(TAGS_TEXTURA_MATRIZ[indice], pixeles.reshape(-1))
+        dpg.draw_image(TAGS_TEXTURA_MATRIZ[indice], (area.x0, area.y0),
+                       (area.x1, area.y1), uv_min=(0.0, 0.0),
+                       uv_max=(1.0, 1.0), parent=parent)
+    dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
+                       color=config.COLOR_BORDE, parent=parent)
+
+    if not filas:
+        return
+    pasos = len(filas)
+    lado = (area.x1 - area.x0) / pasos
+    # Las posiciones marcadas, con un triángulo bajo su columna y su número.
+    for marca in marcas:
+        x = area.x0 + (marca + 0.5) * lado
+        alto = config.LADO_MARCA_FUERA
+        dpg.draw_triangle((x, area.y1 + 1), (x - alto, area.y1 + 1 + alto),
+                          (x + alto, area.y1 + 1 + alto),
+                          color=config.COLOR_DIVERGENTE,
+                          fill=config.COLOR_DIVERGENTE, parent=parent)
+    # Unas pocas marcas numeradas en los dos ejes, las mismas en los dos.
+    for paso in visual.marcas_eje_x(pasos):
+        if paso == 0 or paso > pasos:
+            continue
+        texto = str(paso)
+        x = area.x0 + (paso - 0.5) * lado
+        _texto(x - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
+               area.y1 + config.SEPARACION_ETIQUETA_EJE + 6, texto,
+               config.COLOR_ATENUADO, parent)
+        y = area.y0 + (paso - 0.5) * lado
+        _texto(area.x0 - config.SEPARACION_ETIQUETA_EJE
+               - len(texto) * config.ANCHO_CHAR_ROTULO,
+               y - config.ALTO_LINEA_ROTULO / 2, texto,
+               config.COLOR_ATENUADO, parent)
+
+
+def _dibujar_panel3(area_a, area_b) -> None:
+    """Las dos matrices con su título y la leyenda de la escala, o el aviso de
+    que todavía no hay ninguna."""
+    dl = TAG_DIBUJO_PANEL3
+    alto_linea = config.ALTO_LINEA_ROTULO
+    paquete = orq.motor.matriz
+
+    if paquete is None:
+        texto = (config.TEXTO_PANEL3_CALCULANDO if orq.motor.matriz_pedida
+                 else config.TEXTO_PANEL3_SIN_MATRIZ)
+        _texto(area_a.x0, area_a.y0 - alto_linea - 1, texto,
+               config.COLOR_ATENUADO, dl)
+        for area in (area_a, area_b):
+            dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
+                               color=config.COLOR_BORDE, parent=dl)
+        return
+
+    por_red = {r.indice: r for r in paquete.resultados}
+    _texto(area_a.x0, area_a.y0 - 3 * alto_linea - 2,
+           config.TITULO_PANEL3_MATRIZ.format(
+               estado=config.ETIQUETAS_ESTADO[_estado_mirado],
+               muestra=paquete.muestra, epoca=paquete.epoca),
+           config.COLOR_ATENUADO, dl)
+    _leyenda_color_matriz(area_b, dl)
+
+    for indice, area in enumerate((area_a, area_b)):
+        resultado = por_red.get(indice)
+        filas = None
+        if resultado is not None and resultado.matrices is not None:
+            # Si la red no tiene el estado que se mira —la celda solo existe en
+            # la LSTM— se dibuja el oculto, que es lo único que tiene.
+            filas = (resultado.matrices.get(_estado_mirado)
+                     or resultado.matrices.get("h"))
+        _dibujar_matriz(area, indice, filas, paquete.marcas, dl)
+        etiqueta = orq.motor.etiquetas[indice]
+        color = config.COLORES_RED[indice]
+        if resultado is not None and resultado.error:
+            etiqueta = f"{etiqueta}: sin matriz, ver consola"
+            color = config.COLOR_DIVERGENTE
+        _texto(area.x0, area.y0 - alto_linea - 1, etiqueta, color, dl)
+
+    # Los nombres de los dos ejes, bajo la matriz de la izquierda y a su lado.
+    _texto(area_a.x0, area_a.y1 + config.SEPARACION_ETIQUETA_EJE + 6
+           + alto_linea, config.TEXTO_EJE_ENTRADA, config.COLOR_ATENUADO, dl)
+    if orq.motor.matriz_pedida:
+        _texto(area_b.x0, area_b.y1 + config.SEPARACION_ETIQUETA_EJE + 6
+               + alto_linea, config.TEXTO_PANEL3_CALCULANDO,
+               config.COLOR_ATENUADO, dl)
+
+
+def _leyenda_color_matriz(area, parent) -> None:
+    """La leyenda de la escala de la matriz, con sus dos extremos en potencias de
+    diez y el cuadro del triángulo que no se mide."""
+    alto_barra = 10
+    ancho_barra = 80
+    # En la fila de en medio: encima va el título, que es largo, y debajo los
+    # nombres de las dos redes.
+    y = area.y0 - 2 * config.ALTO_LINEA_ROTULO - 1
+    x = area.x1 - ancho_barra - 90
+
+    tabla = visual.tabla_color_gradiente(ancho_barra)
+    for columna in range(ancho_barra):
+        color = tuple(int(v * 255) for v in tabla[columna]) + (255,)
+        dpg.draw_line((x + columna, y), (x + columna, y + alto_barra),
+                      color=color, parent=parent)
+    dpg.draw_rectangle((x, y), (x + ancho_barra, y + alto_barra),
+                       color=config.COLOR_BORDE, parent=parent)
+    piso = f"1e{int(config.PISO_MATRIZ_MEMORIA)}"
+    _texto(x - config.SEPARACION_ETIQUETA_EJE
+           - len(piso) * config.ANCHO_CHAR_ROTULO, y - 2, piso,
+           config.COLOR_ATENUADO, parent)
+    _texto(x + ancho_barra + config.SEPARACION_ETIQUETA_EJE, y - 2,
+           f"1e{int(config.TECHO_MATRIZ_MEMORIA)}", config.COLOR_ATENUADO,
+           parent)
 
 
 # ── Redimensionado ───────────────────────────────────────────────────────────

@@ -35,6 +35,7 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
+import memoria
 import sonda
 
 # La sonda se calcula siempre aquí, sea cual sea el dispositivo del
@@ -59,6 +60,21 @@ class ClaveVisual(NamedTuple):
     deducirlo del sitio donde se desempaqueta."""
     token: int
     epoca: int
+
+
+class ClaveMatriz(NamedTuple):
+    """Qué matriz de memoria describe una petición, y la clave con que su
+    paquete vuelve. Tres campos: de qué par es, de qué época son los pesos y de
+    qué muestra del lote de sonda.
+
+    Es un tipo aparte y no un campo más en la clave de la sonda, aunque las dos
+    viajen por las mismas colas. La matriz se pide a mano y la sonda sale sola en
+    cada época, así que una clave común tendría un campo que a la mitad de los
+    paquetes no le dice nada, y un campo que no significa nada es un campo que se
+    olvida de llenar sin que nada avise."""
+    token:   int
+    epoca:   int
+    muestra: int
 
 
 class EntradaRed(NamedTuple):
@@ -127,6 +143,90 @@ class PaqueteVisual(NamedTuple):
     descartada."""
     epoca:      int
     resultados: tuple           # tupla de ResultadoRed
+
+
+class PeticionMatriz(NamedTuple):
+    """La matriz de memoria de una muestra, para las dos redes y para todos los
+    estados que cada una tenga.
+
+    Se calculan los dos estados de la LSTM de una vez, aunque en pantalla solo
+    se vea uno: el selector entre el oculto y la celda cambia lo que se dibuja y
+    no tiene por qué esperar entre uno y diez segundos a que se recalcule lo que
+    ya se podía haber calculado.
+
+    `entrada` es la secuencia de UNA muestra, (T, canales), ya en la CPU.
+    `canales` dice qué componentes entran en la norma: en la suma, solo el del
+    número (D27)."""
+    epoca:       int
+    muestra:     int
+    problema:    str
+    redes:       tuple          # tupla de EntradaRed
+    entrada:     object
+    canales:     object
+    tamanio_vocabulario: int = 0
+
+
+class ResultadoMatriz(NamedTuple):
+    """Las matrices de una red: {"h": filas, "c": filas o None}, cada una una
+    tupla de tuplas de números, y las posiciones marcadas de la muestra.
+
+    Números y no tensores, como en la sonda: así el paquete cruza la frontera sin
+    arrastrar PyTorch y quien lo dibuja no tiene que importar torch para
+    leerlo."""
+    indice:    int
+    etiqueta:  str
+    matrices:  Optional[dict]
+    error:     Optional[str]
+
+
+class PaqueteMatriz(NamedTuple):
+    """Las matrices de una época y una muestra, listas para dibujar."""
+    epoca:      int
+    muestra:    int
+    marcas:     tuple
+    resultados: tuple
+
+
+def calcular_matrices(peticion: PeticionMatriz) -> PaqueteMatriz:
+    """Calcula la matriz de memoria de las dos redes para una muestra.
+
+    Es lo más caro que el hilo visual hace: de uno a diez segundos para las dos
+    redes, de tres a catorce veces lo que cuesta una época en la GPU (D26). Por
+    eso se pide a mano y no en cada época, y por eso corre aquí: la interfaz
+    sigue respondiendo mientras este hilo calcula.
+
+    El fallo se captura por red, como en la sonda: una red que falla deja su
+    resultado en `None` con el motivo escrito y la otra se calcula igual."""
+    resultados = []
+    marcas = ()
+    for entrada in peticion.redes:
+        if entrada is None:
+            continue
+        try:
+            red = sonda.reconstruir(peticion.problema, entrada.tipo,
+                                    entrada.copia,
+                                    peticion.tamanio_vocabulario)
+            x = red.entrada_recurrente(peticion.entrada.unsqueeze(0))[0]
+            marcas = tuple(memoria.marcas_de(peticion.entrada))
+            matrices = {}
+            for cual in memoria.estados_de_una_red(red):
+                matriz = memoria.matriz_de_memoria(
+                    memoria.estados_de(red, cual), x, red.unidades,
+                    peticion.canales)
+                matrices[cual] = tuple(tuple(fila) for fila in matriz.tolist())
+            matrices.setdefault("c", None)
+            resultados.append(ResultadoMatriz(
+                indice=entrada.indice, etiqueta=entrada.etiqueta,
+                matrices=matrices, error=None))
+        except Exception as e:
+            print(f"[visual] matriz de la época {peticion.epoca}, muestra "
+                  f"{peticion.muestra}, red {entrada.etiqueta}: sin matriz por "
+                  f"error — {e!r}")
+            resultados.append(ResultadoMatriz(
+                indice=entrada.indice, etiqueta=entrada.etiqueta,
+                matrices=None, error=repr(e)))
+    return PaqueteMatriz(epoca=peticion.epoca, muestra=peticion.muestra,
+                         marcas=marcas, resultados=tuple(resultados))
 
 
 def calcular_paquete(peticion: PeticionVisual) -> PaqueteVisual:
@@ -236,7 +336,13 @@ def _bucle() -> None:
 
         clave, peticion = item
         try:
-            paquete = calcular_paquete(peticion)
+            # Las dos clases de trabajo viajan por la misma cola y se distinguen
+            # por el tipo de la petición: la sonda de una época, que sale sola, y
+            # la matriz de memoria de una muestra, que se pide a mano.
+            if isinstance(peticion, PeticionMatriz):
+                paquete = calcular_matrices(peticion)
+            else:
+                paquete = calcular_paquete(peticion)
         except Exception as e:
             # El hilo no puede morir aquí. Un hilo visual muerto deja el
             # programa sin ninguna señal: la interfaz responde, el
@@ -244,8 +350,8 @@ def _bucle() -> None:
             # queda sin filas nuevas. Esto es distinto del fallo de una de las
             # dos redes, que `calcular_paquete` ya atrapa y deja sin sonda:
             # lo de aquí es que falle la llamada entera.
-            print(f"[visual] petición {clave} descartada por error en "
-                  f"calcular_paquete — {e!r}")
+            print(f"[visual] petición {clave} descartada por error en el "
+                  f"cálculo — {e!r}")
             continue
         cola_paquetes.put((clave, paquete))
 
