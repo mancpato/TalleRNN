@@ -385,22 +385,24 @@ def marcas_eje_y_log(suelo: float, techo: float) -> tuple:
 
 
 def factor_por_paso(serie):
-    """La tasa de decaimiento de g_t a lo largo de la secuencia, como factor por
-    paso: 10 elevado a la pendiente del ajuste por mínimos cuadrados de log10
-    g_t contra t.
+    """La tasa de decaimiento de g_t, como el factor por el que se multiplica la
+    señal de error en cada paso HACIA ATRÁS: 10 elevado a MENOS la pendiente del
+    ajuste por mínimos cuadrados de log10 g_t contra t.
 
     Devuelve (factor, primer paso ajustado, último paso ajustado), o None si no
     hay con qué ajustar.
 
-    Se da como factor y no como pendiente porque es el lenguaje de la lección:
-    la señal se multiplica por un número al pasar de un paso al siguiente. Un
-    factor de 1.6 quiere decir que avanzar un paso multiplica g_t por 1.6, o lo
-    que es lo mismo, que retroceder un paso la divide por 1.6; eso es el
-    gradiente que se desvanece. Un factor de 1.00 quiere decir que la señal
-    llega igual de lejos a todos los pasos, que es lo que hace la LSTM cuando
-    resuelve el problema. Medido en la suma con T=100 y semilla 0: la RNN simple
-    se queda en 1.6 las cuarenta épocas y la LSTM pasa de 1.25 a 1.00 en la
-    época 26, que es cuando su curva despega.
+    El signo va hacia atrás y no hacia adelante, y es el sentido en que viaja la
+    señal: la pérdida nace al final de la secuencia y retrocede paso a paso.
+    Así, un factor de 0.57 quiere decir que al retroceder un paso la señal se
+    queda en el 57 % de lo que era, que es el gradiente desvaneciéndose, y un
+    factor de 1.00 quiere decir que llega igual de lejos a todos los pasos, que
+    es lo que hace la LSTM cuando resuelve el problema. Es el factor de las
+    flechas de la novena página de BasicRNA.
+
+    Al revés —10 elevado a más la pendiente— decía lo mismo con el número
+    invertido, ×1.74 donde la señal se multiplica por 0.57, y eso se leía como
+    si la señal creciera (D44).
 
     Los ceros exactos se excluyen del ajuste, porque su logaritmo no existe; por
     eso la función devuelve el primer y el último paso que entraron, para que la
@@ -417,7 +419,7 @@ def factor_por_paso(serie):
     varianza = sum((t - media_t) ** 2 for t, _ in puntos)
     if varianza == 0:
         return None
-    return 10 ** (covarianza / varianza), puntos[0][0], puntos[-1][0]
+    return 10 ** (-covarianza / varianza), puntos[0][0], puntos[-1][0]
 
 
 # ── La paleta del mapa de gradiente ──────────────────────────────────────────
@@ -452,12 +454,23 @@ def mapa_a_rgba(filas, piso: float, techo: float, ancho: int, alto: int):
     `filas` es una lista con una entrada por época, de la cero hacia abajo: una
     secuencia de g_t, o None si esa época no tiene fila —la época en que una red
     diverge no la tiene, porque de ella no se guarda copia de los pesos—.
-    Devuelve un array (alto, ancho, 4) de floats de 0 a 1 en el tamaño que se le
-    pide, que es el de la textura entera; lo que sobra queda transparente.
+    Devuelve un array (alto, ancho, 4) de floats de 0 a 1 del tamaño de la
+    textura entera.
 
-    Transparente y no de un color: así las épocas que todavía no se han
-    entrenado se ven del fondo de la gráfica y el mapa crece hacia abajo a la
-    vista, en lugar de aparecer sobre un bloque de color que no significa nada.
+    Los datos se reparten por toda la textura repitiendo cada valor en el bloque
+    de píxeles que le toca, en lugar de ocupar una esquina y dejar el resto sin
+    usar. Es lo que hace que cada paso se vea como una columna nítida. Dibujar
+    la esquina y recortar con coordenadas de textura dejaba al borde derecho e
+    izquierdo del mapa pegados a píxeles sin pintar, y al estirar la imagen el
+    dibujo los mezclaba: con T=10 los dos bordes salían grises y borrosos, que
+    es lo que Miguel vio en pantalla. Con la textura llena, el estirado solo
+    interpola dentro de un bloque de valores iguales y entre bloques vecinos,
+    así que cada columna conserva su color salvo en una fracción pequeña de su
+    ancho.
+
+    Las épocas que todavía no se han entrenado quedan transparentes y no de un
+    color: así se ven del fondo de la gráfica y el mapa crece hacia abajo a la
+    vista, en lugar de aparecer sobre un bloque que no significa nada.
 
     Un g_t que vale exactamente cero lleva un color propio, el de la leyenda, y
     no el del piso de la escala. Cero exacto quiere decir que el gradiente cayó
@@ -470,15 +483,20 @@ def mapa_a_rgba(filas, piso: float, techo: float, ancho: int, alto: int):
     extremo. Cuánto satura con el rango elegido está medido y escrito en
     `config.PISO_MAPA_GRADIENTE`."""
     tabla = tabla_color_gradiente()
-    pixeles = np.zeros((alto, ancho, 4), dtype=np.float32)
     color_cero = np.array(config.COLOR_CERO_EXACTO[:3],
                           dtype=np.float32) / 255.0
+    n_filas = len(filas)
+    n_pasos = max((len(f) for f in filas if f is not None), default=0)
+    if n_filas == 0 or n_pasos == 0:
+        return np.zeros((alto, ancho, 4), dtype=np.float32)
 
+    # Primero el mapa en su tamaño propio, una celda por paso y por época.
+    celdas = np.zeros((n_filas, n_pasos, 4), dtype=np.float32)
     for indice, fila in enumerate(filas):
-        if indice >= alto or fila is None:
+        if fila is None:
             continue
         valores = np.asarray(fila, dtype=np.float64)
-        n = min(len(valores), ancho)
+        n = min(len(valores), n_pasos)
         if n == 0:
             continue
         valores = valores[:n]
@@ -486,20 +504,24 @@ def mapa_a_rgba(filas, piso: float, techo: float, ancho: int, alto: int):
         es_cero = valores <= 0.0
         with np.errstate(divide="ignore", invalid="ignore"):
             logaritmos = np.log10(np.where(es_cero, 1.0, valores))
-        posicion = (logaritmos - piso) / (techo - piso)
-        posicion = np.clip(posicion, 0.0, 1.0)
+        posicion = np.clip((logaritmos - piso) / (techo - piso), 0.0, 1.0)
         indices = (posicion * (len(tabla) - 1)).astype(np.int32)
 
-        pixeles[indice, :n, :3] = tabla[indices]
-        pixeles[indice, :n, 3] = 1.0
+        celdas[indice, :n, :3] = tabla[indices]
+        celdas[indice, :n, 3] = 1.0
         # Los no finitos no son dibujables y se dejan transparentes: no debería
         # haberlos, porque de la época en que una red diverge no se guarda copia
         # y por tanto no se sondea, pero un hueco transparente es mejor que un
         # color falso.
         no_finitos = ~np.isfinite(valores)
-        pixeles[indice, :n][es_cero & ~no_finitos, :3] = color_cero
-        pixeles[indice, :n][no_finitos, 3] = 0.0
-    return pixeles
+        celdas[indice, :n][es_cero & ~no_finitos, :3] = color_cero
+        celdas[indice, :n][no_finitos, 3] = 0.0
+
+    # Y después, el mismo mapa repartido por toda la textura: cada píxel toma el
+    # valor de la celda que le cae debajo, sin promediar ninguna con su vecina.
+    columnas = np.minimum((np.arange(ancho) * n_pasos) // ancho, n_pasos - 1)
+    renglones = np.minimum((np.arange(alto) * n_filas) // alto, n_filas - 1)
+    return celdas[renglones[:, None], columnas[None, :]]
 
 
 def tres_areas_panel1(ancho: int, alto: int) -> tuple:

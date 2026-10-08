@@ -215,8 +215,9 @@ poda.
   en la rampa, y la leyenda lo dice. Es distinto de ser pequeño: en la RNN
   simple con T=100 y semilla 0, el primer paso vale cero exacto en 16 de las 41
   filas, y con la semilla 6226 en 28 de 41.
-- **D42** — La tasa de decaimiento se muestra como factor por paso, 10 elevado a
-  la pendiente del ajuste de log10 g_t contra t, y no como pendiente. Es el
+- **D42** — ~~La tasa de decaimiento se muestra como factor por paso, 10 elevado
+  a la pendiente del ajuste de log10 g_t contra t~~. El signo lo reemplaza D44;
+  lo demás sigue en pie: se muestra como factor por paso y no como pendiente. Es el
   lenguaje de la novena página de BasicRNA, donde la señal se multiplica por un
   factor en cada flecha. El ajuste excluye los ceros exactos, porque su
   logaritmo no existe, y el rótulo dice sobre qué pasos se ajustó. Medido en la
@@ -233,3 +234,35 @@ poda.
   y taparía el recorrido que recorre al encenderse en las épocas 21 a 25; con el
   piso en -20 no saturaría nada, pero su recorrido útil se quedaría en el 55 %
   de la escala y la gradación se perdería.
+
+## Correcciones del panel vistas en pantalla, y el barrido de la suma
+
+- **D44** — El factor por paso es 10 elevado a MENOS la pendiente del ajuste de
+  log10 g_t contra t: por cuánto se multiplica la señal de error en cada paso
+  hacia atrás, menor que uno cuando se apaga, como el factor de las flechas de
+  la novena página de BasicRNA. Reemplaza el signo de D42, que lo daba al revés
+  y escribía ×1.74 donde la señal se multiplica por 0.57. En pantalla se escribe
+  con palabras, "×0.57 por paso hacia atrás", para que el sentido no haya que
+  deducirlo. Medido: en la suma con T=10 y semilla 42, la RNN simple recién
+  inicializada da ×0.58, que es la raíz de 1/3 —el radio del disco de
+  eigenvalores de su inicialización por omisión— con dos cifras.
+- **D45** — Los rótulos de las dos rectas de referencia van uno por fila. Juntos
+  en la misma no caben en el ancho del panel y el segundo se cortaba por la
+  derecha ("sumar todo sin mirar las ma"), que es lo que Miguel vio en pantalla.
+- **D46** — La textura de cada mapa se llena entera con los datos de la corrida,
+  repitiendo cada valor en el bloque de píxeles que le toca, en lugar de ocupar
+  una esquina y recortar con coordenadas de textura. Con el recorte, los bordes
+  izquierdo y derecho del mapa quedaban pegados a píxeles sin pintar y el
+  estirado los mezclaba: con T=10 los dos bordes salían grises y borrosos. Con
+  la textura llena, cada paso se ve como una columna nítida.
+- **D47** — Las mediciones de la Etapa 2 para la suma viven en
+  `experimentos/barrido_suma.py` y su salida en `experimentos/resultados/`, que
+  va al `.gitignore` porque es regenerable. Lo crudo se guarda caso a caso y una
+  corrida nueva se salta lo que ya está: el barrido entero pasa de una hora y
+  una interrupción no debería tirar lo hecho. El arnés fuerza tres cosas que la
+  interfaz no ofrece —una variante de la LSTM con el sesgo de la compuerta de
+  olvido en 1, una tasa distinta en cada red del par, y la cuenta de las normas
+  del gradiente lote a lote, envolviendo la función que las mide—, y para
+  entrenar una sola red de un par marca la otra como terminada; la trayectoria
+  de la que queda es la misma, porque las dos redes no se tocan y la permutación
+  de cada época se sortea igual.

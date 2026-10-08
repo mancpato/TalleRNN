@@ -897,8 +897,8 @@ def _dibujar_panel2(area_perdida, area_gradiente) -> None:
     # La banda de leyendas, encima del área y no dentro: el título y las dos
     # redes en la primera fila, las rectas de referencia en la segunda. Dentro
     # las tapaban las curvas, que es lo que Miguel vio en pantalla (D38).
-    fila1 = area_perdida.y0 - 2 * alto_linea - 2
-    fila2 = area_perdida.y0 - alto_linea - 1
+    fila1 = area_perdida.y0 - 3 * alto_linea - 2
+    fila2 = area_perdida.y0 - 2 * alto_linea - 1
     _texto(area_perdida.x0, fila1, config.TITULO_GRAFICA_PERDIDA,
            config.COLOR_ATENUADO, dl)
     redes = [(etiqueta,
@@ -911,9 +911,15 @@ def _dibujar_panel2(area_perdida, area_gradiente) -> None:
     ancho_redes = sum(len(t) * config.ANCHO_CHAR_ROTULO + 39 for t, _, _ in redes)
     _banda_leyenda(max(area_perdida.x0 + 150, area_perdida.x1 - ancho_redes),
                    fila1, redes, dl)
-    _banda_leyenda(area_perdida.x0, fila2,
-                   [(f"{valor:.4f} {rotulo}", config.COLOR_REFERENCIA, True)
-                    for valor, rotulo in referencias if rotulo], dl)
+    # Una fila por recta y no las dos en la misma: juntas no caben en el ancho
+    # del panel y la segunda se cortaba por la derecha, que es lo que Miguel
+    # vio en pantalla ("sumar todo sin mirar las ma").
+    for numero, (valor, rotulo) in enumerate(referencias):
+        if not rotulo:
+            continue
+        _banda_leyenda(area_perdida.x0, fila2 + numero * alto_linea,
+                       [(f"{valor:.4f} {rotulo}", config.COLOR_REFERENCIA,
+                         True)], dl)
 
     if not any(series_perdida):
         texto = config.TEXTO_PANEL2_SIN_DATOS
@@ -1135,15 +1141,16 @@ def _dibujar_mapa(area, indice: int, filas, parent) -> None:
     """Un mapa de calor: la textura de la red con su eje de pasos y su eje de
     épocas, y la fila de la divergencia marcada.
 
-    La textura se rellena entera y se dibuja solo el trozo que corresponde a
-    esta corrida, con las coordenadas de recorte que Dear PyGui llama uv: así la
-    textura puede ser más grande que el mapa sin que sobre nada en pantalla.
+    La textura se rellena entera con los datos de esta corrida, repitiendo cada
+    valor en el bloque de píxeles que le toca, y se dibuja completa. Así los dos
+    bordes del mapa salen nítidos: dejar los datos en una esquina y recortar con
+    coordenadas de textura los pegaba a píxeles sin pintar, y el estirado los
+    mezclaba hasta dejarlos grises y borrosos.
 
     La fila de la divergencia se marca con una línea encima de la imagen y no
     pintándola en la textura: la textura se estira para llenar el área, así que
     una fila pintada de rojo se difuminaría con sus vecinas, y una línea
     dibujada sale nítida."""
-    ancho_datos = orq.motor.perilla_cargada
     alto_datos = orq.motor.epocas_max + 1
     # El piso y el techo de la escala de color son comunes a las dos redes y
     # fijos durante la corrida; de dónde salen sus dos valores está medido y
@@ -1158,9 +1165,7 @@ def _dibujar_mapa(area, indice: int, filas, parent) -> None:
                        color=config.COLOR_FONDO_GRAFICA,
                        fill=config.COLOR_FONDO_GRAFICA, parent=parent)
     dpg.draw_image(TAGS_TEXTURA_MAPA[indice], (area.x0, area.y0),
-                   (area.x1, area.y1), uv_min=(0.0, 0.0),
-                   uv_max=(ancho_datos / config.ANCHO_TEXTURA_MAPA,
-                           alto_datos / config.ALTO_TEXTURA_MAPA),
+                   (area.x1, area.y1), uv_min=(0.0, 0.0), uv_max=(1.0, 1.0),
                    parent=parent)
     dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
                        color=config.COLOR_BORDE, parent=parent)

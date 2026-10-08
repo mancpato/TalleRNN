@@ -125,17 +125,18 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: cerrado el hito 4 en su versión para la suma, sobre el commit
-  `ae7d47c`. El panel del gradiente tiene los dos mapas de calor con el eje de
-  los pasos alineado, la gráfica de g_t de la época actual con el factor por
-  paso y el selector entre el estado oculto y la celda; el panel de curvas lleva
-  las cuatro correcciones que Miguel vio en pantalla.
-- Lo siguiente: la Etapa 5 para la suma, §5.1: el panel de inspección con el
-  estado oculto de una muestra, sus dos marcas señaladas y la compuerta de
-  entrada de la LSTM. Y la matriz de memoria, que entra en la aplicación por
-  D25.
+- Dónde estamos: hechas las mediciones de la Etapa 2 para la suma, con las
+  tablas en `experimentos/resultados/barrido_suma.txt`, y las cuatro
+  correcciones del panel del gradiente que Miguel vio en pantalla. Nada de
+  `config.py` ha cambiado: los valores que salen de las tablas los decide
+  Miguel.
+- Lo siguiente: fijar con las tablas las épocas de la suma, la escala de T y si
+  cambia la inicialización de la LSTM (D8), y decidir qué hacer con el módulo
+  Recorte, que con las tres tasas medidas no explota en ningún T. Después, el
+  paso 4 de la ruta de D24: la inspección de la suma (§5.1) y la matriz de
+  memoria (D25).
 - Abierto: la tasa del descenso de gradiente estocástico, el umbral de recorte y
-  las épocas por problema siguen provisionales en `config.py`, y los cierran las
-  mediciones de §2.1 a §2.4, que van después del mapa de gradiente (D24). Los
-  otros tres problemas entran uno por uno, cada uno con sus mediciones y sus
-  paneles.
+  las épocas por problema siguen provisionales en `config.py`. En la suma el
+  gradiente no explota al crecer T —las normas por lote bajan, de una mediana de
+  0.36 con T=10 a 0.16 con T=200—, así que el módulo Recorte no puede enseñar la
+  explosión con este problema y hay que revisarlo.

@@ -24,3 +24,6 @@ Thumbs.db
 *.log
 
 experimentos/imagenes_memoria/*
+
+# Salida regenerable de los arneses de medición
+experimentos/resultados/

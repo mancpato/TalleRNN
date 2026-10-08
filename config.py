@@ -317,7 +317,7 @@ SEPARACION_GRAFICAS_PANEL2 = 22   # píxeles entre las dos, para el eje de arrib
 # ("1.23e-3" en la escala logarítmica).
 MARGEN_IZQ_PANEL2 = 62
 MARGEN_DER_PANEL2 = 12
-MARGEN_SUP_PANEL2 = 34          # dos filas de leyenda sobre la gráfica de arriba
+MARGEN_SUP_PANEL2 = 48          # el título, las dos redes y una fila por recta
 MARGEN_SUP_GRAFICA_BAJA = 18    # una fila sobre la del gradiente
 MARGEN_INF_PANEL2 = 20
 
@@ -463,8 +463,14 @@ ESTADO_CELDA = "c"
 ETIQUETAS_ESTADO = {ESTADO_OCULTO: "estado oculto h",
                     ESTADO_CELDA: "celda c"}
 
-TITULO_PANEL1_MAPA = "gradiente de la pérdida respecto a {estado}, log10"
-TITULO_GRAFICA_GT = "g_t de la época {epoca}"
+# El título del mapa no dice "log10": lo que el color representa lo dice la
+# barra de la leyenda, con sus dos extremos en potencias de diez, y decirlo dos
+# veces chocaba en pantalla.
+TITULO_PANEL1_MAPA = "gradiente de la pérdida respecto a {estado}"
+TITULO_GRAFICA_GT = "señal de error que llega a cada paso, época {epoca}"
 TEXTO_LEYENDA_CERO = "cero exacto"
-TEXTO_FACTOR_PASO = "×{factor:.2f} por paso (t={inicio} a {fin})"
+# El factor se escribe con palabras y con el sentido a la vista: es por cuánto
+# se multiplica la señal al retroceder un paso, así que menor que uno quiere
+# decir que se apaga (D44).
+TEXTO_FACTOR_PASO = "×{factor:.2f} por paso hacia atrás (t={inicio} a {fin})"
 TEXTO_PANEL1_SIN_DATOS = "sin filas todavía"
