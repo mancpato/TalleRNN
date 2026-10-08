@@ -417,7 +417,17 @@ def _verificar_divergencia(par: Par, estado: EstadoRed) -> str:
 
     Los dos detectores de explosión hacen falta los dos, y es lo que enseñó
     TalleCNN: el de razón no puede ver una explosión que ocurre dentro de la
-    primera época, porque no hay época anterior con que comparar."""
+    primera época, porque no hay época anterior con que comparar.
+
+    El de razón pide ADEMÁS que la pérdida nueva quede por encima de la línea
+    base del problema, y eso es lo que corrige D56. Sin esa condición, una red
+    que ya resolvió el problema y rebota se marcaba como divergente: en el
+    barrido de la suma, ocho de diez IRNN con T=25 se marcaron al pasar de 1e-4
+    a 1e-3, con la pérdida de prueba por debajo de 0.01, es decir después de
+    aprender. Una red que salta pero sigue por debajo de la línea base está
+    rebotando, no divergiendo, y marcarla la deja en rojo y sin entrenar en un
+    panel donde de hecho había ganado. El umbral de pérdida mínima no basta:
+    con él, el salto de 1e-4 a 1e-3 pasaba igual."""
     historial = estado.historial
     if not historial:
         return ""
@@ -432,7 +442,8 @@ def _verificar_divergencia(par: Par, estado: EstadoRed) -> str:
     if len(historial) >= 2:
         anterior = historial[-2]["perdida_entrenamiento"]
         if (perdida > anterior * config.FACTOR_DIVERGENCIA_RATIO
-                and perdida > config.PERDIDA_MINIMA_RATIO):
+                and perdida > config.PERDIDA_MINIMA_RATIO
+                and perdida > par.linea_base_perdida):
             return "la pérdida se multiplicó de una época a la siguiente"
     return ""
 

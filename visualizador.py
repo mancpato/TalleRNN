@@ -35,7 +35,9 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
+import inspeccion
 import memoria
+import modelos
 import sonda
 
 # La sonda se calcula siempre aquí, sea cual sea el dispositivo del
@@ -48,18 +50,22 @@ class ClaveVisual(NamedTuple):
     paquete, y el hilo visual la transporta sin interpretarla: no compara sus
     campos ni decide nada con ellos.
 
-    Son los dos campos y ninguno sobra. El token dice de qué par es: cambia
+    Son los tres campos y ninguno sobra. El token dice de qué par es: cambia
     cuando se reinicia o se toca la perilla, el módulo, la semilla o el
     problema, y sin él un paquete de la corrida anterior se aplicaría como si
     fuera de esta. La época dice qué fila del mapa es: el token no cambia de una
     época a la siguiente, así que comparar solo por token dejaría pasar un
-    paquete de la época tres como si fuera el de la cuatro.
+    paquete de la época tres como si fuera el de la cuatro. Y la muestra, porque
+    el paquete trae además el estado y las compuertas de UNA muestra: sin ese
+    campo, cambiar de muestra en reposo no pediría nada y la pantalla seguiría
+    enseñando la anterior con el control movido.
 
     Es un tipo con nombre y no una tupla desnuda porque cruza un hilo: quien
     añada un tercer campo dentro de unos meses necesita ver el contrato y no
     deducirlo del sitio donde se desempaqueta."""
-    token: int
-    epoca: int
+    token:   int
+    epoca:   int
+    muestra: int
 
 
 class ClaveMatriz(NamedTuple):
@@ -116,11 +122,19 @@ class PeticionVisual(NamedTuple):
     redes:       tuple          # tupla de EntradaRed, o None en un hueco
     entrada:     object         # el lote de sonda, en la CPU
     objetivo:    object
+    muestra:     int = 0        # qué muestra del lote se inspecciona
     tamanio_vocabulario: int = 0
 
 
 class ResultadoRed(NamedTuple):
     """La sonda de una red en una época.
+
+    `estado` lleva el estado de la red en cada paso de la muestra elegida, por
+    unidad, y `compuertas` las de entrada y olvido de la LSTM; las dos como
+    diccionarios de tuplas de tuplas. Se calculan en cada época y en el mismo
+    paquete que la sonda, porque son baratas —no hay gradientes— y porque así se
+    ven en vivo mientras el par entrena (D58). `prediccion` es lo que la red
+    predice para esa muestra, para la línea que la caracteriza en pantalla.
 
     `sonda` lleva la norma del gradiente respecto al estado oculto en cada paso
     y, en la LSTM, también respecto a la celda, como {"h": tupla de números,
@@ -129,10 +143,13 @@ class ResultadoRed(NamedTuple):
     importar torch para leerlo. Es `None` cuando esa red no tenía copia en esta
     época o cuando el cálculo falló, y para distinguir los dos casos está
     `error`."""
-    indice:   int
-    etiqueta: str
-    sonda:    Optional[dict]
-    error:    Optional[str]
+    indice:     int
+    etiqueta:   str
+    sonda:      Optional[dict]
+    error:      Optional[str]
+    estado:     Optional[dict] = None
+    compuertas: Optional[dict] = None
+    prediccion: Optional[float] = None
 
 
 class PaqueteVisual(NamedTuple):
@@ -143,6 +160,9 @@ class PaqueteVisual(NamedTuple):
     descartada."""
     epoca:      int
     resultados: tuple           # tupla de ResultadoRed
+    muestra:    int = 0
+    marcas:     tuple = ()
+    objetivo:   Optional[float] = None
 
 
 class PeticionMatriz(NamedTuple):
@@ -261,18 +281,45 @@ def calcular_paquete(peticion: PeticionVisual) -> PaqueteVisual:
                     f"los pesos ya movidos a la CPU")
             resultado = sonda.calcular(red, peticion.entrada,
                                        peticion.objetivo, peticion.problema)
+            # El estado y las compuertas de la muestra elegida, en el mismo
+            # paquete: son baratas y así se ven en vivo (D58).
+            x = peticion.entrada[peticion.muestra]
+            estado = inspeccion.estados_por_paso(red, x)
+            compuertas = (inspeccion.compuertas_lstm(red, x)
+                          if red.tipo == modelos.TIPO_LSTM else None)
             resultados.append(ResultadoRed(
                 indice=entrada.indice, etiqueta=entrada.etiqueta,
                 sonda={clave: (tuple(v.tolist()) if v is not None else None)
                        for clave, v in resultado.items()},
-                error=None))
+                error=None,
+                estado=_a_numeros(estado), compuertas=_a_numeros(compuertas),
+                prediccion=inspeccion.prediccion(red, x)))
         except Exception as e:
             print(f"[visual] época {peticion.epoca}, red {entrada.etiqueta}: "
                   f"sin sonda por error — {e!r}")
             resultados.append(ResultadoRed(indice=entrada.indice,
                                            etiqueta=entrada.etiqueta,
                                            sonda=None, error=repr(e)))
-    return PaqueteVisual(epoca=peticion.epoca, resultados=tuple(resultados))
+    muestra = peticion.entrada[peticion.muestra]
+    return PaqueteVisual(
+        epoca=peticion.epoca, resultados=tuple(resultados),
+        muestra=peticion.muestra,
+        marcas=tuple(memoria.marcas_de(muestra))
+        if peticion.problema == "suma" else (),
+        objetivo=float(peticion.objetivo[peticion.muestra])
+        if peticion.objetivo.dim() == 1 else None)
+
+
+def _a_numeros(mapas):
+    """Pasa un diccionario de tensores a uno de tuplas de tuplas, para que el
+    paquete cruce la frontera sin arrastrar PyTorch. Un `None` pasa tal cual, y
+    lo mismo un valor `None` dentro del diccionario: la celda solo existe en la
+    LSTM."""
+    if mapas is None:
+        return None
+    return {clave: (tuple(tuple(fila) for fila in valor.tolist())
+                    if valor is not None else None)
+            for clave, valor in mapas.items()}
 
 
 # ── El hilo y su canal ───────────────────────────────────────────────────────

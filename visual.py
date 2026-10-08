@@ -547,10 +547,11 @@ def tres_areas_panel1(ancho: int, alto: int) -> tuple:
     a_y1 = a_y0 + alto_mapa - config.MARGEN_SUP_PANEL1
     b_y0 = a_y1 + separacion
     b_y1 = b_y0 + (a_y1 - a_y0)
-    # Dos filas de texto sobre la gráfica de g_t: su título en una y el factor
-    # por paso de cada red en la otra. En la misma fila no caben con la ventana
-    # en su tamaño mínimo, y el título se encimaba con el factor.
-    gt_y0 = b_y1 + separacion + 2 * config.ALTO_LINEA_ROTULO
+    # Tres filas de texto sobre la gráfica de g_t: su título y el factor por
+    # paso de cada red, uno por renglón. En la misma fila no caben con la
+    # ventana en su tamaño mínimo, y los dos factores juntos se leían como una
+    # sola cadena.
+    gt_y0 = b_y1 + separacion + 3 * config.ALTO_LINEA_ROTULO
     gt_y1 = alto - config.MARGEN_INF_PANEL1
 
     if x1 <= x0 or a_y1 <= a_y0 or gt_y1 <= gt_y0:
@@ -650,3 +651,136 @@ def matriz_a_rgba(filas, piso: float, techo: float, lado_textura: int):
 
     paso = np.minimum((np.arange(lado_textura) * n) // lado_textura, n - 1)
     return celdas[paso[:, None], paso[None, :]]
+
+
+def marcas_que_caben(pasos: int, ancho: float, ancho_char: float) -> tuple:
+    """Las marcas del eje de los pasos que caben rotuladas en `ancho` píxeles,
+    de uno a `pasos` inclusive.
+
+    Elige el paso de la serie 1, 2, 5 por década que deje al menos un carácter
+    de hueco entre dos etiquetas seguidas. Hace falta porque el eje de los pasos
+    de una matriz vive en un área estrecha: con T=100 en un área de 150 px, las
+    marcas cada diez pasos salían pegadas y se leían como un solo número
+    —"102030405060708090100"—, que es lo que Miguel vio en pantalla.
+
+    Devuelve siempre al menos la primera y la última, que son las que dicen
+    dónde empieza y acaba la secuencia."""
+    if pasos < 1:
+        raise RuntimeError(f"un eje de pasos necesita al menos uno: {pasos}")
+    if pasos == 1:
+        return (1,)
+    ancho_etiqueta = (len(str(pasos)) + 1) * ancho_char
+    cabes = max(2, int(ancho // ancho_etiqueta))
+    for potencia in range(0, 6):
+        for mantisa in (1, 2, 5):
+            paso = mantisa * 10 ** potencia
+            if pasos / paso + 1 <= cabes:
+                marcas = list(range(paso, pasos + 1, paso))
+                if 1 not in marcas:
+                    marcas.insert(0, 1)
+                if pasos not in marcas and pasos - marcas[-1] >= paso:
+                    # El último solo se añade si queda a un paso entero del
+                    # anterior; si no, las dos etiquetas se pegarían.
+                    marcas.append(pasos)
+                return tuple(marcas)
+    return (1, pasos)
+
+
+def tabla_color_divergente(n: int = 256):
+    """La tabla de color de un valor con signo: azul para los negativos, blanco
+    para el cero y rojo para los positivos.
+
+    Es la que usa la vista del estado, donde el signo importa: una unidad que
+    sostiene un valor negativo guarda tanto como una que sostiene uno positivo,
+    y una rampa de claridad creciente las pintaría como si una fuera más
+    intensa. Con el blanco en el cero, lo que se ve es la magnitud a los dos
+    lados."""
+    return _interpolar_paleta(config.PALETA_DIVERGENTE, n)
+
+
+def mapa_valores_a_rgba(filas, minimo: float, maximo: float, ancho: int,
+                        alto: int, divergente: bool = False):
+    """Convierte un mapa de valores —el estado o una compuerta, con una fila por
+    paso y una columna por unidad— en los píxeles de su textura, transpuesto
+    para que en pantalla la unidad vaya en vertical y el paso en horizontal.
+
+    Se transpone aquí y no al calcularlo porque los dos mapas que llegan vienen
+    con la forma natural del recorrido, un paso por fila, y los tres mapas del
+    panel comparten el eje de los pasos en horizontal: así una columna es un
+    paso en la matriz de memoria, en el estado y en las compuertas, y el alumno
+    compara mirando.
+
+    `divergente` elige la paleta: la de signo para el estado y la de claridad
+    creciente para una compuerta, cuyos valores van de cero a uno y no tienen
+    signo. Lo que cae fuera del rango se dibuja con el color del extremo.
+
+    Los datos se reparten por toda la textura repitiendo cada valor en el bloque
+    que le toca, como en los otros mapas, para que cada celda salga nítida."""
+    tabla = tabla_color_divergente() if divergente else tabla_color_gradiente()
+    if not filas or not filas[0]:
+        return np.zeros((alto, ancho, 4), dtype=np.float32)
+    valores = np.asarray([list(f) for f in filas], dtype=np.float64).T
+    unidades, pasos = valores.shape
+    if maximo <= minimo:
+        maximo = minimo + 1.0
+    posicion = np.clip((valores - minimo) / (maximo - minimo), 0.0, 1.0)
+    indices = (posicion * (len(tabla) - 1)).astype(np.int32)
+
+    celdas = np.zeros((unidades, pasos, 4), dtype=np.float32)
+    celdas[:, :, :3] = tabla[indices]
+    celdas[:, :, 3] = 1.0
+    columnas = np.minimum((np.arange(ancho) * pasos) // ancho, pasos - 1)
+    renglones = np.minimum((np.arange(alto) * unidades) // alto, unidades - 1)
+    return celdas[renglones[:, None], columnas[None, :]]
+
+
+def rango_simetrico(filas, minimo_absoluto: float = 1.0) -> tuple:
+    """El rango de la vista del estado: simétrico alrededor del cero, con un
+    mínimo.
+
+    Simétrico porque la paleta del estado pone el blanco en el cero, y un rango
+    torcido movería el blanco a otro valor: una unidad en cero se vería
+    coloreada. El mínimo de uno es el recorrido de la tangente hiperbólica, así
+    que el estado oculto se dibuja casi siempre contra ±1 y dos épocas se
+    comparan entre sí; la celda de la LSTM no está acotada y ahí el rango crece
+    con los datos."""
+    tope = minimo_absoluto
+    for fila in filas or ():
+        for valor in fila:
+            if math.isfinite(valor):
+                tope = max(tope, abs(valor))
+    return -tope, tope
+
+
+def dos_areas_lado_a_lado(ancho: int, alto: int, proporcion=None) -> tuple:
+    """Las dos áreas de una vista del panel de una muestra, lado a lado y del
+    mismo tamaño.
+
+    `proporcion` es el ancho dividido entre el alto que se quiere para cada una;
+    con `None`, cada una se queda con todo el alto disponible. La matriz de
+    memoria pide 1.5, que es más ancha que alta: con el área cuadrada los
+    números del eje de los pasos no caben y el dibujo queda pequeño, y la
+    diagonal se lee igual de bien un poco tumbada (D61).
+
+    Las dos empiezan y acaban a la misma altura, así que una columna de la
+    izquierda y la misma columna de la derecha son el mismo paso de la secuencia
+    y se comparan mirando. Lanza RuntimeError si no caben."""
+    disponible_ancho = (ancho - config.MARGEN_IZQ_PANEL3
+                        - config.MARGEN_DER_PANEL3
+                        - config.SEPARACION_MATRICES)
+    disponible_alto = alto - config.MARGEN_SUP_PANEL3 - config.MARGEN_INF_PANEL3
+    lado_x = disponible_ancho // 2
+    lado_y = disponible_alto
+    if proporcion is not None:
+        lado_x = min(lado_x, int(disponible_alto * proporcion))
+        lado_y = int(lado_x / proporcion)
+    if lado_x <= 0 or lado_y <= 0:
+        raise RuntimeError(
+            f"las dos vistas no caben en una lista de {ancho}×{alto} px: "
+            f"quedarían de {lado_x}×{lado_y} px")
+    x0 = config.MARGEN_IZQ_PANEL3
+    y0 = config.MARGEN_SUP_PANEL3
+    return (AreaGrafica(x0, y0, x0 + lado_x, y0 + lado_y),
+            AreaGrafica(x0 + lado_x + config.SEPARACION_MATRICES, y0,
+                        x0 + 2 * lado_x + config.SEPARACION_MATRICES,
+                        y0 + lado_y))

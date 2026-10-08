@@ -2,6 +2,42 @@
 
 Una entrada por hito.
 
+### Hito 5 — La inspección y el resumen, con la suma — 2026-10-08
+
+- Qué quedó: la suma completa en pantalla. El panel de una muestra tiene tres
+  vistas de la misma muestra con el eje de los pasos compartido y las dos marcas
+  señaladas: la matriz de memoria, el estado de cada red por unidad y por paso, y
+  las compuertas de entrada y de olvido de la LSTM; el estado y las compuertas se
+  calculan en cada época y se ven en vivo, y junto al selector de muestra hay una
+  línea con sus marcas, su objetivo y lo que predice cada red. El panel de
+  resumen dice la pérdida final, la época en que aprendió cada red, los
+  parámetros y el tiempo por época, con el tratamiento del divergente de
+  TalleCNN. El detector de divergencia por razón entre épocas pide ahora que la
+  pérdida nueva quede por encima de la línea base.
+- Línea base: los cuatro arneses de verificación pasan enteros. Con el detector
+  nuevo, de las trece divergencias de la IRNN del barrido quedan cinco: las ocho
+  de T=25, que rebotaban de 1e-4 a 1e-3 después de resolver el problema, ya no se
+  marcan, y las cinco de T=200, con la pérdida de entrenamiento entre 4 y 2123,
+  siguen marcadas. Con arneses desechables: las tres vistas dibujan, el estado
+  cambia de una época a la siguiente, las compuertas quedan entre cero y uno, la
+  muestra mostrada es siempre la del control después de mover el selector dos
+  veces seguidas, una marca en el primer paso se dibuja entera, y en los tres
+  paneles ningún texto se sale ni se encima con la ventana en su tamaño mínimo.
+- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060, en GPU. En
+  Celda con T=100 y semilla 42, al cabo de las sesenta épocas, la LSTM aprendió
+  en la época 36 y terminó en 0.0030, y la RNN simple no aprendió y terminó en
+  0.1620 contra una línea base de 0.1667. En esa LSTM entrenada, cinco de sus
+  treinta y dos unidades abren la compuerta de entrada más del doble en las
+  marcas que fuera —la unidad 14, veinte veces más: 0.772 contra 0.037—, y
+  ninguna tiene la de olvido por encima de 0.9 en todos los pasos: la que más
+  conserva es esa misma unidad 14, con media 0.985 y mínimo 0.82. Lo que se ve en
+  pantalla lo revisa Miguel.
+- Abierto: el módulo Recorte, que con las tres tasas medidas no explota en ningún
+  T porque en la suma el gradiente se desvanece al crecer T en lugar de crecer.
+  Las épocas de los otros tres problemas, su tasa del descenso de gradiente
+  estocástico y el umbral de recorte siguen provisionales en `config.py`.
+- Decisiones: D56 a D62.
+
 ### Hito 4 — El mapa de gradiente, con la suma — 2026-10-07
 
 - Qué quedó: el panel del gradiente, que es el centro de la herramienta. Un mapa
@@ -35,33 +71,3 @@ Una entrada por hito.
   mediciones de §2.1 a §2.4. Los otros tres problemas entran uno por uno
   después, cada uno con sus mediciones y sus paneles (D24).
 - Decisiones: D37 a D43.
-
-### Hito 3 — El esqueleto, con la suma — 2026-10-07
-
-- Qué quedó: la primera pantalla de TalleRNN. Barra global con el selector de
-  problema, la perilla de la longitud de la dependencia, la semilla con su dado
-  y las dos arquitecturas con sus unidades y sus parámetros; los tres botones de
-  módulo; Entrenar, Detener, Reanudar y Reiniciar; los dos hilos conectados, el
-  de entrenamiento llamando al bucle del par y mandando la copia de los pesos al
-  cerrar cada época, y el visual calculando la sonda de las dos redes en la CPU.
-  La rejilla de cuatro paneles está vacía salvo una línea con la época, la
-  pérdida de prueba de cada red y la línea base. La GPU es una opción de la
-  línea de comandos, `--gpu`, sin control en la interfaz.
-- Línea base: los cuatro arneses de verificación del repositorio pasan enteros
-  (datos, modelos, entrenamiento y sonda). El canal visual se verificó con un
-  arnés desechable con su control negativo: un paquete con el token de un par
-  anterior no entra como fila, y uno del par vigente sí. Ningún fallo conocido
-  abierto; sin pruebas de mutación.
-- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060. Una época
-  de la suma en la CPU tarda 0.6 s con T=10, 2.2 s con T=100 y 10.5 s con
-  T=200; crear el par, 0.8 s la primera vez. En GPU, el par entrena y la sonda
-  se calcula en la CPU con las seis filas de las cinco primeras épocas. Lo que
-  se ve en pantalla lo revisa Miguel.
-- Abierto: los paneles están vacíos y la sonda no se dibuja todavía; lo cierra
-  la Etapa 4. Siguen provisionales en `config.py` la tasa del descenso de
-  gradiente estocástico, el umbral de recorte y las épocas por problema, y con
-  los valores de hoy las dos redes del módulo Recorte divergen juntas en la
-  primera época con cualquier tasa alta, porque el umbral absoluto de
-  divergencia son diez veces la línea base. Los otros tres problemas entran uno
-  por uno después (D24).
-- Decisiones: D24 a D32.

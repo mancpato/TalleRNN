@@ -239,7 +239,10 @@ BARRA_H = 60            # alto de la barra global
 ALTO_MODULOS = 26       # alto de la fila de módulos y de los tres botones
 
 PROP_HORIZONTAL = 0.60  # ancho de la columna izquierda sobre el total
-PROP_VERTICAL   = 0.65  # alto de la fila superior sobre el disponible
+# La fila de arriba se llevaba 0.65 y ahora 0.58: los paneles de abajo, que son
+# el de una muestra y el del resumen, necesitan alto para que las matrices de
+# memoria no queden aplastadas, y los de arriba tenían de sobra (D61).
+PROP_VERTICAL   = 0.58  # alto de la fila superior sobre el disponible
 
 TAG_BARRA  = "barra_global"
 TAG_PANEL1 = "panel1"
@@ -511,8 +514,8 @@ CANAL_NUMERO_SUMA = 0
 # había ocurrido y la derivada es cero por construcción, no por medición.
 MARGEN_IZQ_PANEL3 = 44
 MARGEN_DER_PANEL3 = 12
-MARGEN_SUP_PANEL3 = 48      # el título, la leyenda de la escala
-                            # y los nombres de las dos redes
+MARGEN_SUP_PANEL3 = 34      # el título y la leyenda de la escala; el nombre
+                            # de cada red va dentro de su propio dibujo (D61)
 MARGEN_INF_PANEL3 = 20
 SEPARACION_MATRICES = 34    # píxeles entre la matriz de la izquierda y la otra
 
@@ -545,7 +548,7 @@ LADO_TEXTURA_MATRIZ = 200   # el mayor T de todas las perillas
 # El color del triángulo que la matriz no mide, s > t.
 COLOR_SIN_MEDIR = (228, 230, 234, 255)
 
-TITULO_PANEL3_MATRIZ = "matriz de memoria · {estado} · muestra {muestra} · pesos de la época {epoca}"
+TITULO_PANEL3_MATRIZ = "matriz de memoria · {estado} · pesos de la época {epoca}"
 TEXTO_BOTON_MATRIZ = "Calcular la matriz"
 TEXTO_PANEL3_SIN_MATRIZ = "pulsa «Calcular la matriz» con el par detenido"
 TEXTO_PANEL3_CALCULANDO = "calculando la matriz de memoria..."
@@ -556,3 +559,44 @@ TEXTO_EJE_ESTADO = "estado (t)"
 # el selector de la matriz de memoria. Es el valor por omisión de
 # `sonda.lote_de_sonda`, y vive aquí para que la interfaz no lo adivine.
 N_LOTE_SONDA = 64
+
+# Cuándo se dice que una red "aprendió" la suma: su pérdida de prueba baja de
+# aquí en alguna época. Está por debajo de 1/12 = 0.0833, que es el error de
+# recordar solo la marca cercana y adivinar la otra, así que bajar de aquí exige
+# haber usado las dos marcas. Es el criterio del barrido de la Etapa 2, y el que
+# el panel de resumen reporta; "superar la línea base" no sirve, porque en la
+# suma las dos redes cruzan 1/6 en las primeras épocas al llegar a la meseta de
+# 1/6 - 1/(3T) (D60).
+UMBRAL_APRENDE = 0.05
+
+# La paleta de un valor con signo, para la vista del estado: azul los negativos,
+# blanco el cero y rojo los positivos. Con el blanco en el cero, lo que se ve es
+# la magnitud a los dos lados del signo.
+PALETA_DIVERGENTE = (
+    (33, 102, 172),
+    (103, 169, 207),
+    (247, 247, 247),
+    (239, 138, 98),
+    (178, 24, 43),
+)
+
+# ── Las tres vistas del panel de una muestra ────────────────────────────────
+VISTA_MATRIZ = "matriz"
+VISTA_ESTADO = "estado"
+VISTA_COMPUERTAS = "compuertas"
+VISTAS = (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS)
+ETIQUETAS_VISTA = {VISTA_MATRIZ: "matriz de memoria",
+                   VISTA_ESTADO: "estado por unidad",
+                   VISTA_COMPUERTAS: "compuertas de la LSTM"}
+ETIQUETAS_COMPUERTA = {"entrada": "compuerta de entrada",
+                       "olvido": "compuerta de olvido"}
+
+# La matriz de memoria se dibuja vez y media más ancha que alta. Con el área
+# cuadrada los números del eje de los pasos no caben y el dibujo queda pequeño,
+# y la diagonal se lee igual de bien un poco tumbada (D61).
+PROPORCION_MATRIZ = 1.5
+
+TITULO_PANEL3_ESTADO = "estado de cada unidad en cada paso · {estado} · época {epoca}"
+TITULO_PANEL3_COMPUERTAS = "compuertas de {red}, por unidad y paso · época {epoca}"
+TEXTO_PANEL3_SIN_EPOCA = "sin épocas todavía"
+TEXTO_EJE_PASO_UNIDAD = "paso (t), una fila por unidad"

@@ -53,7 +53,9 @@ poda.
 - **D11** — La divergencia por razón entre dos épocas no dispara con
   pérdidas por debajo de `PERDIDA_MINIMA_RATIO`: una pérdida que pasa de
   1e-8 a 1e-7 se multiplicó por diez y no es ninguna explosión. El umbral
-  no está en la especificación; se añadió aquí y es provisional.
+  no está en la especificación; se añadió aquí y es provisional. **Modificada
+  por D56**, que le añade la condición de quedar por encima de la línea base:
+  este umbral solo no bastaba.
 - **D12** — De la época en que una red diverge no se guarda copia de los
   pesos, así que la última copia es siempre de una época válida: con
   pesos que no son finitos la sonda no da nada que dibujar.
@@ -319,3 +321,54 @@ poda.
   había ocurrido y la derivada es cero por construcción, no porque se haya
   medido que la red no recuerda; son dos cosas distintas y el dibujo no debe
   confundirlas.
+
+## Paso 5 de la ruta de D24 — la inspección y el resumen de la suma
+
+- **D56** — La divergencia por razón entre épocas solo cuenta si la pérdida
+  nueva queda además por encima de la línea base del problema. Modifica D11 y se
+  aparta de la especificación §7. En el barrido, ocho de diez IRNN con T=25 se
+  marcaron como divergentes al rebotar de 1e-4 a 1e-3 después de resolver el
+  problema: una red que salta pero sigue mejor que la línea base está rebotando,
+  no divergiendo, y marcarla la deja en rojo y sin entrenar en un panel donde de
+  hecho había ganado. El umbral de pérdida mínima no basta: con él, ese salto
+  pasaba igual.
+- **D57** — El panel de una muestra tiene un selector de tres vistas de la misma
+  muestra: la matriz de memoria, el estado por unidad y las compuertas. Cada
+  vista usa el panel entero, y la de compuertas solo existe cuando una de las
+  dos redes es LSTM. Las tres comparten el eje de los pasos en horizontal y
+  señalan debajo las dos marcas, así que una columna es el mismo paso en las
+  tres.
+- **D58** — El estado y las compuertas se calculan en cada época, en el hilo
+  visual y en el mismo paquete que la sonda, para la muestra elegida, y se ven
+  en vivo mientras el par entrena. Solo la matriz de memoria es a petición y en
+  reposo, porque cuesta de uno a diez segundos; el estado y las compuertas no
+  derivan nada y son baratos. La muestra se puede cambiar en cualquier momento:
+  al cambiarla se pide además la época actual, para que el cambio se vea sin
+  esperar a la época siguiente.
+- **D59** — Las compuertas y el estado se muestran por unidad, como mapas de
+  unidad contra paso, y nunca promediados. En el arnés de §2.6 la media de la
+  compuerta de olvido de la LSTM entrenada fue 0.59, que leída sola diría que la
+  red olvida casi la mitad en cada paso, mientras la matriz de memoria mostraba
+  que casi no olvida: la media mezcla las unidades que guardan con las que no, y
+  las que guardan son unas pocas.
+- **D60** — En la suma, el resumen dice en qué época aprendió cada red: la
+  primera con pérdida de prueba por debajo de 0.05, el mismo criterio del
+  barrido. Se aparta de la especificación §6, que dice "superó la línea base":
+  en la suma las dos redes cruzan 1/6 en las primeras épocas al llegar a la
+  meseta de 1/6 - 1/(3T), y esa época no dice nada. El umbral está por debajo de
+  1/12, que es el error de recordar solo la marca cercana, así que bajar de ahí
+  exige haber usado las dos marcas.
+- **D61** — Las matrices de memoria no son cuadradas: vez y media más anchas que
+  altas, y con más alto que antes, porque la fila de abajo de la ventana pasa de
+  llevarse el 35 % del alto al 42 %. Con el área cuadrada los números del eje de
+  los pasos no caben y el dibujo queda pequeño; con la ventana en su tamaño
+  mínimo y T=100, la matriz pasa de 102 por 102 píxeles a 249 por 166. El nombre
+  de cada red va dentro de su propia matriz, en el triángulo vacío de arriba a
+  la derecha, donde no hay nada que tapar. Propuesta de Miguel.
+- **D62** — Las marcas numeradas del eje de los pasos son las que caben
+  rotuladas en el ancho del área, no una cada tantos pasos. Con T=100 en un área
+  estrecha, una cada diez salían pegadas y se leían como un solo número,
+  "102030405060708090100". Y el marco de cada vista se dibuja por fuera del
+  área y no encima: encima se comía la mitad de la primera y la última columna,
+  que con T=100 miden dos píxeles, y una marca en el primer paso o en el último
+  se quedaba sin verse.

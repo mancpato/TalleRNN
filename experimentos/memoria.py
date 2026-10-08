@@ -66,6 +66,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import config
 import datos
 import entrenamiento as ent
+import inspeccion
 import memoria as nucleo
 import modelos
 import sonda
@@ -437,46 +438,6 @@ def dibujar(matriz: torch.Tensor, marcas: list, titulo: str, pie: str,
 
 # ── Las compuertas de la LSTM ────────────────────────────────────────────────
 
-def compuertas_lstm(red: modelos.RedRecurrente,
-                    entrada: torch.Tensor) -> tuple:
-    """Las compuertas de entrada y de olvido de una LSTM en cada paso de una
-    muestra: dos tensores (T, unidades). No deriva nada.
-
-    `sonda.paso_lstm` devuelve solo la compuerta de salida, que es la que hace
-    falta para rehacer el estado oculto a partir de una celda cambiada; aquí
-    hacen falta las otras dos. Se calculan con la misma fórmula y los mismos
-    pesos de la capa, no con una copia. El orden de las cuatro compuertas en los
-    pesos de PyTorch es entrada, olvido, candidato y salida.
-
-    Lo que miden. La compuerta de olvido dice qué fracción de la celda sobrevive
-    de un paso al siguiente, así que su media sobre las unidades y los pasos dice
-    cuánto conserva la red; la de entrada dice cuánto de lo que acaba de llegar
-    se escribe en la celda, y comparar su media en los pasos marcados contra los
-    no marcados dice si la red aprendió a escribir solo cuando importa."""
-    if red.tipo != modelos.TIPO_LSTM:
-        raise ValueError(f"solo la LSTM tiene compuertas; esta red es "
-                         f"{red.tipo!r}")
-    capa = red.recurrente
-    unidades = capa.hidden_size
-    x = red.entrada_recurrente(entrada.unsqueeze(0))
-    h = torch.zeros(1, unidades, dtype=x.dtype, device=x.device)
-    c = torch.zeros(1, unidades, dtype=x.dtype, device=x.device)
-    entradas, olvidos = [], []
-    with torch.no_grad():
-        for paso in range(x.shape[1]):
-            puertas = (x[:, paso, :] @ capa.weight_ih_l0.T + capa.bias_ih_l0
-                       + h @ capa.weight_hh_l0.T + capa.bias_hh_l0)
-            i = torch.sigmoid(puertas[:, :unidades])
-            f = torch.sigmoid(puertas[:, unidades:2 * unidades])
-            candidato = torch.tanh(puertas[:, 2 * unidades:3 * unidades])
-            o = torch.sigmoid(puertas[:, 3 * unidades:])
-            c = f * c + i * candidato
-            h = o * torch.tanh(c)
-            entradas.append(i[0])
-            olvidos.append(f[0])
-    return torch.stack(entradas).cpu(), torch.stack(olvidos).cpu()
-
-
 def correlacion_de_rangos(a: torch.Tensor, b: torch.Tensor) -> float:
     """La correlación de rangos de Spearman: el coeficiente de Pearson de los
     rangos de las dos series.
@@ -677,7 +638,7 @@ def _medir_compuertas(redes: dict, entradas: torch.Tensor,
         for muestra in range(MUESTRAS):
             x = entradas[muestra]
             marcas = nucleo.marcas_de(x)
-            compuerta_entrada, compuerta_olvido = compuertas_lstm(red, x)
+            compuerta_entrada, compuerta_olvido = inspeccion.compuertas_lstm(red, x)
             no_marcados = [s for s in range(x.shape[0]) if s not in marcas]
             print(f"   {momento:<10} {muestra:>7} "
                   f"{float(compuerta_olvido.mean()):>9.4f} "

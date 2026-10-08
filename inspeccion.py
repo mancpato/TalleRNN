@@ -1,0 +1,127 @@
+"""
+inspeccion.py — TalleRNN
+Lo que se ve por dentro de una red al pasarle una muestra: el estado de cada
+unidad en cada paso y, en la LSTM, las compuertas de entrada y de olvido.
+
+Para qué sirve cada cosa. El estado dice qué tiene la red en la cabeza en cada
+paso: en la suma, lo que hay que buscar es si alguna unidad sostiene un valor
+desde la primera marca hasta el final. Las compuertas dicen cómo lo hace: la de
+entrada, cuánto de lo que acaba de llegar se escribe en la celda, y la de olvido,
+qué fracción de la celda sobrevive de un paso al siguiente.
+
+Por unidad y nunca promediado, y es una decisión medida (D59). En el arnés de
+§2.6, la media de la compuerta de olvido de la LSTM entrenada fue 0.59, que
+leído solo diría que la red olvida casi la mitad en cada paso, mientras la matriz
+de memoria mostraba que casi no olvida. La media mezcla las unidades que guardan
+con las que no, y las que guardan son unas pocas.
+
+No deriva nada: aquí no hay gradientes. Eso lo hacen `sonda.py`, que mide hasta
+dónde llega la señal de error hacia atrás, y `memoria.py`, que mide cuánta
+información de cada entrada sigue presente en cada estado.
+
+Este módulo no entrena, no dibuja y no conoce la interfaz. El arnés
+`experimentos/memoria.py` importa de aquí las compuertas, que es donde se
+escribieron, para que no haya dos copias de la misma fórmula.
+"""
+
+import torch
+
+import modelos
+import sonda
+
+
+def estados_por_paso(red: modelos.RedRecurrente,
+                     entrada: torch.Tensor) -> dict:
+    """El estado de la red en cada paso de una muestra, por unidad.
+
+    Devuelve {"h": tensor (T, unidades), "c": tensor o None}, en la CPU y sin
+    gradientes. La celda solo existe en la LSTM.
+
+    La LSTM va por el paso escrito con las compuertas a la vista
+    (`sonda.paso_lstm`) y no por la capa de PyTorch llamada de una vez. No es por
+    la razón que obligó a escribir ese paso —aquí no se deriva nada—, sino
+    porque la capa completa devuelve la secuencia de estados ocultos pero no la
+    de celdas, y la celda es la mitad de lo que hay que ver. Que el paso escrito
+    calcula lo mismo que la capa lo comprueba el arnés de la sonda.
+
+    `entrada` es la secuencia de una muestra, (T, canales), tal como la red la
+    recibe; la incrustación del texto se aplica aquí dentro, igual que en el
+    entrenamiento."""
+    if entrada.dim() != 2:
+        raise ValueError(f"la entrada es la de una muestra, (T, canales); "
+                         f"llegó {tuple(entrada.shape)}")
+    with torch.no_grad():
+        x = red.entrada_recurrente(entrada.unsqueeze(0))
+        pasos = x.shape[1]
+        if red.tipo == modelos.TIPO_LSTM:
+            forma = (1, red.unidades)
+            h = torch.zeros(forma, dtype=x.dtype, device=x.device)
+            c = torch.zeros(forma, dtype=x.dtype, device=x.device)
+            ocultos, celdas = [], []
+            for paso in range(pasos):
+                h, c, _ = sonda.paso_lstm(red.recurrente, x[:, paso, :], h, c)
+                ocultos.append(h[0])
+                celdas.append(c[0])
+            return {"h": torch.stack(ocultos).cpu(),
+                    "c": torch.stack(celdas).cpu()}
+        secuencia, _ = red.recurrente(x)
+        return {"h": secuencia[0].cpu(), "c": None}
+
+
+def compuertas_lstm(red: modelos.RedRecurrente,
+                    entrada: torch.Tensor) -> dict:
+    """Las compuertas de entrada y de olvido de una LSTM en cada paso de una
+    muestra, por unidad.
+
+    Devuelve {"entrada": tensor (T, unidades), "olvido": tensor (T, unidades)},
+    en la CPU, con valores entre cero y uno porque son sigmoides. No deriva nada.
+
+    `sonda.paso_lstm` devuelve solo la compuerta de salida, que es la que hace
+    falta para rehacer el estado oculto a partir de una celda cambiada; aquí
+    hacen falta las otras dos. Se calculan con la misma fórmula y los mismos
+    pesos de la capa, no con una copia. El orden de las cuatro compuertas en los
+    pesos de PyTorch es entrada, olvido, candidato y salida."""
+    if red.tipo != modelos.TIPO_LSTM:
+        raise ValueError(f"solo la LSTM tiene compuertas; esta red es "
+                         f"{red.tipo!r}")
+    capa = red.recurrente
+    unidades = capa.hidden_size
+    with torch.no_grad():
+        x = red.entrada_recurrente(entrada.unsqueeze(0))
+        h = torch.zeros(1, unidades, dtype=x.dtype, device=x.device)
+        c = torch.zeros(1, unidades, dtype=x.dtype, device=x.device)
+        entradas, olvidos = [], []
+        for paso in range(x.shape[1]):
+            puertas = (x[:, paso, :] @ capa.weight_ih_l0.T + capa.bias_ih_l0
+                       + h @ capa.weight_hh_l0.T + capa.bias_hh_l0)
+            i = torch.sigmoid(puertas[:, :unidades])
+            f = torch.sigmoid(puertas[:, unidades:2 * unidades])
+            candidato = torch.tanh(puertas[:, 2 * unidades:3 * unidades])
+            o = torch.sigmoid(puertas[:, 3 * unidades:])
+            c = f * c + i * candidato
+            h = o * torch.tanh(c)
+            entradas.append(i[0])
+            olvidos.append(f[0])
+    return {"entrada": torch.stack(entradas).cpu(),
+            "olvido": torch.stack(olvidos).cpu()}
+
+
+def prediccion(red: modelos.RedRecurrente, entrada: torch.Tensor) -> float:
+    """Lo que la red predice para una muestra, como un solo número.
+
+    Es para la línea que caracteriza la muestra en pantalla: junto al objetivo,
+    dice de un vistazo cuánto se equivoca cada red en el caso que se está
+    mirando, que es más concreto que la pérdida media de todo el conjunto.
+
+    Vale para los problemas de una sola salida al final de la secuencia, que son
+    la suma, los paréntesis y las manchas. En el texto la salida es un valor por
+    símbolo del vocabulario y en cada paso, así que esto no sirve y habrá que
+    decidir qué se dice allí."""
+    with torch.no_grad():
+        salida = red(entrada.unsqueeze(0))
+    if salida.numel() != 1:
+        raise ValueError(
+            f"la predicción de una muestra es un número; la red devolvió "
+            f"{salida.numel()} valores, así que este problema necesita otra "
+            f"forma de decirlo")
+    return float(salida.reshape(-1)[0])

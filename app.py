@@ -30,6 +30,7 @@ vigente.
 import argparse
 import queue
 import random
+import statistics
 import threading
 import time
 import traceback
@@ -93,11 +94,21 @@ class EstadoMotor:
         # se calculó. Se borra al rehacer el par: una matriz de la corrida
         # anterior dibujaría una red que ya no existe.
         self.matriz = None
+        # El último paquete de la sonda que llegó, entero: trae el estado y las
+        # compuertas de la muestra, sus marcas, el objetivo y lo que cada red
+        # predice. Es lo que el panel de una muestra dibuja en vivo, y vive
+        # aparte de `filas_sonda` porque de aquello solo se guarda la sonda, que
+        # es lo que el mapa acumula época a época.
+        self.paquete = None
         # Qué muestra del lote de sonda se mira, y si hay un cálculo en marcha.
         self.muestra = 0
         self.matriz_pedida = False
 
         self.etiquetas = ("", "")
+        # Los parámetros de cada red y los segundos que tardó cada una de sus
+        # épocas, para el panel de resumen.
+        self.parametros = (0, 0)
+        self.tiempos = ([], [])
         self.recortes = ((False, 0.0), (False, 0.0))
         self.referencias = ()
         self.linea_base = 0.0
@@ -197,8 +208,12 @@ def cargar_par(entre_fases=None) -> None:
     motor.divergencias = {}
     motor.matriz = None
     motor.matriz_pedida = False
+    motor.paquete = None
     motor.filas_sonda = {}
     motor.etiquetas = tuple(e.etiqueta for e in motor.par.redes)
+    motor.parametros = tuple(modelos.contar_parametros(e.red)
+                             for e in motor.par.redes)
+    motor.tiempos = tuple([] for _ in motor.par.redes)
     motor.recortes = tuple((e.recorta, e.umbral) for e in motor.par.redes)
     motor.referencias = _referencias_del_problema()
     motor.linea_base = motor.par.linea_base_perdida
@@ -343,7 +358,7 @@ def _peticion(epoca: int) -> visualizador.PeticionVisual:
     entrada, objetivo = motor.lote_sonda
     return visualizador.PeticionVisual(
         epoca=epoca, problema=motor.problema, redes=tuple(entradas),
-        entrada=entrada, objetivo=objetivo,
+        entrada=entrada, objetivo=objetivo, muestra=motor.muestra,
         tamanio_vocabulario=vocabulario)
 
 
@@ -352,7 +367,8 @@ def _publicar_peticion(epoca: int, token: int) -> None:
     sola vez: la clave es (token, época) y se compara contra la última, así que
     un segundo intento con la misma clave no llega a la cola."""
     global _ultima_clave_publicada
-    clave = visualizador.ClaveVisual(token=token, epoca=epoca)
+    clave = visualizador.ClaveVisual(token=token, epoca=epoca,
+                                     muestra=motor.muestra)
     if clave == _ultima_clave_publicada:
         return
     _ultima_clave_publicada = clave
@@ -414,18 +430,27 @@ def pedir_matriz() -> bool:
 
 
 def fijar_muestra(indice: int) -> None:
-    """Cambia la muestra que la matriz mira y la recalcula si ya había una.
+    """Cambia la muestra que se inspecciona.
 
-    Se recalcula sola y no se espera a que se pulse el botón otra vez: la matriz
-    en pantalla es de otra muestra, así que dejarla ahí con el selector movido
-    sería enseñar una cosa y rotularla con otra. Si no había ninguna calculada,
-    cambiar de muestra no calcula nada: el primer cálculo lo pide el botón."""
+    Se puede cambiar en cualquier momento, también mientras el par entrena. Lo
+    que pasa entonces es distinto según la vista: el estado y las compuertas se
+    calculan en cada época, así que la época siguiente ya los trae de la muestra
+    nueva, y aquí se pide además la época actual para que el cambio se vea
+    enseguida en reposo. La matriz de memoria solo se recalcula si ya había una,
+    porque el primer cálculo lo pide el botón (D58).
+
+    Si al llegar el paquete la muestra ya no es esta, quien lo recibe pide otro;
+    ver `procesar_paquetes`."""
     entradas, _ = motor.lote_sonda if motor.lote_sonda else (None, None)
     if entradas is None or not 0 <= indice < entradas.shape[0]:
         return
     if indice == motor.muestra:
         return
     motor.muestra = indice
+    # La época actual con la muestra nueva, para que el estado y las compuertas
+    # no esperen a la época siguiente.
+    epoca = max(0, len(motor.par.redes[0].copias) - 1) if motor.par else 0
+    _publicar_peticion(epoca, estados.app.token_visual)
     if motor.matriz is not None:
         pedir_matriz()
 
@@ -456,14 +481,16 @@ def _bucle_entrenamiento(evento_parada: threading.Event, token: int) -> None:
                 return
 
             antes = [estado.estado for estado in motor.par.redes]
+            inicio = time.perf_counter()
             entrenamiento.avanzar_epoca(motor.par)
+            segundos = time.perf_counter() - inicio
             epoca = motor.par.epoca
 
             cifras = tuple(
                 (indice, estado.historial[-1])
                 for indice, estado in enumerate(motor.par.redes)
                 if len(estado.historial) == epoca)
-            cola_eventos.put(("epoca_fin", epoca, cifras))
+            cola_eventos.put(("epoca_fin", epoca, cifras, segundos))
 
             for indice, estado in enumerate(motor.par.redes):
                 if (antes[indice] == config.ESTADO_ACTIVA
@@ -616,10 +643,15 @@ def _drenar_eventos() -> None:
             return
 
         if evento[0] == "epoca_fin":
-            _, epoca, cifras = evento
+            _, epoca, cifras, segundos = evento
             estados.app.epoca = epoca
             for indice, numeros in cifras:
                 motor.series[indice].append(numeros)
+                # El tiempo es el de la época del PAR, no el de cada red por
+                # separado: el bucle las entrena una tras otra y no las
+                # cronometra por dentro. Se reparte entre las que corrieron, que
+                # es lo que el panel puede decir sin medir de nuevo.
+                motor.tiempos[indice].append(segundos / max(1, len(cifras)))
             _imprimir_epoca(epoca, cifras)
         elif evento[0] == "divergio":
             _, indice, etiqueta, motivo = evento
@@ -733,8 +765,24 @@ def procesar_paquetes() -> None:
         if isinstance(paquete, visualizador.PaqueteMatriz):
             motor.matriz = paquete
             motor.matriz_pedida = False
+            # El aviso de que se estaba calculando ya no es cierto: la matriz
+            # está aquí. Dejarlo caducar solo lo mantenía en pantalla unos
+            # segundos después de que el dibujo apareciera.
+            if estados.app.aviso_texto == estados.MSG_CALCULANDO_MATRIZ:
+                estados.app.aviso_texto = ""
+                estados.app.aviso_hasta = 0.0
+            if paquete.muestra != motor.muestra:
+                # El alumno movió el selector mientras esto se calculaba. Lo que
+                # llegó ya no es lo que se está mirando, así que se pide otra.
+                pedir_matriz()
             continue
         motor.filas_sonda[paquete.epoca] = paquete.resultados
+        # El paquete entero solo se guarda si es de la muestra que se está
+        # mirando: si el alumno movió el selector mientras venía, el estado y
+        # las compuertas que trae son de otra muestra, y la petición de la
+        # muestra nueva ya está en camino.
+        if paquete.muestra == motor.muestra:
+            motor.paquete = paquete
 
 
 # ── Lo que la interfaz pregunta ──────────────────────────────────────────────
@@ -779,6 +827,65 @@ def texto_estado() -> str:
             partes.append(f"{etiqueta}: prueba "
                           f"{serie[-1]['perdida_prueba']:.4f}")
     return "   ·   ".join(partes)
+
+
+def texto_muestra() -> str:
+    """La línea que caracteriza la muestra que se está mirando: dónde están sus
+    dos marcas, qué suman y qué predice cada red con los pesos de la época que
+    se muestra.
+
+    Es más concreta que la pérdida media de todo el conjunto: dice en qué se
+    equivoca la red en el caso que el alumno tiene delante, y en la suma eso se
+    lee de un vistazo —si una red predice 1.0 siempre, está prediciendo la media
+    y no ha aprendido nada."""
+    paquete = motor.paquete
+    if paquete is None:
+        return ""
+    partes = [f"muestra {paquete.muestra}"]
+    if paquete.marcas:
+        partes.append("marcas en " + " y ".join(str(m + 1)
+                                                for m in paquete.marcas))
+    if paquete.objetivo is not None:
+        partes.append(f"suman {paquete.objetivo:.4f}")
+    for resultado in paquete.resultados:
+        if resultado.prediccion is None:
+            continue
+        partes.append(f"{resultado.etiqueta} predice "
+                      f"{resultado.prediccion:.4f}")
+    return "   ·   ".join(partes)
+
+
+def resumen_redes() -> list:
+    """Lo que el panel de resumen dice de cada red: su etiqueta, su estado, la
+    pérdida de prueba final, los parámetros totales, el tiempo por época y la
+    época en que aprendió.
+
+    Qué quiere decir que aprendió, y por qué no es "superó la línea base". En la
+    suma, las dos redes cruzan 1/6 en las primeras épocas al llegar a la meseta
+    de 1/6 - 1/(3T), que es sumar sin seleccionar: esa época no dice nada. Lo que
+    dice algo es cuándo la pérdida de prueba baja de 0.05, que está por debajo de
+    1/12 —el error de recordar solo la marca cercana— y por tanto exige haber
+    usado las dos marcas. Es el mismo criterio del barrido (D60)."""
+    salida = []
+    for indice, etiqueta in enumerate(motor.etiquetas):
+        serie = motor.series[indice]
+        aprendio = None
+        for cifras in serie:
+            if cifras["perdida_prueba"] < config.UMBRAL_APRENDE:
+                aprendio = cifras["epoca"]
+                break
+        divergio = indice in motor.divergencias
+        salida.append({
+            "etiqueta": etiqueta,
+            "divergio": divergio,
+            "motivo": motor.divergencias[indice][1] if divergio else "",
+            "perdida": serie[-1]["perdida_prueba"] if serie else None,
+            "parametros": motor.parametros[indice],
+            "segundos_epoca": (statistics.median(motor.tiempos[indice])
+                               if motor.tiempos[indice] else None),
+            "aprendio": aprendio,
+        })
+    return salida
 
 
 def filas_calculadas() -> int:

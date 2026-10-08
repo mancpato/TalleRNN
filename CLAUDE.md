@@ -37,6 +37,7 @@ ui.py             construcción de la interfaz y respuesta a controles
 visual.py         funciones puras de dibujo (paletas, geometría); sin torch ni dpg
 visualizador.py   hilo visual: redes desde la copia de pesos; paquete visual
 memoria.py        la matriz de memoria: qué entrada sigue presente en cada estado
+inspeccion.py     el estado y las compuertas de una muestra, paso a paso
 datos.py          los cuatro problemas como tensores, con sus líneas base
 modelos.py        RNN simple, LSTM, IRNN, salida, incrustación, conteo
 entrenamiento.py  bucle del par, divergencia, norma del gradiente, copia de pesos
@@ -55,8 +56,11 @@ datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
 - Sin DataLoader con procesos: los datos son tensores en memoria.
 - La sonda llama la capa paso a paso; nunca un hook sobre la salida de la
   capa completa.
-- El cálculo de la matriz de memoria está en `memoria.py` y solo ahí; el arnés
-  de `experimentos/` lo importa (D52).
+- El cálculo de la matriz de memoria está en `memoria.py` y solo ahí, y el del
+  estado y las compuertas en `inspeccion.py`; el arnés de `experimentos/` los
+  importa (D52).
+- El estado y las compuertas viajan en el paquete de cada época; solo la matriz
+  de memoria se pide a mano y en reposo (D58).
 - Problema, perilla, módulo y semilla solo cambian en reposo.
 - Las dos redes comparten datos, permutación por época y semilla; un
   módulo cambia una sola cosa entre ellas.
@@ -128,19 +132,15 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: hecho el paso 4 de la ruta de D24, sobre el commit `0af2244`.
-  La matriz de memoria se ve en el panel 3, a petición y para una muestra, con
-  las dos matrices lado a lado; y están aplicadas las tres decisiones que
-  salieron del barrido: el sesgo de la compuerta de olvido en uno (D48), sesenta
-  épocas en la suma (D49) y la GPU por omisión con la barra diciendo cuál se usa
-  (D50).
-- Lo siguiente: el paso 5, la inspección de la suma (§5.1 del plan) en el mismo
-  panel 3: el estado oculto de una muestra con sus dos marcas señaladas y la
-  compuerta de entrada de la LSTM.
-- Abierto: qué hacer con el detector de divergencia por razón entre épocas
-  (D11), que marca como divergentes ocho de diez IRNN con T=25 después de que
-  hayan resuelto el problema; y el módulo Recorte, que con las tres tasas
-  medidas no explota en ningún T porque en la suma el gradiente se desvanece al
-  crecer T en lugar de crecer. Las épocas de los otros tres problemas, su tasa
-  del descenso de gradiente y el umbral de recorte siguen provisionales en
-  `config.py`.
+- Dónde estamos: cerrado el hito 5 en su versión para la suma, sobre el commit
+  `6b91e40`. El panel de una muestra tiene sus tres vistas —matriz de memoria,
+  estado por unidad y compuertas de la LSTM—, el panel de resumen dice cómo acabó
+  cada red, y el detector de divergencia ya no marca a una red que rebota por
+  debajo de la línea base.
+- Lo siguiente: el paso 6 de la ruta de D24, los otros tres problemas uno por
+  uno, cada uno con sus mediciones (§2.2 y §2.4) y sus paneles. El primero pide
+  decidir con qué empezar.
+- Abierto: el módulo Recorte, que con las tres tasas medidas no explota en ningún
+  T porque en la suma el gradiente se desvanece al crecer T en lugar de crecer.
+  Las épocas de los otros tres problemas, su tasa del descenso de gradiente y el
+  umbral de recorte siguen provisionales en `config.py`.

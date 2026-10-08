@@ -412,7 +412,8 @@ def tabla_divergencias(crudo: dict, dispositivo: str, lineas: list) -> None:
                   f"{config.FACTOR_DIVERGENCIA_BASE * config.LINEA_BASE_SUMA:.4f}")
     lineas.append(f"  umbral de razón: {config.FACTOR_DIVERGENCIA_RATIO}x entre "
                   f"épocas, y solo si la pérdida pasa de "
-                  f"{config.PERDIDA_MINIMA_RATIO} (D11)")
+                  f"{config.PERDIDA_MINIMA_RATIO} (D11) Y queda por encima de "
+                  f"la línea base, {config.LINEA_BASE_SUMA:.4f} (D56)")
     lineas.append("=" * 78)
     lineas.append("  red        T  sem  ép.  detector                         "
                   "   entrenamiento      prueba")
