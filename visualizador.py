@@ -3,8 +3,9 @@ visualizador.py — TalleRNN
 El hilo visual y su canal de dos colas. Recibe una petición autocontenida con
 la copia de los pesos de las dos redes al final de una época, reconstruye cada
 red a partir de esa copia y le calcula la sonda del gradiente paso a paso
-(`sonda.py`). Devuelve un paquete por su cola; quien lo aplica es el hilo
-principal.
+(`sonda.py`), el estado y las compuertas de una muestra (`inspeccion.py`) y el
+espectro de su matriz recurrente (`espectro.py`). Devuelve un paquete por su
+cola; quien lo aplica es el hilo principal.
 
 Por qué la petición es autocontenida y no una referencia al par. Este archivo
 no importa `app` ni `estados`, así que no puede leer el par que está
@@ -35,6 +36,7 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
+import espectro
 import inspeccion
 import memoria
 import modelos
@@ -142,7 +144,13 @@ class ResultadoRed(NamedTuple):
     cruza la frontera sin arrastrar PyTorch, y quien lo dibuja no tiene que
     importar torch para leerlo. Es `None` cuando esa red no tenía copia en esta
     época o cuando el cálculo falló, y para distinguir los dos casos está
-    `error`."""
+    `error`.
+
+    `espectro` lleva los eigenvalores de la matriz recurrente y su mayor valor
+    singular (`espectro.py`), y viaja en el mismo paquete que el estado y las
+    compuertas por la misma razón: es barato y así la vista se ve en vivo (D58).
+    Es `None` cuando la red no tiene una sola matriz recurrente, que es el caso
+    de la LSTM, y eso no es un error: es que la vista no existe para ella."""
     indice:     int
     etiqueta:   str
     sonda:      Optional[dict]
@@ -150,6 +158,7 @@ class ResultadoRed(NamedTuple):
     estado:     Optional[dict] = None
     compuertas: Optional[dict] = None
     prediccion: Optional[float] = None
+    espectro:   Optional[dict] = None
 
 
 class PaqueteVisual(NamedTuple):
@@ -293,7 +302,8 @@ def calcular_paquete(peticion: PeticionVisual) -> PaqueteVisual:
                        for clave, v in resultado.items()},
                 error=None,
                 estado=_a_numeros(estado), compuertas=_a_numeros(compuertas),
-                prediccion=inspeccion.prediccion(red, x)))
+                prediccion=inspeccion.prediccion(red, x),
+                espectro=espectro.espectro_de_la_red(red)))
         except Exception as e:
             print(f"[visual] época {peticion.epoca}, red {entrada.etiqueta}: "
                   f"sin sonda por error — {e!r}")

@@ -358,8 +358,15 @@ PISO_ESCALA_LOG = 1e-12
 # Texto: tamaño de las etiquetas y de los rótulos, y cuánto mide un carácter a
 # ese tamaño. El ancho y el alto están medidos a este tamaño y solo a éste; a
 # cualquier otro, centrar y alinear las etiquetas deja de tener fundamento.
+# La fuente por omisión de Dear PyGui es de paso fijo y mide 7 píxeles por
+# carácter a este tamaño. Está medido con `get_text_size` y no estimado: antes
+# aquí había un 6.0 heredado de TalleCNN, y con él todo lo que se centra o se
+# alinea por la derecha se calculaba un 14 % más estrecho de lo que ocupa. Eso
+# es lo que hacía que, con la ventana en su tamaño mínimo, el título del mapa
+# de gradiente se metiera debajo de su leyenda y el de la gráfica del gradiente
+# debajo del rótulo del umbral de recorte.
 TAM_TEXTO_ROTULO = 13
-ANCHO_CHAR_ROTULO = 6.0
+ANCHO_CHAR_ROTULO = 7.0
 ALTO_LINEA_ROTULO = 14
 SEPARACION_ETIQUETA_EJE = 5
 DECIMALES_ETIQUETA_Y = 3
@@ -516,7 +523,12 @@ MARGEN_IZQ_PANEL3 = 44
 MARGEN_DER_PANEL3 = 12
 MARGEN_SUP_PANEL3 = 34      # el título y la leyenda de la escala; el nombre
                             # de cada red va dentro de su propio dibujo (D61)
-MARGEN_INF_PANEL3 = 20
+# Debajo del área caben dos filas: las marcas numeradas del eje de los pasos y,
+# bajo ellas, la línea que dice qué es cada eje. Antes eran 20 px, que no daban
+# ni para las marcas: la línea de los ejes se dibujaba fuera de la lista y, como
+# el panel no tiene barra de desplazamiento, se recortaba sin aviso. Eso es lo
+# que Miguel no encontraba en pantalla.
+MARGEN_INF_PANEL3 = 42
 SEPARACION_MATRICES = 34    # píxeles entre la matriz de la izquierda y la otra
 
 # El rango de la escala de color, en log10 del valor de la matriz. Es común a
@@ -552,8 +564,11 @@ TITULO_PANEL3_MATRIZ = "matriz de memoria · {estado} · pesos de la época {epo
 TEXTO_BOTON_MATRIZ = "Calcular la matriz"
 TEXTO_PANEL3_SIN_MATRIZ = "pulsa «Calcular la matriz» con el par detenido"
 TEXTO_PANEL3_CALCULANDO = "calculando la matriz de memoria..."
-TEXTO_EJE_ENTRADA = "paso de la entrada (s)"
-TEXTO_EJE_ESTADO = "estado (t)"
+# Qué es cada eje de una vista, en una sola línea bajo el área. Los dos ejes van
+# en la misma línea y no uno en cada borde: el nombre del eje vertical, escrito
+# en vertical, pediría una letra por renglón —Dear PyGui no rota el texto— y de
+# lado no cabe en el margen izquierdo, que mide lo que miden tres dígitos.
+TEXTO_EJES_MATRIZ = "columnas: paso de la entrada (s)   ·   filas: estado (t)"
 
 # Cuántas muestras tiene el lote de la sonda, que es también entre cuántas elige
 # el selector de la matriz de memoria. Es el valor por omisión de
@@ -599,4 +614,146 @@ PROPORCION_MATRIZ = 1.5
 TITULO_PANEL3_ESTADO = "estado de cada unidad en cada paso · {estado} · época {epoca}"
 TITULO_PANEL3_COMPUERTAS = "compuertas de {red}, por unidad y paso · época {epoca}"
 TEXTO_PANEL3_SIN_EPOCA = "sin épocas todavía"
-TEXTO_EJE_PASO_UNIDAD = "paso (t), una fila por unidad"
+TEXTO_EJES_UNIDADES = "columnas: paso (t)   ·   filas: una por unidad"
+
+# ── La vista de los eigenvalores ────────────────────────────────────────────
+# El panel de resumen lleva, debajo de su tabla, un plano complejo por red con
+# los eigenvalores de su matriz recurrente y un círculo punteado de radio igual
+# a su mayor valor singular. Solo donde ninguna de las dos redes es LSTM, es
+# decir en los módulos Inicialización y Recorte: la LSTM no tiene una sola
+# matriz que gobierne su memoria, así que en Celda el panel queda como estaba.
+
+# Hasta dónde llega el plano: `RADIO_PLANO_ESPECTRO` unidades del eje real y del
+# imaginario desde el cero hasta el borde. Es fijo y el mismo en los dos planos,
+# así que el círculo unitario mide lo mismo en los dos y no cambia durante la
+# corrida: una nube que se abre al entrenar se ve abrirse, en lugar de quedarse
+# quieta mientras el eje se estira detrás de ella. Con 1.6 caben el círculo
+# unitario, el mayor valor singular de la inicialización por omisión de PyTorch
+# —entre 1.05 y 1.19 en una matriz de 64 por 64— y bastante margen por encima;
+# lo que se salga se marca en el borde y no desaparece, como en el panel de
+# curvas (D37).
+RADIO_PLANO_ESPECTRO = 1.6
+
+# Márgenes del área de dibujo del panel de resumen. Arriba cabe una fila de
+# texto, la leyenda de las tres marcas; abajo cuatro, que son el nombre de cada
+# red, la época de sus pesos y sus dos cifras.
+MARGEN_IZQ_PANEL4 = 8
+MARGEN_DER_PANEL4 = 8
+MARGEN_SUP_PANEL4 = 18
+MARGEN_INF_PANEL4 = 60
+SEPARACION_PLANOS = 24
+
+# Por debajo de este lado un plano no es un dibujo pequeño: es un dibujo que no
+# se puede leer. Cuando no se llega, se dibujan solo las cifras.
+LADO_MINIMO_PLANO = 40
+
+# Lo que la zona de avisos ocupa al pie del panel de resumen. Se descuenta
+# siempre y no solo cuando hay un aviso: la zona nace oculta y aparece durante
+# unos segundos, y un área que se encogiera al aparecer el aviso redibujaría los
+# dos planos más pequeños y los volvería a agrandar después.
+ALTO_ZONA_AVISO = 40
+
+# El reparto horizontal de las cifras: una columna de rótulos a la izquierda y
+# una por red. Los rótulos no se repiten por red, que es lo que no cabría en el
+# ancho del panel.
+ANCHO_ROTULO_ESPECTRO = 148
+ANCHO_COLUMNA_ESPECTRO = 134
+
+# Las dos marcas de un eigenvalor. El de la época cero va hueco y el de la época
+# actual lleno, los dos del color de su red: el color dice de qué red es y el
+# relleno de qué época, así que las dos cosas se leen a la vez sin una tercera
+# paleta.
+# El radio de un punto crece con el plano hasta este tope, y nunca baja del
+# mínimo. Fijo, un punto de dos píxeles y medio en un plano de cincuenta
+# convierte la nube de 64 eigenvalores de la RNN simple en una mancha sin
+# textura; el mismo punto en un plano de doscientos se pierde.
+RADIO_EIGENVALOR = 2.6
+RADIO_EIGENVALOR_CERO = 3.2
+RADIO_MINIMO_EIGENVALOR = 1.4
+DIVISOR_RADIO_EIGENVALOR = 34.0
+GROSOR_CIRCULO_UNITARIO = 1.0
+
+# El círculo unitario va continuo y gris, el del mayor valor singular punteado y
+# del color de su red. Son dos cosas distintas —uno es la frontera entre
+# apagarse y crecer a la larga, el otro cuánto puede estirar un solo paso— y
+# tienen que distinguirse sin consultar nada.
+COLOR_CIRCULO_UNITARIO = (150, 158, 166, 255)
+COLOR_EJES_PLANO = (215, 221, 227, 255)
+
+TEXTO_LEYENDA_EIG_CERO = "eigenvalores: época 0"
+TEXTO_LEYENDA_EIG_AHORA = "ahora"
+TEXTO_LEYENDA_SINGULAR = "mayor valor singular"
+TEXTO_ROTULO_MODULO = "mayor módulo"
+TEXTO_ROTULO_SINGULAR = "mayor valor singular"
+TEXTO_EPOCA_PESOS = "época {epoca}"
+TEXTO_CIFRA_ESPECTRO = "de {inicial:.3f} a {actual:.3f}"
+# Cuántos eigenvalores caen en el mismo punto, cuando son bastantes. La IRNN
+# empieza con los 64 en el uno y un punto solo se leería como uno.
+#
+# A partir de cinco y no a partir de dos. En la nube de la RNN simple hay
+# siempre parejas y tríos que se tocan, y rotularlos todos llena el plano de
+# "×2" y "×3" que no dicen nada: lo que hay que ver ahí es la forma de la nube.
+# Lo que la cuenta existe para decir es que un punto son muchos, y eso empieza a
+# ser verdad cuando son una fracción apreciable de las 64 unidades.
+MINIMO_CUMULO_ROTULADO = 5
+TEXTO_CUMULO = "×{cuenta}"
+TEXTO_PANEL4_SIN_ESPECTRO = "sin épocas todavía"
+TEXTO_PANEL4_SIN_SITIO = "la ventana es demasiado baja para los dos planos"
+
+# ── La muestra con que arranca el panel de una muestra ──────────────────────
+# La media de la suma de dos uniformes en [0, 1], que es lo que predice una red
+# que no aprendió nada, y cuánto tiene que alejarse de ella la suma de una
+# muestra para que valga como caso de arranque.
+#
+# Por qué no se arranca en la muestra cero. En la corrida de Miguel con T=100 y
+# semilla 42, la muestra cero suma 0.9992, casi la media, y la RNN simple —que
+# no aprendió y predice cerca de la media— acertaba con 1.058: la pantalla
+# enseñaba a las dos redes dando el resultado bueno por razones distintas. Con
+# la regla, la muestra de arranque es una en la que predecir la media se ve
+# mal. La cumple una de cada cuatro muestras del conjunto de prueba —el 25.1 %
+# con la semilla 42 y el 24.8 % con la 0—, aunque del lote de sonda, que son
+# las primeras 64, solo 9 y 10.
+MEDIA_SUMA = 1.0
+DISTANCIA_MUESTRA_INICIAL = 0.5
+
+# Ancho del selector de las tres vistas del panel de una muestra. Con 150 px el
+# nombre más largo se cortaba y se leía "compuertas de la L".
+ANCHO_SELECTOR_VISTA = 210
+
+# El rótulo del tiempo por época, que es el de la época del par y no el de cada
+# red: el bucle entrena las dos una tras otra dentro de la misma época y no las
+# cronometra por dentro.
+TEXTO_TIEMPO_EPOCA = "por época\ndel par"
+
+# Lo que se escribe donde iría un número que todavía no hay. Un guion corriente
+# y no una raya larga: la fuente por omisión de Dear PyGui no tiene la raya
+# —solo llega hasta el final del latín-1— y la dibuja como una interrogación,
+# que es lo que salía en la tabla del resumen antes de la primera época.
+TEXTO_SIN_DATO = "-"
+
+# ── La escala de la vista del estado ────────────────────────────────────────
+# El tope de la escala de color del estado, uno por estado y simétrico alrededor
+# del cero porque la paleta pone el blanco ahí. Es fijo durante la corrida y
+# común a las dos redes: antes seguía a los datos de cada época, así que el
+# mismo color significaba una cosa en la época 3 y otra en la 40, y una unidad
+# que crecía se veía igual de intensa todo el rato.
+#
+# De dónde salen los dos números. Medidos por Claude Code con un arnés
+# desechable, en la suma con T=100 y semilla 42, al final de las 60 épocas, en
+# los módulos Inicialización y Celda, sobre tres muestras de las que cumplen la
+# regla de arranque:
+#
+# - el estado oculto, 1.2. Es el mayor valor observado con holgura: la RNN
+#   simple y la LSTM lo tienen acotado por la tangente hiperbólica y nunca
+#   llegan a uno, y la IRNN, cuyo estado es ReLU y no está acotado, llega a
+#   1.206. Con este tope la IRNN satura del 0.02 al 1.61 % de sus valores según
+#   la muestra y las otras tres redes el 0.00 %, muy por debajo del 5 % que se
+#   fijó como límite.
+# - la celda de la LSTM, 8.0. No está acotada y llega a 7.26; satura del 0.00 al
+#   1.41 %.
+#
+# Lo que se ve con estos topes es que el estado de la IRNN es casi todo cero
+# —el 90 % de sus valores lo son, que es la mitad muerta del ReLU— con unas
+# pocas unidades llevando el valor, mientras que la RNN con tangente
+# hiperbólica reparte el suyo por casi todas.
+TOPE_ESTADO = {ESTADO_OCULTO: 1.2, ESTADO_CELDA: 8.0}

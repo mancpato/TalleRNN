@@ -38,6 +38,7 @@ import traceback
 import config
 import datos
 import entrenamiento
+import espectro
 import estados
 import memoria
 import modelos
@@ -105,10 +106,26 @@ class EstadoMotor:
         self.matriz_pedida = False
 
         self.etiquetas = ("", "")
-        # Los parámetros de cada red y los segundos que tardó cada una de sus
-        # épocas, para el panel de resumen.
+        # Los parámetros de cada red y los segundos que tardó cada época del
+        # PAR, para el panel de resumen. El tiempo es uno y no dos: el bucle
+        # entrena las dos redes una tras otra dentro de la misma época y no las
+        # cronometra por dentro, así que lo que se mide es la época del par.
+        # Antes se repartía entre las dos redes y la tabla lo escribía en las
+        # dos columnas, donde se leía como el tiempo de cada una.
         self.parametros = (0, 0)
-        self.tiempos = ([], [])
+        self.tiempos = []
+
+        # El espectro de la matriz recurrente de cada red: el de la época cero,
+        # que se queda fijo, y el último que llegó con su época. Son listas de
+        # dos, una entrada por red, con (época, espectro) o None.
+        #
+        # Por qué se guarda aparte y no se lee del paquete de la época. De la
+        # época en que una red diverge no se guarda copia de los pesos (D12),
+        # así que esa red no viene en el paquete y su espectro actual tiene que
+        # seguir siendo el de su última época válida; leyéndolo del último
+        # paquete, el plano de la red que divergió se quedaría vacío.
+        self.espectros = [None, None]
+        self.espectros_cero = [None, None]
         self.recortes = ((False, 0.0), (False, 0.0))
         self.referencias = ()
         self.linea_base = 0.0
@@ -213,7 +230,10 @@ def cargar_par(entre_fases=None) -> None:
     motor.etiquetas = tuple(e.etiqueta for e in motor.par.redes)
     motor.parametros = tuple(modelos.contar_parametros(e.red)
                              for e in motor.par.redes)
-    motor.tiempos = tuple([] for _ in motor.par.redes)
+    motor.tiempos = []
+    motor.espectros = [None for _ in motor.par.redes]
+    motor.espectros_cero = [None for _ in motor.par.redes]
+    motor.muestra = _muestra_inicial(motor.lote_sonda[1])
     motor.recortes = tuple((e.recorta, e.umbral) for e in motor.par.redes)
     motor.referencias = _referencias_del_problema()
     motor.linea_base = motor.par.linea_base_perdida
@@ -255,6 +275,34 @@ def _referencias_del_problema() -> tuple:
                 (datos.linea_base_suma_sin_marcas(motor.perilla),
                  config.TEXTO_LINEA_SIN_MARCAS))
     return ((motor.par.linea_base_perdida, ""),)
+
+
+def _muestra_inicial(objetivo) -> int:
+    """Con qué muestra del lote de sonda arranca el panel de una muestra.
+
+    La primera cuya suma se aleje de la media en más de
+    `config.DISTANCIA_MUESTRA_INICIAL`, y la muestra cero si ninguna lo hace.
+
+    Por qué no la cero. La red que no aprendió predice cerca de la media, así
+    que en una muestra que suma casi la media acierta: en la corrida de Miguel
+    con T=100 y semilla 42 la muestra cero suma 0.9992 y la RNN simple, que no
+    había aprendido nada, respondía 1.058. El panel enseñaba a las dos redes
+    dando casi el resultado bueno y la diferencia que tiene que enseñar no se
+    veía. Con la regla, el panel arranca en un caso donde predecir la media se
+    ve mal. La cumple una de cada cuatro muestras del conjunto de prueba —el
+    25.1 % con la semilla 42 y el 24.8 % con la 0—, aunque del lote de sonda,
+    que son las primeras 64, solo 9 y 10.
+
+    Vale para la suma, que es el problema que hay. Los otros tres entran con sus
+    paneles y cada uno decidirá qué muestra le sirve de arranque; hasta entonces
+    arrancan en la cero, que es lo que hacía esto antes de existir."""
+    if motor.problema != "suma" or objetivo is None or objetivo.dim() != 1:
+        return 0
+    for indice in range(objetivo.shape[0]):
+        if abs(float(objetivo[indice]) - config.MEDIA_SUMA) > \
+                config.DISTANCIA_MUESTRA_INICIAL:
+            return indice
+    return 0
 
 
 def arrancar(entre_fases=None) -> None:
@@ -647,11 +695,9 @@ def _drenar_eventos() -> None:
             estados.app.epoca = epoca
             for indice, numeros in cifras:
                 motor.series[indice].append(numeros)
-                # El tiempo es el de la época del PAR, no el de cada red por
-                # separado: el bucle las entrena una tras otra y no las
-                # cronometra por dentro. Se reparte entre las que corrieron, que
-                # es lo que el panel puede decir sin medir de nuevo.
-                motor.tiempos[indice].append(segundos / max(1, len(cifras)))
+            # El tiempo se guarda una vez y sin repartir: es el de la época del
+            # par, que es lo único que el hilo mide.
+            motor.tiempos.append(segundos)
             _imprimir_epoca(epoca, cifras)
         elif evento[0] == "divergio":
             _, indice, etiqueta, motivo = evento
@@ -777,6 +823,7 @@ def procesar_paquetes() -> None:
                 pedir_matriz()
             continue
         motor.filas_sonda[paquete.epoca] = paquete.resultados
+        _guardar_espectros(paquete)
         # El paquete entero solo se guarda si es de la muestra que se está
         # mirando: si el alumno movió el selector mientras venía, el estado y
         # las compuertas que trae son de otra muestra, y la petición de la
@@ -855,10 +902,83 @@ def texto_muestra() -> str:
     return "   ·   ".join(partes)
 
 
+def _guardar_espectros(paquete) -> None:
+    """Guarda el espectro de cada red que venga en un paquete de la sonda: el de
+    la época cero aparte, porque la vista lo dibuja junto al actual durante toda
+    la corrida.
+
+    Solo se adelanta, nunca se retrocede. El hilo visual atiende las peticiones
+    en orden, pero cambiar de muestra en reposo vuelve a pedir la época que ya
+    está dibujada, y ese paquete llega con la misma época: comparar evita que un
+    paquete repetido o tardío sustituya el espectro de una época posterior."""
+    for resultado in paquete.resultados:
+        if resultado.espectro is None:
+            continue
+        indice = resultado.indice
+        if paquete.epoca == 0:
+            motor.espectros_cero[indice] = (0, resultado.espectro)
+        guardado = motor.espectros[indice]
+        if guardado is None or paquete.epoca >= guardado[0]:
+            motor.espectros[indice] = (paquete.epoca, resultado.espectro)
+
+
+def hay_vista_de_espectro() -> bool:
+    """¿Existe la vista de los eigenvalores en el módulo cargado?
+
+    Existe donde las dos redes tienen una sola matriz recurrente, que son los
+    módulos Inicialización y Recorte. En Celda no: la LSTM guarda sus pesos
+    recurrentes como las cuatro compuertas apiladas y ninguna de las cuatro
+    gobierna sola lo que la celda conserva, así que no hay una matriz cuyos
+    eigenvalores digan lo que la vista dice.
+
+    Se decide por el tipo de celda de las dos redes y no por si ya llegó un
+    espectro: así la respuesta es la misma desde que el par se carga, y el panel
+    no cambia de forma en el primer fotograma que recibe un paquete."""
+    if motor.par is None:
+        return False
+    return all(espectro.tiene_espectro(e.red.tipo) for e in motor.par.redes)
+
+
+def espectros_para_dibujar() -> list:
+    """Lo que la vista de los eigenvalores necesita de cada red: su etiqueta, de
+    qué época son los pesos que se dibujan, y los dos espectros, el de la época
+    cero y el de esa época.
+
+    Una entrada por red y en el orden del par, con los espectros en None
+    mientras no haya llegado el paquete que los trae. La época es la de la red y
+    no la del par: si una red divergió, su espectro actual es el de su última
+    época válida (D12), y la vista tiene que decir cuál es."""
+    salida = []
+    for indice, etiqueta in enumerate(motor.etiquetas):
+        actual = motor.espectros[indice]
+        cero = motor.espectros_cero[indice]
+        salida.append({
+            "etiqueta": etiqueta,
+            "epoca": actual[0] if actual else None,
+            "inicial": cero[1] if cero else None,
+            "actual": actual[1] if actual else None,
+            "divergio": indice in motor.divergencias,
+        })
+    return salida
+
+
+def texto_tiempo_epoca() -> str:
+    """Lo que tarda una época del par, como mediana de las corridas.
+
+    Del par y no de cada red: el bucle entrena las dos una tras otra dentro de
+    la misma época y no las cronometra por dentro, así que un tiempo por red
+    sería el del par repartido, y escrito en las dos columnas de la tabla se
+    leía como el de cada una."""
+    if not motor.tiempos:
+        return config.TEXTO_SIN_DATO
+    return f"{statistics.median(motor.tiempos):.2f} s"
+
+
 def resumen_redes() -> list:
     """Lo que el panel de resumen dice de cada red: su etiqueta, su estado, la
-    pérdida de prueba final, los parámetros totales, el tiempo por época y la
-    época en que aprendió.
+    pérdida de prueba final, los parámetros totales y la época en que aprendió.
+    El tiempo por época no está aquí porque no es de cada red sino del par; lo
+    da `texto_tiempo_epoca`.
 
     Qué quiere decir que aprendió, y por qué no es "superó la línea base". En la
     suma, las dos redes cruzan 1/6 en las primeras épocas al llegar a la meseta
@@ -881,8 +1001,6 @@ def resumen_redes() -> list:
             "motivo": motor.divergencias[indice][1] if divergio else "",
             "perdida": serie[-1]["perdida_prueba"] if serie else None,
             "parametros": motor.parametros[indice],
-            "segundos_epoca": (statistics.median(motor.tiempos[indice])
-                               if motor.tiempos[indice] else None),
             "aprendio": aprendio,
         })
     return salida

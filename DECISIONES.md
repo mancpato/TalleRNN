@@ -372,3 +372,68 @@ poda.
   área y no encima: encima se comía la mitad de la primera y la última columna,
   que con T=100 miden dos píxeles, y una marca en el primer paso o en el último
   se quedaba sin verse.
+
+## Paso 6 de la ruta de D24 — los eigenvalores de la matriz recurrente
+
+- **D63** — La ruta de D24 lleva dos pasos más antes de los otros tres
+  problemas: el 6 es la vista de los eigenvalores y las correcciones de lo que
+  se vio en pantalla del paso 5; el 7, el recorrido de Miguel por la suma en los
+  tres módulos, con T pequeña y grande. Después, paréntesis, manchas y texto.
+- **D64** — La vista de los eigenvalores va en el panel de resumen y no en el de
+  una muestra, como decía la especificación §6. El de una muestra es eso, de una
+  muestra (D51), y los eigenvalores son de los pesos; en el de resumen se ven a
+  la vez que el factor por paso del panel del gradiente.
+- **D65** — La vista existe también en el módulo Recorte, que la especificación
+  no menciona: sus dos redes son RNN simples y parten de los mismos pesos (D9),
+  así que en la época cero los dos planos son el mismo y lo que el alumno ve es
+  cómo los separa el recorte. En Celda no existe, porque la LSTM no tiene una
+  sola matriz que gobierne su memoria: sus pesos recurrentes son las cuatro
+  compuertas apiladas y lo que conserva la celda lo decide la compuerta de
+  olvido, multiplicando elemento a elemento.
+- **D66** — En Inicialización la vista compara solo la RNN simple por omisión
+  contra la IRNN, como la especificación. Se descartó agregar la pareja LSTM con
+  sesgo de olvido por omisión contra LSTM con sesgo uno: pide un selector de
+  pareja, los eigenvalores no la explican —la LSTM no tiene una sola matriz— y
+  su contraste en una sola corrida es débil.
+- **D67** — El mayor valor singular se dibuja como círculo punteado y no solo
+  como cifra. Todos los eigenvalores caen dentro de él, y la distancia entre la
+  nube y ese círculo es lo que explica la página de BasicRNA: la matriz puede
+  estirar en un paso y apagarse a la larga. Con la inicialización por omisión de
+  PyTorch y 64 unidades, el círculo queda fuera del unitario y la nube dentro de
+  los dos; en la IRNN los tres coinciden.
+- **D68** — La vista no lleva frase que explique los eigenvalores ni los valores
+  singulares; la frase de la especificación §3.2 no entra. Los explica BasicRNA y
+  TalleRNN solo los muestra. Sí lleva una leyenda con una muestra de cada marca
+  —círculo hueco, punto lleno y línea punteada—, porque sin ella las tres no se
+  distinguen.
+- **D69** — El panel de una muestra arranca en la primera muestra del lote de
+  sonda cuya suma se aleje de uno en más de 0.5. La muestra cero de la suma con
+  T=100 y semilla 42 suma 0.9992, casi la media, y la RNN simple —que no
+  aprendió y predice cerca de la media— acertaba con 1.058: el panel enseñaba a
+  las dos redes dando casi el resultado bueno. Medido por Claude Code: la regla
+  la cumple el 25 % del conjunto de prueba, pero solo 9 de las 64 muestras del
+  lote de sonda con la semilla 42 y 10 con la semilla 0; con las dos, la muestra
+  de arranque es la 1 (suma 0.4352) y la 0 (suma 0.4140).
+- **D70** — La escala de la vista del estado es fija durante la corrida, común a
+  las dos redes y distinta para cada estado: ±1.2 para el oculto y ±8 para la
+  celda de la LSTM. Antes seguía a los datos de cada época, así que el mismo
+  color significaba una cosa en la época 3 y otra en la 40 y una unidad que
+  crecía se veía igual de intensa todo el rato. Medido por Claude Code con un
+  arnés desechable, en la suma con T=100 y semilla 42, al final de las 60
+  épocas, en Inicialización y en Celda, sobre tres muestras: con el tope 1.2 la
+  IRNN satura del 0.02 al 1.61 % de los valores del estado oculto según la
+  muestra —su estado es ReLU y llega a 1.206— y las otras tres redes el 0.00 %;
+  con el tope 8 la celda de la LSTM satura del 0.00 al 1.41 %. El límite que se
+  fijó antes de medir era el 5 %.
+- **D71** — El tiempo por época se escribe una vez y no por red: es el de la
+  época del par. El bucle entrena las dos redes una tras otra dentro de la misma
+  época y no las cronometra por dentro, así que la fila por red escribía dos
+  veces el mismo número —la mitad del tiempo del par en cada columna— y en las
+  tres capturas de Miguel las dos columnas decían 0.22 s.
+- **D72** — Las tres vistas del panel de una muestra dicen qué es cada eje, en
+  una línea bajo las marcas numeradas del eje de los pasos y con los dos ejes en
+  la misma línea. En vertical no cabe: Dear PyGui no rota el texto, y el nombre
+  del eje vertical de lado no entra en el margen izquierdo, que mide lo que
+  miden tres dígitos. La línea cuesta 22 píxeles de margen inferior, y eso
+  modifica las cifras de D61: con la ventana en su tamaño mínimo y T=100 la
+  matriz de memoria pasa de 198 por 132 píxeles a 165 por 110.

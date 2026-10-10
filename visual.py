@@ -582,33 +582,6 @@ def y_de_fila(area: AreaGrafica, epoca: int, filas: int) -> float:
     return area.y0 + (epoca + 0.5) * (area.y1 - area.y0) / filas
 
 
-def dos_areas_cuadradas(ancho: int, alto: int) -> tuple:
-    """Las dos áreas de la matriz de memoria, lado a lado y cuadradas.
-
-    Cuadradas porque los dos ejes son el mismo paso de la secuencia: con un área
-    más ancha que alta, la diagonal —que es donde la entrada acaba de ocurrir— no
-    saldría a cuarenta y cinco grados y el triángulo vacío se vería torcido.
-
-    El lado es el menor de los dos que caben, así que las dos matrices se dibujan
-    al mismo tamaño y el color de una celda de la izquierda se compara con el de
-    la de la derecha sin corregir nada. Lanza RuntimeError si no caben."""
-    disponible_ancho = (ancho - config.MARGEN_IZQ_PANEL3
-                        - config.MARGEN_DER_PANEL3
-                        - config.SEPARACION_MATRICES)
-    disponible_alto = (alto - config.MARGEN_SUP_PANEL3
-                       - config.MARGEN_INF_PANEL3)
-    lado = min(disponible_ancho // 2, disponible_alto)
-    if lado <= 0:
-        raise RuntimeError(
-            f"las dos matrices no caben en una lista de {ancho}×{alto} px: "
-            f"quedaría un lado de {lado} px")
-    x0 = config.MARGEN_IZQ_PANEL3
-    y0 = config.MARGEN_SUP_PANEL3
-    return (AreaGrafica(x0, y0, x0 + lado, y0 + lado),
-            AreaGrafica(x0 + lado + config.SEPARACION_MATRICES, y0,
-                        x0 + 2 * lado + config.SEPARACION_MATRICES, y0 + lado))
-
-
 def matriz_a_rgba(filas, piso: float, techo: float, lado_textura: int):
     """Convierte la matriz de memoria en los píxeles de su textura.
 
@@ -734,24 +707,6 @@ def mapa_valores_a_rgba(filas, minimo: float, maximo: float, ancho: int,
     return celdas[renglones[:, None], columnas[None, :]]
 
 
-def rango_simetrico(filas, minimo_absoluto: float = 1.0) -> tuple:
-    """El rango de la vista del estado: simétrico alrededor del cero, con un
-    mínimo.
-
-    Simétrico porque la paleta del estado pone el blanco en el cero, y un rango
-    torcido movería el blanco a otro valor: una unidad en cero se vería
-    coloreada. El mínimo de uno es el recorrido de la tangente hiperbólica, así
-    que el estado oculto se dibuja casi siempre contra ±1 y dos épocas se
-    comparan entre sí; la celda de la LSTM no está acotada y ahí el rango crece
-    con los datos."""
-    tope = minimo_absoluto
-    for fila in filas or ():
-        for valor in fila:
-            if math.isfinite(valor):
-                tope = max(tope, abs(valor))
-    return -tope, tope
-
-
 def dos_areas_lado_a_lado(ancho: int, alto: int, proporcion=None) -> tuple:
     """Las dos áreas de una vista del panel de una muestra, lado a lado y del
     mismo tamaño.
@@ -784,3 +739,139 @@ def dos_areas_lado_a_lado(ancho: int, alto: int, proporcion=None) -> tuple:
             AreaGrafica(x0 + lado_x + config.SEPARACION_MATRICES, y0,
                         x0 + 2 * lado_x + config.SEPARACION_MATRICES,
                         y0 + lado_y))
+
+
+# ── El plano de los eigenvalores ─────────────────────────────────────────────
+#
+# El plano es cuadrado y su escala es fija: el círculo unitario mide lo mismo en
+# los dos planos y no cambia durante la corrida, así que una nube que se abre al
+# entrenar se ve abrirse en lugar de quedarse quieta mientras el eje se estira.
+# Lo que se sale del área se marca en el borde y no desaparece, como la pérdida
+# que se sale por arriba en el panel de curvas (D37).
+
+
+def dos_planos_lado_a_lado(ancho: int, alto: int) -> tuple:
+    """Los dos planos complejos del panel de resumen, lado a lado y cuadrados.
+
+    Cuadrados porque los dos ejes son las dos partes del mismo número complejo:
+    con un área más ancha que alta el círculo unitario saldría elipse y la
+    distancia al círculo sería una cosa distinta en cada dirección.
+
+    El lado es el menor de los dos que caben y los dos planos miden lo mismo,
+    así que un eigenvalor de la izquierda y uno de la derecha se comparan sin
+    corregir nada. El par queda centrado en el ancho disponible: cuando lo que
+    limita es el alto, los dos planos juntos son más estrechos que el panel y
+    pegados a la izquierda se leerían como si faltara algo a su derecha.
+
+    Encima de los planos cabe una fila de texto, la leyenda de las tres marcas, y
+    debajo cuatro: el nombre de cada red, la época de sus pesos y sus dos
+    cifras. Eso es lo que descuentan los márgenes. Lanza RuntimeError
+    si el lado que queda no llega al mínimo: un plano de veinte píxeles no es un
+    dibujo pequeño, es un dibujo que no se puede leer, y quien llama dibuja
+    entonces solo las cifras."""
+    disponible_ancho = (ancho - config.MARGEN_IZQ_PANEL4
+                        - config.MARGEN_DER_PANEL4
+                        - config.SEPARACION_PLANOS)
+    disponible_alto = (alto - config.MARGEN_SUP_PANEL4
+                       - config.MARGEN_INF_PANEL4)
+    lado = min(disponible_ancho // 2, disponible_alto)
+    if lado < config.LADO_MINIMO_PLANO:
+        raise RuntimeError(
+            f"los dos planos no caben en una lista de {ancho}×{alto} px: "
+            f"quedarían de {lado} px de lado y el mínimo legible es "
+            f"{config.LADO_MINIMO_PLANO}")
+    x0 = config.MARGEN_IZQ_PANEL4 + max(0, (disponible_ancho - 2 * lado) // 2)
+    y0 = config.MARGEN_SUP_PANEL4
+    return (AreaGrafica(x0, y0, x0 + lado, y0 + lado),
+            AreaGrafica(x0 + lado + config.SEPARACION_PLANOS, y0,
+                        x0 + 2 * lado + config.SEPARACION_PLANOS, y0 + lado))
+
+
+def centro_y_escala(area: AreaGrafica, radio: float) -> tuple:
+    """El centro del plano en píxeles y cuántos píxeles mide una unidad.
+
+    El cero va en el centro del área y `radio` unidades llegan justo al borde,
+    así que el círculo unitario ocupa la fracción 1/radio del semilado. Lo
+    devuelve una sola función porque lo necesitan todos los que dibujan en el
+    plano y dos cuentas iguales en dos sitios se separan en cuanto una se
+    toca."""
+    if radio <= 0:
+        raise RuntimeError(f"el radio del plano tiene que ser positivo: "
+                           f"{radio}")
+    semilado = (area.x1 - area.x0) / 2.0
+    return (area.x0 + semilado, area.y0 + (area.y1 - area.y0) / 2.0,
+            semilado / radio)
+
+
+def pixel_del_plano(real: float, imaginario: float, area: AreaGrafica,
+                    radio: float) -> tuple:
+    """De un número complejo a píxeles dentro del área, como (x, y, dentro).
+
+    La parte imaginaria crece hacia arriba, que es como se dibuja el plano
+    complejo, y en píxeles la y crece hacia abajo: de ahí el signo.
+
+    Un punto que cae fuera del área se devuelve pegado al borde, en la dirección
+    en que se fue, y con `dentro` en falso para que quien dibuja lo marque de
+    otra manera. No desaparece: un eigenvalor que se sale es exactamente lo que
+    hay que ver, porque es la matriz que amplifica."""
+    cx, cy, escala = centro_y_escala(area, radio)
+    dx, dy = real * escala, -imaginario * escala
+    semilado = (area.x1 - area.x0) / 2.0
+    fuera = max(abs(dx), abs(dy))
+    if fuera > semilado and fuera > 0:
+        factor = semilado / fuera
+        return cx + dx * factor, cy + dy * factor, False
+    return cx + dx, cy + dy, True
+
+
+def cumulos_del_plano(eigenvalores, area: AreaGrafica, radio: float,
+                      paso: float = 1.0) -> tuple:
+    """Los eigenvalores agrupados por dónde caen en pantalla: una tupla de
+    (x, y, cuenta, dentro), con x e y en el centro de cada grupo.
+
+    Hace falta porque un punto no dice cuántos eigenvalores hay debajo. La IRNN
+    empieza con sus 64 en el uno, todos en el mismo sitio, y sin la cuenta el
+    plano se leería como si tuviera un solo eigenvalor —justo lo contrario de lo
+    que su inicialización hace, que es poner la identidad.
+
+    `paso` es a qué distancia en píxeles dos eigenvalores cuentan como el mismo
+    punto, y quien dibuja le pasa el diámetro del punto: dos marcas más cerca
+    que eso se solapan en pantalla y se ven como una, así que son una. Agrupar
+    por píxel exacto no basta: la IRNN entrenada da dos grupos a tres píxeles
+    uno de otro, y sus dos cuentas se escriben una encima de la otra.
+
+    El agrupamiento es por cercanía al grupo ya abierto y en el orden en que
+    llegan los eigenvalores, que vienen ordenados por módulo: así el primer
+    grupo es el que manda, y el resultado no depende de ninguna rejilla que
+    pudiera partir en dos una nube que está junta."""
+    grupos = []        # cada uno: [suma_x, suma_y, cuenta, dentro]
+    for real, imaginario in eigenvalores:
+        x, y, dentro = pixel_del_plano(real, imaginario, area, radio)
+        for grupo in grupos:
+            cx, cy = grupo[0] / grupo[2], grupo[1] / grupo[2]
+            if math.hypot(x - cx, y - cy) <= paso:
+                grupo[0] += x
+                grupo[1] += y
+                grupo[2] += 1
+                grupo[3] = grupo[3] and dentro
+                break
+        else:
+            grupos.append([x, y, 1, dentro])
+    return tuple((g[0] / g[2], g[1] / g[2], g[2], g[3]) for g in grupos)
+
+
+def circulo_en_guiones(cx: float, cy: float, radio_px: float, largo: float,
+                       hueco: float, lados: int = 96) -> list:
+    """Los segmentos de un círculo punteado, como pares (inicio, fin).
+
+    Se arma como una polilínea cerrada de `lados` lados y se trocea con la misma
+    función que las rectas de referencia del panel de curvas, así que los
+    guiones del círculo miden lo mismo que los de una recta y los dos se leen
+    como la misma clase de línea. Punteado para que no se confunda con el
+    círculo unitario, que va continuo."""
+    if radio_px <= 0:
+        return []
+    puntos = [(cx + radio_px * math.cos(2 * math.pi * k / lados),
+               cy + radio_px * math.sin(2 * math.pi * k / lados))
+              for k in range(lados + 1)]
+    return trocear_en_guiones(puntos, largo, hueco)

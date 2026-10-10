@@ -609,7 +609,14 @@ def construir_panel2() -> None:
     equivocado. Lo que se vacía y se vuelve a llenar es su contenido."""
     with dpg.group(parent=config.TAG_PANEL2):
         dpg.add_spacer(height=4)
-        dpg.add_text("", tag="txt_estado", color=config.COLOR_TEXTO)
+        # El espaciador de la izquierda no es adorno: sin él la primera letra
+        # de la línea queda sobre el borde del panel, que es lo que Miguel vio
+        # en pantalla. El título del panel se separa con un espacio dentro de su
+        # propia cadena; aquí la cadena viene del motor y la separación tiene
+        # que estar en la disposición.
+        with dpg.group(horizontal=True):
+            dpg.add_spacer(width=8)
+            dpg.add_text("", tag="txt_estado", color=config.COLOR_TEXTO)
     dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL2,
                      parent=config.TAG_PANEL2)
 
@@ -1416,7 +1423,8 @@ def construir_panel3() -> None:
     with dpg.group(parent=config.TAG_PANEL3, horizontal=True):
         dpg.add_spacer(width=8)
         dpg.add_combo(list(config.ETIQUETAS_VISTA.values()),
-                      tag=TAG_SELECTOR_VISTA, width=150,
+                      tag=TAG_SELECTOR_VISTA,
+                      width=config.ANCHO_SELECTOR_VISTA,
                       default_value=config.ETIQUETAS_VISTA[_vista],
                       callback=_cb_selector_vista)
         dpg.add_spacer(width=10)
@@ -1435,7 +1443,9 @@ def construir_panel3() -> None:
                        label=config.TEXTO_BOTON_MATRIZ, width=150, height=22,
                        callback=_cb_boton_matriz)
     with dpg.group(parent=config.TAG_PANEL3):
-        dpg.add_text("", tag=TAG_TEXTO_MUESTRA, color=config.COLOR_TEXTO)
+        with dpg.group(horizontal=True):
+            dpg.add_spacer(width=8)
+            dpg.add_text("", tag=TAG_TEXTO_MUESTRA, color=config.COLOR_TEXTO)
     dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL3,
                      parent=config.TAG_PANEL3)
 
@@ -1538,11 +1548,11 @@ def sincronizar_panel3() -> None:
         print(f"[panel3] no se puede dibujar: {e}")
         return
     if _vista == config.VISTA_MATRIZ:
-        _dibujar_vista_matriz(*areas)
+        _dibujar_vista_matriz(*areas, ancho)
     elif _vista == config.VISTA_ESTADO:
-        _dibujar_vista_estado(*areas)
+        _dibujar_vista_estado(*areas, ancho)
     else:
-        _dibujar_vista_compuertas(*areas)
+        _dibujar_vista_compuertas(*areas, ancho)
 
 
 def _eje_de_pasos(area, pasos: int, marcas, parent) -> None:
@@ -1575,6 +1585,24 @@ def _eje_de_pasos(area, pasos: int, marcas, parent) -> None:
                config.COLOR_ATENUADO, parent)
 
 
+def _nombres_de_los_ejes(area, texto: str, parent) -> None:
+    """La línea que dice qué es cada eje de una vista, debajo de las marcas
+    numeradas del eje de los pasos.
+
+    Las tres vistas la llevan y ninguna la tenía: en la matriz no había forma de
+    saber que las filas son el paso del estado y las columnas el de la entrada.
+    Los dos ejes van en la misma línea porque el nombre del vertical, escrito en
+    vertical, pediría una letra por renglón —Dear PyGui no rota el texto— y de
+    lado no cabe en el margen izquierdo, que mide lo que miden tres dígitos.
+
+    El alto que esta línea necesita lo reserva `MARGEN_INF_PANEL3`. Antes el
+    margen era de veinte píxeles y no daba ni para las marcas del eje: esta
+    línea se dibujaba por debajo del borde de la lista y, como el panel no tiene
+    barra de desplazamiento, se recortaba sin aviso."""
+    _texto(area.x0, area.y1 + config.SEPARACION_ETIQUETA_EJE + 6
+           + config.ALTO_LINEA_ROTULO, texto, config.COLOR_ATENUADO, parent)
+
+
 def _marco_vista(area, parent) -> None:
     """El marco de una vista, por FUERA del área y no encima.
 
@@ -1605,7 +1633,7 @@ def _nombre_en_matriz(area, pasos: int, etiqueta: str, color, parent) -> None:
     _texto(x, y, etiqueta, color, parent)
 
 
-def _dibujar_vista_matriz(area_a, area_b) -> None:
+def _dibujar_vista_matriz(area_a, area_b, ancho: int) -> None:
     """Las dos matrices de memoria, o el aviso de que todavía no hay ninguna."""
     dl = TAG_DIBUJO_PANEL3
     alto_linea = config.ALTO_LINEA_ROTULO
@@ -1626,8 +1654,9 @@ def _dibujar_vista_matriz(area_a, area_b) -> None:
                estado=config.ETIQUETAS_ESTADO[_estado_mirado],
                epoca=paquete.epoca),
            config.COLOR_ATENUADO, dl)
-    _leyenda_barra(area_b, config.PISO_MATRIZ_MEMORIA,
-                   config.TECHO_MATRIZ_MEMORIA, False, dl, potencias=True)
+    _leyenda_barra(ancho - config.MARGEN_DER_PANEL3, area_a.y0,
+                   config.PISO_MATRIZ_MEMORIA, config.TECHO_MATRIZ_MEMORIA,
+                   False, dl, potencias=True)
 
     for indice, area in enumerate((area_a, area_b)):
         resultado = por_red.get(indice)
@@ -1660,8 +1689,7 @@ def _dibujar_vista_matriz(area_a, area_b) -> None:
             _eje_de_estados(area, len(filas), dl)
         else:
             _texto(area.x0, area.y0 - alto_linea - 1, etiqueta, color, dl)
-    _texto(area_a.x0, area_a.y1 + config.SEPARACION_ETIQUETA_EJE + 6
-           + alto_linea, config.TEXTO_EJE_ENTRADA, config.COLOR_ATENUADO, dl)
+    _nombres_de_los_ejes(area_a, config.TEXTO_EJES_MATRIZ, dl)
 
 
 def _eje_de_estados(area, pasos: int, parent) -> None:
@@ -1712,7 +1740,7 @@ def _dibujar_mapa_unidades(area, indice_textura: int, filas, minimo: float,
                config.COLOR_ATENUADO, parent)
 
 
-def _dibujar_vista_estado(area_a, area_b) -> None:
+def _dibujar_vista_estado(area_a, area_b, ancho: int) -> None:
     """El estado de cada red por unidad y por paso, en vivo.
 
     En la LSTM se dibuja el estado que diga el selector del panel del gradiente,
@@ -1737,27 +1765,28 @@ def _dibujar_vista_estado(area_a, area_b) -> None:
         mapas[indice] = (resultado.estado.get(_estado_mirado)
                          or resultado.estado.get("h"))
     # El rango es común a las dos redes, para que un color signifique lo mismo
-    # en las dos; simétrico, porque el blanco de la paleta está en el cero.
-    todas = [fila for filas in mapas.values() if filas for fila in filas]
-    minimo, maximo = visual.rango_simetrico(todas)
+    # en las dos; simétrico, porque el blanco de la paleta está en el cero; y
+    # fijo durante la corrida, para que lo sea también entre dos épocas. El tope
+    # de cada estado y lo que satura con él están en `config`.
+    tope = config.TOPE_ESTADO[_estado_mirado]
+    minimo, maximo = -tope, tope
 
     _texto(area_a.x0, area_a.y0 - 2 * alto_linea - 2,
            config.TITULO_PANEL3_ESTADO.format(
                estado=config.ETIQUETAS_ESTADO[_estado_mirado],
                epoca=paquete.epoca),
            config.COLOR_ATENUADO, dl)
-    _leyenda_barra(area_b, minimo, maximo, True, dl)
+    _leyenda_barra(ancho - config.MARGEN_DER_PANEL3, area_a.y0,
+                   minimo, maximo, True, dl)
     for indice, area in enumerate((area_a, area_b)):
         _dibujar_mapa_unidades(area, indice, mapas.get(indice), minimo, maximo,
                                True, paquete.marcas, dl)
         _texto(area.x0, area.y0 - alto_linea - 1,
                orq.motor.etiquetas[indice], config.COLORES_RED[indice], dl)
-    _texto(area_a.x0, area_a.y1 + config.SEPARACION_ETIQUETA_EJE + 6
-           + alto_linea, config.TEXTO_EJE_PASO_UNIDAD,
-           config.COLOR_ATENUADO, dl)
+    _nombres_de_los_ejes(area_a, config.TEXTO_EJES_UNIDADES, dl)
 
 
-def _dibujar_vista_compuertas(area_a, area_b) -> None:
+def _dibujar_vista_compuertas(area_a, area_b, ancho: int) -> None:
     """Las compuertas de entrada y de olvido de la LSTM, por unidad y por paso.
 
     Las dos van de cero a uno, que es el recorrido de una sigmoide, así que el
@@ -1787,32 +1816,37 @@ def _dibujar_vista_compuertas(area_a, area_b) -> None:
            config.TITULO_PANEL3_COMPUERTAS.format(red=etiqueta_red,
                                                    epoca=paquete.epoca),
            config.COLOR_ATENUADO, dl)
-    _leyenda_barra(area_b, 0.0, 1.0, False, dl)
+    _leyenda_barra(ancho - config.MARGEN_DER_PANEL3, area_a.y0,
+                   0.0, 1.0, False, dl)
     for indice, (clave, area) in enumerate(
             zip(("entrada", "olvido"), (area_a, area_b))):
         _dibujar_mapa_unidades(area, indice, compuertas.get(clave), 0.0, 1.0,
                                False, paquete.marcas, dl)
         _texto(area.x0, area.y0 - alto_linea - 1,
                config.ETIQUETAS_COMPUERTA[clave], config.COLOR_TEXTO, dl)
-    _texto(area_a.x0, area_a.y1 + config.SEPARACION_ETIQUETA_EJE + 6
-           + alto_linea, config.TEXTO_EJE_PASO_UNIDAD,
-           config.COLOR_ATENUADO, dl)
+    _nombres_de_los_ejes(area_a, config.TEXTO_EJES_UNIDADES, dl)
 
 
-def _leyenda_barra(area, minimo: float, maximo: float, divergente: bool,
-                   parent, potencias: bool = False) -> None:
+def _leyenda_barra(x_derecha: float, y_area: float, minimo: float,
+                   maximo: float, divergente: bool, parent,
+                   potencias: bool = False) -> None:
     """La barra de la escala de color de una vista, con sus dos extremos
-    rotulados, encima del área de la derecha.
+    rotulados, en la fila del título y pegada a la derecha.
+
+    Pegada al borde derecho de la lista de dibujo y no al de la matriz de la
+    derecha, que es donde estaba: con la ventana en su tamaño mínimo las dos
+    matrices no llegan al borde del panel —las limita el alto, no el ancho— y la
+    barra se metía debajo del título, que llega casi hasta la mitad.
 
     `potencias` escribe los extremos como potencias de diez, que es lo que valen
     en la matriz de memoria, donde el color representa el logaritmo. En las otras
     dos vistas el color representa el valor tal cual."""
     alto_barra = 10
     ancho_barra = 70
-    y = area.y0 - 2 * config.ALTO_LINEA_ROTULO - 1
+    y = y_area - 2 * config.ALTO_LINEA_ROTULO - 1
     izquierda = (f"1e{int(minimo)}" if potencias else f"{minimo:.2f}")
     derecha = (f"1e{int(maximo)}" if potencias else f"{maximo:.2f}")
-    x = area.x1 - ancho_barra - len(derecha) * config.ANCHO_CHAR_ROTULO - 10
+    x = x_derecha - ancho_barra - len(derecha) * config.ANCHO_CHAR_ROTULO - 10
 
     tabla = (visual.tabla_color_divergente(ancho_barra) if divergente
              else visual.tabla_color_gradiente(ancho_barra))
@@ -1829,28 +1863,45 @@ def _leyenda_barra(area, minimo: float, maximo: float, divergente: bool,
            config.COLOR_ATENUADO, parent)
 
 # ── El panel de resumen ──────────────────────────────────────────────────────
-# Cómo acabó cada red: su pérdida de prueba final, sus parámetros, lo que tarda
-# una época y la época en que aprendió (spec §6, §6.1 del plan). Es texto y no
-# dibujo, así que son etiquetas que se reescriben desde el motor, con la misma
-# disciplina que los controles.
+# Cómo acabó cada red —su pérdida de prueba final, sus parámetros y la época en
+# que aprendió (spec §6, §6.1 del plan)—, lo que tarda una época del par, y
+# debajo la vista de los eigenvalores de la matriz recurrente.
+#
+# La parte de arriba es texto y no dibujo, así que son etiquetas que se
+# reescriben desde el motor, con la misma disciplina que los controles. La de
+# abajo es una lista de dibujo, como los otros tres paneles.
 #
 # El tratamiento del divergente es el de TalleCNN: una red divergente no
 # muestra números, porque los que tendría son de pesos que explotaron y
 # compararlos con los de la otra invita a leerlos como si significaran algo. En
 # su lugar, su nombre en rojo y el motivo.
+#
+# El tiempo por época va en su propio bloque y no en una fila de la tabla. Es el
+# de la época del par: el bucle entrena las dos redes una tras otra dentro de la
+# misma época y no las cronometra por dentro, así que una fila por red escribía
+# dos veces el mismo número —la mitad del tiempo del par en cada columna— y se
+# leía como el tiempo de cada una.
 
 TAG_TABLA_PANEL4 = "tabla_panel4"
-_FILAS_PANEL4 = ("perdida", "aprendio", "parametros", "segundos")
+TAG_DIBUJO_PANEL4 = "dibujo_panel4"
+
+_clave_panel4 = None
+_medida_panel4 = None
 
 
 def construir_panel4() -> None:
-    """Monta la tabla del resumen: una columna por red y una fila por cosa que
-    se dice de ella.
+    """Monta la tabla del resumen, el tiempo por época y la lista de dibujo de
+    la vista de los eigenvalores.
 
-    Se construye una vez con todas sus etiquetas vacías y se rellenan desde el
-    motor. Rehacerla al cambiar de par haría que un widget nuevo naciera con su
-    valor por omisión mientras la caché de lo pintado cree haber pintado el
-    anterior, y entonces la sincronización se salta la escritura."""
+    La tabla se construye una vez con todas sus etiquetas vacías y se rellenan
+    desde el motor. Rehacerla al cambiar de par haría que un widget nuevo
+    naciera con su valor por omisión mientras la caché de lo pintado cree haber
+    pintado el anterior, y entonces la sincronización se salta la escritura.
+
+    La lista de dibujo se crea aquí y antes de la zona de avisos, que es lo
+    último que el panel lleva: los hijos de un panel se colocan en el orden en
+    que se crean, así que crearla después la pondría debajo del aviso y el
+    aviso, que aparece y desaparece, movería el dibujo arriba y abajo."""
     with dpg.group(parent=config.TAG_PANEL4, tag=TAG_TABLA_PANEL4):
         dpg.add_spacer(height=4)
         with dpg.group(horizontal=True):
@@ -1861,6 +1912,12 @@ def construir_panel4() -> None:
                 dpg.add_text("", tag=f"p4_red{indice}",
                              color=config.COLORES_RED[indice])
                 dpg.add_spacer(width=6)
+            # El tiempo del par, a la derecha de las dos columnas y no debajo
+            # de ellas: ahí hay ancho de sobra y no se gasta una fila de alto,
+            # que es lo que los dos planos de abajo necesitan.
+            dpg.add_text("", tag="p4_tiempo", color=config.COLOR_ATENUADO)
+    dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL4,
+                     parent=config.TAG_PANEL4)
 
 
 def _columna_panel4(fila: dict) -> str:
@@ -1871,28 +1928,64 @@ def _columna_panel4(fila: dict) -> str:
     invita a compararlos como si significaran algo."""
     etiqueta = fila["etiqueta"]
     if fila["divergio"]:
-        return "\n".join([etiqueta, config.TEXTO_DIVERGIO,
-                          fila["motivo"], "", ""])
-    perdida = ("—" if fila["perdida"] is None
+        return "\n".join([etiqueta, config.TEXTO_DIVERGIO, fila["motivo"], ""])
+    perdida = (config.TEXTO_SIN_DATO if fila["perdida"] is None
                else f"{fila['perdida']:.4f}")
     aprendio = ("no aprendió" if fila["aprendio"] is None
                 else f"época {fila['aprendio']}")
-    segundos = ("—" if fila["segundos_epoca"] is None
-                else f"{fila['segundos_epoca']:.2f} s")
-    return "\n".join([etiqueta, perdida, aprendio,
-                      f"{fila['parametros']:,}", segundos])
+    return "\n".join([etiqueta, perdida, aprendio, f"{fila['parametros']:,}"])
+
+
+def _medir_panel4():
+    """El tamaño de la lista de dibujo del panel de resumen, medido como en los
+    otros tres paneles: desde el borde superior de la propia lista hasta el
+    borde inferior del panel.
+
+    Con una resta más: la zona de avisos vive al pie de este panel y ocupa su
+    alto cuando está visible. Se descuenta siempre, también cuando está oculta,
+    porque un área que se encogiera al aparecer el aviso redibujaría los dos
+    planos más pequeños y los volvería a agrandar cuatro segundos después."""
+    if not (dpg.does_item_exist(config.TAG_PANEL4)
+            and dpg.does_item_exist(TAG_DIBUJO_PANEL4)):
+        return None
+    estado_panel = dpg.get_item_state(config.TAG_PANEL4)
+    estado_dibujo = dpg.get_item_state(TAG_DIBUJO_PANEL4)
+    if "rect_min" not in estado_dibujo or "rect_size" not in estado_panel:
+        return None
+    ancho = int(estado_panel["rect_size"][0]) - config.MARGEN_INTERIOR_PANEL2
+    fondo = estado_panel["pos"][1] + estado_panel["rect_size"][1]
+    alto = (int(fondo - estado_dibujo["rect_min"][1])
+            - config.MARGEN_INTERIOR_PANEL2 - config.ALTO_ZONA_AVISO)
+    if ancho <= 0 or alto <= 0:
+        return None
+    return ancho, alto
+
+
+def _clave_de_panel4():
+    """Lo que obliga a repintar la vista de los eigenvalores: la vigencia del
+    par, si la vista existe en este módulo, y de qué época es el espectro de
+    cada red.
+
+    La época de cada red y no la del par: si una red divergió, su espectro se
+    queda en su última época válida mientras el de la otra sigue avanzando."""
+    espectros = orq.espectros_para_dibujar() if orq.motor.par else []
+    return (estados.app.token_visual, orq.hay_vista_de_espectro(),
+            tuple(f["epoca"] for f in espectros),
+            tuple(f["divergio"] for f in espectros))
 
 
 def sincronizar_panel4() -> None:
-    """Reescribe el resumen desde el motor, una vez por fotograma y con caché:
-    si nada cambió, no llama a Dear PyGui."""
+    """Reescribe el resumen desde el motor y repinta la vista de los
+    eigenvalores, una vez por fotograma y con caché: si nada cambió, no llama a
+    Dear PyGui."""
+    global _clave_panel4, _medida_panel4
+
     if not dpg.does_item_exist("p4_rotulos"):
         return
     if orq.motor.par is None:
         return
     _escribir("p4_rotulos",
-              "\n".join(["", "pérdida de prueba", "aprendió",
-                         "parámetros", "por época"]),
+              "\n".join(["", "pérdida de prueba", "aprendió", "parámetros"]),
               lambda v: dpg.set_value("p4_rotulos", v))
     filas = orq.resumen_redes()
     for indice, fila in enumerate(filas):
@@ -1903,6 +1996,271 @@ def sincronizar_panel4() -> None:
                   else config.COLORES_RED[indice],
                   lambda v, t=f"p4_red{indice}": dpg.configure_item(
                       t, color=v))
+    _escribir("p4_tiempo",
+              "\n".join([config.TEXTO_TIEMPO_EPOCA, orq.texto_tiempo_epoca()]),
+              lambda v: dpg.set_value("p4_tiempo", v))
+
+    medida = _medir_panel4()
+    clave = _clave_de_panel4()
+    if medida is None:
+        return
+    if medida == _medida_panel4 and clave == _clave_panel4:
+        return
+    ancho, alto = medida
+    _medida_panel4 = medida
+    _clave_panel4 = clave
+
+    # En el módulo Celda la vista no existe, y entonces el panel queda como
+    # estaba: la lista se vacía y se deja de un píxel, sin hueco en blanco.
+    if not orq.hay_vista_de_espectro():
+        dpg.delete_item(TAG_DIBUJO_PANEL4, children_only=True)
+        dpg.configure_item(TAG_DIBUJO_PANEL4, width=1, height=1)
+        return
+
+    dpg.configure_item(TAG_DIBUJO_PANEL4, width=ancho, height=alto)
+    dpg.delete_item(TAG_DIBUJO_PANEL4, children_only=True)
+    _dibujar_espectros(ancho, alto)
+
+
+# ── La vista de los eigenvalores ────────────────────────────────────────────
+# Un plano complejo por red con los eigenvalores de su matriz recurrente, los de
+# la época cero y los de la actual en el mismo plano, el círculo unitario, y un
+# círculo punteado de radio igual al mayor valor singular. Lo que dice cada cosa
+# está en la cabecera de `espectro.py`; aquí solo está dónde va dibujada.
+#
+# No lleva frase que explique los eigenvalores ni los valores singulares: eso lo
+# explica la página de BasicRNA y TalleRNN solo los muestra. La leyenda sí está,
+# porque sin ella las tres marcas no se distinguen.
+
+
+def _dibujar_espectros(ancho: int, alto: int) -> None:
+    """La vista entera: la leyenda, los dos planos y las cuatro filas de texto
+    de debajo.
+
+    Si el alto no da para dos planos legibles se dibujan solo las cifras. Es
+    preferible a dibujar dos cuadrados de treinta píxeles donde no se distingue
+    un punto de otro, y a no dibujar nada: las cifras son la mitad de la
+    lección y caben siempre."""
+    dl = TAG_DIBUJO_PANEL4
+    filas = orq.espectros_para_dibujar()
+    if all(fila["actual"] is None and fila["inicial"] is None
+           for fila in filas):
+        _texto(config.MARGEN_IZQ_PANEL4, config.MARGEN_SUP_PANEL4,
+               config.TEXTO_PANEL4_SIN_ESPECTRO, config.COLOR_ATENUADO, dl)
+        return
+
+    try:
+        area_a, area_b = visual.dos_planos_lado_a_lado(ancho, alto)
+    except RuntimeError as e:
+        print(f"[panel4] sin los dos planos: {e}")
+        _texto(config.MARGEN_IZQ_PANEL4, config.MARGEN_SUP_PANEL4,
+               config.TEXTO_PANEL4_SIN_SITIO, config.COLOR_ATENUADO, dl)
+        _cifras_del_espectro(
+            filas, config.MARGEN_SUP_PANEL4 + config.ALTO_LINEA_ROTULO, dl)
+        return
+
+    _leyenda_espectro(area_a.y0 - config.ALTO_LINEA_ROTULO - 2, dl)
+    for indice, (fila, area) in enumerate(zip(filas, (area_a, area_b))):
+        # Del color de su red también si divergió: cada red conserva su color
+        # en todos los paneles (D35), y lo que dice que divergió es su nombre en
+        # rojo debajo del plano, como en la tabla de arriba. Lo que el plano
+        # dibuja son los pesos de su última época válida, que son buenos.
+        _dibujar_plano(area, fila, config.COLORES_RED[indice], dl)
+    _cifras_del_espectro(filas, area_a.y1 + 2, dl)
+
+
+def _leyenda_espectro(y: float, parent) -> None:
+    """La leyenda de las tres marcas, con su muestra delante de cada nombre.
+
+    Con muestra y no solo con palabras, como las leyendas del panel de curvas
+    (D38): lo que hay que poder distinguir es un círculo hueco de uno lleno y
+    una línea continua de una punteada, y eso se dice dibujándolo."""
+    x = config.MARGEN_IZQ_PANEL4
+    centro = y + config.ALTO_LINEA_ROTULO / 2
+    for texto, dibujar in (
+            (config.TEXTO_LEYENDA_EIG_CERO, "hueco"),
+            (config.TEXTO_LEYENDA_EIG_AHORA, "lleno"),
+            (config.TEXTO_LEYENDA_SINGULAR, "guiones")):
+        if dibujar == "hueco":
+            dpg.draw_circle((x + 4, centro), config.RADIO_EIGENVALOR_CERO,
+                            color=config.COLOR_ATENUADO, parent=parent)
+            x += 12
+        elif dibujar == "lleno":
+            dpg.draw_circle((x + 4, centro), config.RADIO_EIGENVALOR,
+                            color=config.COLOR_ATENUADO,
+                            fill=config.COLOR_ATENUADO, parent=parent)
+            x += 12
+        else:
+            for p0, p1 in visual.trocear_en_guiones(
+                    [(x, centro), (x + 26, centro)],
+                    config.LARGO_GUION, config.HUECO_GUION):
+                dpg.draw_line(p0, p1, color=config.COLOR_ATENUADO,
+                              parent=parent)
+            x += 30
+        _texto(x, y, texto, config.COLOR_ATENUADO, parent)
+        x += len(texto) * config.ANCHO_CHAR_ROTULO + 16
+
+
+def _dibujar_plano(area, fila: dict, color, parent) -> None:
+    """Un plano complejo: el fondo, los dos ejes, el círculo unitario, el del
+    mayor valor singular y los eigenvalores de las dos épocas.
+
+    El orden importa: los círculos primero y los puntos después, para que un
+    eigenvalor que caiga sobre una línea se vea encima de ella y no debajo."""
+    cx, cy, escala = visual.centro_y_escala(area, config.RADIO_PLANO_ESPECTRO)
+    dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
+                       color=config.COLOR_FONDO_GRAFICA,
+                       fill=config.COLOR_FONDO_GRAFICA, parent=parent)
+    dpg.draw_line((area.x0, cy), (area.x1, cy),
+                  color=config.COLOR_EJES_PLANO, parent=parent)
+    dpg.draw_line((cx, area.y0), (cx, area.y1),
+                  color=config.COLOR_EJES_PLANO, parent=parent)
+    dpg.draw_circle((cx, cy), escala, color=config.COLOR_CIRCULO_UNITARIO,
+                    thickness=config.GROSOR_CIRCULO_UNITARIO, parent=parent)
+
+    actual = fila["actual"]
+    if actual is not None:
+        _circulo_singular(area, cx, cy, escala, actual["mayor_singular"],
+                          color, parent)
+    inicial = fila["inicial"]
+    if inicial is not None:
+        _puntos_del_plano(area, inicial["eigenvalores"], color, False, parent)
+    if actual is not None:
+        _puntos_del_plano(area, actual["eigenvalores"], color, True, parent)
+
+    if fila["epoca"] is not None:
+        _marco_vista(area, parent)
+
+
+def _circulo_singular(area, cx: float, cy: float, escala: float,
+                      singular: float, color, parent) -> None:
+    """El círculo punteado del mayor valor singular.
+
+    Si no cabe en el área se dibuja pegado al borde y se añade la marca de lo
+    que se sale, la misma que lleva un eigenvalor fuera de rango: así no
+    desaparece y tampoco se lee como si valiera justo el radio del plano. La
+    cifra exacta está debajo en las dos épocas."""
+    radio_px = singular * escala
+    semilado = (area.x1 - area.x0) / 2.0
+    fuera = radio_px > semilado
+    for p0, p1 in visual.circulo_en_guiones(cx, cy, min(radio_px, semilado),
+                                            config.LARGO_GUION,
+                                            config.HUECO_GUION):
+        dpg.draw_line(p0, p1, color=color, parent=parent)
+    if fuera:
+        _marca_fuera(area.x1, cy, cx, cy, color, parent)
+
+
+def _puntos_del_plano(area, eigenvalores, color, lleno: bool,
+                      parent) -> None:
+    """Los eigenvalores de una época, agrupados por el píxel en que caen.
+
+    Lleno es la época actual y hueco la cero, los dos del color de su red: el
+    color dice de qué red son y el relleno de qué época. Un cúmulo de más de uno
+    lleva al lado cuántos hay; sin eso, los 64 eigenvalores que la IRNN empieza
+    teniendo en el uno se leerían como uno solo."""
+    radio = _radio_del_punto(area, lleno)
+    cx, cy, _ = visual.centro_y_escala(area, config.RADIO_PLANO_ESPECTRO)
+    for x, y, cuenta, dentro in visual.cumulos_del_plano(
+            eigenvalores, area, config.RADIO_PLANO_ESPECTRO, 2 * radio):
+        if not dentro:
+            _marca_fuera(x, y, cx, cy, color, parent)
+        elif lleno:
+            dpg.draw_circle((x, y), radio, color=color, fill=color,
+                            parent=parent)
+        else:
+            dpg.draw_circle((x, y), radio, color=color, parent=parent)
+        if cuenta >= config.MINIMO_CUMULO_ROTULADO:
+            texto = config.TEXTO_CUMULO.format(cuenta=cuenta)
+            ancho_texto = len(texto) * config.ANCHO_CHAR_ROTULO
+            # A la derecha del punto, y a su izquierda cuando ahí no cabe: el
+            # cúmulo de la IRNN cae en el uno, pegado al borde derecho del
+            # círculo unitario, y el número se saldría del área.
+            x_texto = x + radio + 2
+            if x_texto + ancho_texto > area.x1:
+                x_texto = x - radio - 2 - ancho_texto
+            # La cuenta de la época cero va encima del punto y la de la actual
+            # debajo. Si las dos fueran a la misma altura se escribirían una
+            # sobre otra en cuanto los eigenvalores casi no se mueven, que es
+            # lo que pasa en la IRNN: sus 64 del uno se quedan ahí al lado, y
+            # los dos números juntos no se leían.
+            y_texto = (y + 2 if lleno
+                       else y - config.ALTO_LINEA_ROTULO - 2)
+            _texto(x_texto, y_texto, texto, color, parent)
+
+
+def _radio_del_punto(area, lleno: bool) -> float:
+    """El radio de un eigenvalor en pantalla, que crece con el plano.
+
+    Con un radio fijo el dibujo falla por los dos lados: en el plano pequeño de
+    la ventana en su tamaño mínimo, la nube de 64 eigenvalores de la RNN simple
+    sale como una mancha uniforme, y en el plano grande de una ventana
+    maximizada los puntos se pierden. El hueco de la época cero va un poco
+    mayor que el lleno de la actual, para que el lleno quepa dentro de él cuando
+    el eigenvalor no se ha movido."""
+    tope = (config.RADIO_EIGENVALOR if lleno
+            else config.RADIO_EIGENVALOR_CERO)
+    lado = area.x1 - area.x0
+    return max(config.RADIO_MINIMO_EIGENVALOR,
+               min(tope, lado / config.DIVISOR_RADIO_EIGENVALOR
+                   * (tope / config.RADIO_EIGENVALOR)))
+
+
+def _marca_fuera(x: float, y: float, cx: float, cy: float, color,
+                 parent) -> None:
+    """La marca de lo que se sale del plano: un triángulo en el borde que apunta
+    hacia donde se fue.
+
+    Es la misma idea que la marca del borde superior del panel de curvas (D37):
+    un eigenvalor fuera del círculo unitario es exactamente lo que hay que ver,
+    porque es la matriz que amplifica, y no puede desaparecer por quedarse fuera
+    de la escala."""
+    dx, dy = x - cx, y - cy
+    norma = math.hypot(dx, dy) or 1.0
+    ux, uy = dx / norma, dy / norma
+    lado = config.LADO_MARCA_FUERA
+    base_x, base_y = x - ux * lado, y - uy * lado
+    dpg.draw_triangle((x, y),
+                      (base_x - uy * lado * 0.7, base_y + ux * lado * 0.7),
+                      (base_x + uy * lado * 0.7, base_y - ux * lado * 0.7),
+                      color=color, fill=color, parent=parent)
+
+
+def _cifras_del_espectro(filas, y: float, parent) -> None:
+    """Las cuatro filas de texto de debajo de los planos: el nombre de cada red,
+    la época de sus pesos y sus dos cifras, la inicial y la actual.
+
+    Los rótulos de las dos cifras van una sola vez, en una columna a la
+    izquierda, y no repetidos en cada red: repetidos no caben en el ancho del
+    panel con la ventana en su tamaño mínimo."""
+    alto = config.ALTO_LINEA_ROTULO
+    x_rotulos = config.MARGEN_IZQ_PANEL4
+    x_columna = x_rotulos + config.ANCHO_ROTULO_ESPECTRO
+    _texto(x_rotulos, y + 2 * alto, config.TEXTO_ROTULO_MODULO,
+           config.COLOR_ATENUADO, parent)
+    _texto(x_rotulos, y + 3 * alto, config.TEXTO_ROTULO_SINGULAR,
+           config.COLOR_ATENUADO, parent)
+    for indice, fila in enumerate(filas):
+        x = x_columna + indice * config.ANCHO_COLUMNA_ESPECTRO
+        color = config.COLORES_RED[indice]
+        _texto(x, y, fila["etiqueta"],
+               config.COLOR_DIVERGENTE if fila["divergio"] else color, parent)
+        if fila["epoca"] is None:
+            _texto(x, y + alto, config.TEXTO_PANEL4_SIN_ESPECTRO,
+                   config.COLOR_ATENUADO, parent)
+            continue
+        _texto(x, y + alto,
+               config.TEXTO_EPOCA_PESOS.format(epoca=fila["epoca"]),
+               config.COLOR_ATENUADO, parent)
+        for renglon, clave in ((2, "mayor_modulo"), (3, "mayor_singular")):
+            inicial = fila["inicial"]
+            actual = fila["actual"]
+            if inicial is None or actual is None:
+                continue
+            _texto(x, y + renglon * alto,
+                   config.TEXTO_CIFRA_ESPECTRO.format(
+                       inicial=inicial[clave], actual=actual[clave]),
+                   color, parent)
 
 
 # ── Redimensionado ───────────────────────────────────────────────────────────

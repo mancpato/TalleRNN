@@ -38,6 +38,7 @@ visual.py         funciones puras de dibujo (paletas, geometría); sin torch ni 
 visualizador.py   hilo visual: redes desde la copia de pesos; paquete visual
 memoria.py        la matriz de memoria: qué entrada sigue presente en cada estado
 inspeccion.py     el estado y las compuertas de una muestra, paso a paso
+espectro.py       eigenvalores y mayor valor singular de la matriz recurrente
 datos.py          los cuatro problemas como tensores, con sus líneas base
 modelos.py        RNN simple, LSTM, IRNN, salida, incrustación, conteo
 entrenamiento.py  bucle del par, divergencia, norma del gradiente, copia de pesos
@@ -56,11 +57,13 @@ datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
 - Sin DataLoader con procesos: los datos son tensores en memoria.
 - La sonda llama la capa paso a paso; nunca un hook sobre la salida de la
   capa completa.
-- El cálculo de la matriz de memoria está en `memoria.py` y solo ahí, y el del
-  estado y las compuertas en `inspeccion.py`; el arnés de `experimentos/` los
+- El cálculo de la matriz de memoria está en `memoria.py` y solo ahí, el del
+  estado y las compuertas en `inspeccion.py`, y el de los eigenvalores y el
+  mayor valor singular en `espectro.py`; el arnés de `experimentos/` los
   importa (D52).
-- El estado y las compuertas viajan en el paquete de cada época; solo la matriz
-  de memoria se pide a mano y en reposo (D58).
+- El estado, las compuertas y el espectro de la matriz recurrente viajan en el
+  paquete de cada época; solo la matriz de memoria se pide a mano y en reposo
+  (D58).
 - Problema, perilla, módulo y semilla solo cambian en reposo.
 - Las dos redes comparten datos, permutación por época y semilla; un
   módulo cambia una sola cosa entre ellas.
@@ -94,6 +97,17 @@ Verificadas en TalleRNN, con un arnés desechable:
   255)`. Un arnés que compare sin deshacer la escala no encuentra nada y
   concluye que no se dibujó, que es lo que pasó al verificar la marca de la
   divergencia.
+
+- Dear PyGui: su fuente por omisión es de paso fijo y mide 7 píxeles por
+  carácter al tamaño 13, que es el de los rótulos; está medido con
+  `get_text_size`. El proyecto traía un 6.0 heredado de TalleCNN, y con él todo
+  lo que se centra o se alinea por la derecha se calculaba un 14 % más estrecho
+  de lo que ocupa: con la ventana en su tamaño mínimo, el título del mapa de
+  gradiente se metía debajo de su leyenda.
+- Dear PyGui: su fuente por omisión llega hasta el final del latín-1 y nada
+  más. El punto medio y el signo de multiplicar se dibujan; la raya larga sale
+  como una interrogación, que es lo que el panel de resumen enseñaba donde
+  todavía no hay número, y la flecha tampoco está.
 
 Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
@@ -132,15 +146,18 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: cerrado el hito 5 en su versión para la suma, sobre el commit
-  `6b91e40`. El panel de una muestra tiene sus tres vistas —matriz de memoria,
-  estado por unidad y compuertas de la LSTM—, el panel de resumen dice cómo acabó
-  cada red, y el detector de divergencia ya no marca a una red que rebota por
-  debajo de la línea base.
-- Lo siguiente: el paso 6 de la ruta de D24, los otros tres problemas uno por
-  uno, cada uno con sus mediciones (§2.2 y §2.4) y sus paneles. El primero pide
-  decidir con qué empezar.
-- Abierto: el módulo Recorte, que con las tres tasas medidas no explota en ningún
-  T porque en la suma el gradiente se desvanece al crecer T en lugar de crecer.
-  Las épocas de los otros tres problemas, su tasa del descenso de gradiente y el
-  umbral de recorte siguen provisionales en `config.py`.
+- Dónde estamos: cerrado el paso 6 de la ruta de D24. El panel de resumen lleva
+  la vista de los eigenvalores de la matriz recurrente en los módulos
+  Inicialización y Recorte, el panel de una muestra dice qué es cada eje y
+  arranca en una muestra donde predecir la media se ve mal, y la escala de la
+  vista del estado ya no se mueve de una época a otra.
+- Lo siguiente: el paso 7, el recorrido de Miguel por la suma en los tres
+  módulos con T pequeña y grande (D63). Después, los otros tres problemas uno
+  por uno, cada uno con sus mediciones (§2.2 y §2.4) y sus paneles; el primero
+  pide decidir con qué empezar.
+- Abierto: el módulo Recorte, que con las tres tasas medidas no explota en
+  ningún T porque en la suma el gradiente se desvanece al crecer T en lugar de
+  crecer. Las épocas de los otros tres problemas, su tasa del descenso de
+  gradiente y el umbral de recorte siguen provisionales en `config.py`. Con la
+  ventana en su tamaño mínimo, el título del panel del gradiente y el de la
+  gráfica de la norma siguen tocando sus leyendas.
