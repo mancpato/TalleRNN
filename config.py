@@ -136,6 +136,18 @@ TASA_ADAM = 1e-3
 TASA_SGD_RECORTE = 0.01          # PROVISIONAL
 UMBRAL_RECORTE = 1.0             # PROVISIONAL
 
+# El umbral de recorte del módulo Inicialización, que es otra constante aunque
+# hoy valga lo mismo. Allí las dos redes recortan con el mismo umbral (spec
+# §3.2) y lo que cambia entre ellas es la inicialización; aquí el recorte es
+# parte del montaje y no lo que se estudia, así que este valor no es
+# provisional: con él están medidas las corridas de Inicialización.
+#
+# Por qué no comparten constante. La de arriba se recalibra cuando se revise el
+# módulo Recorte, que es de lo que va; si fueran la misma, Inicialización
+# cambiaría de comportamiento sin que nadie lo decidiera y sus mediciones
+# dejarían de valer.
+UMBRAL_RECORTE_INICIALIZACION = 1.0
+
 # Épocas por problema; el número es fijo y las dos redes corren todas las que
 # les tocan salvo que una diverja. Las de la suma salen del barrido de §2.1 y
 # §2.2 y ya no son provisionales: con el sesgo de olvido en uno, T=100 despega
@@ -239,10 +251,11 @@ BARRA_H = 60            # alto de la barra global
 ALTO_MODULOS = 26       # alto de la fila de módulos y de los tres botones
 
 PROP_HORIZONTAL = 0.60  # ancho de la columna izquierda sobre el total
-# La fila de arriba se llevaba 0.65 y ahora 0.58: los paneles de abajo, que son
-# el de una muestra y el del resumen, necesitan alto para que las matrices de
-# memoria no queden aplastadas, y los de arriba tenían de sobra (D61).
-PROP_VERTICAL   = 0.58  # alto de la fila superior sobre el disponible
+# La fila de arriba se llevaba 0.65, luego 0.58 y ahora 0.55: los paneles de
+# abajo, que son el de una muestra y el del resumen, necesitan alto para que las
+# matrices de memoria no queden aplastadas y para que los planos de los
+# eigenvalores se lean, y los de arriba tenían de sobra (D61).
+PROP_VERTICAL   = 0.55  # alto de la fila superior sobre el disponible
 
 TAG_BARRA  = "barra_global"
 TAG_PANEL1 = "panel1"
@@ -324,7 +337,11 @@ TIMEOUT_JOIN_VISUAL_S = 5.0
 # respecto a todos los parámetros (spec §6). La de arriba se lleva la mayor
 # parte del alto porque es la que trae la lección; la de abajo solo tiene que
 # dejar ver si el gradiente crece y dónde queda el umbral de recorte.
-PROP_GRAFICA_PERDIDA = 0.62   # alto de la gráfica de arriba sobre el total
+# La de arriba se llevaba 0.62 y ahora 0.58: la de abajo gastó una fila de las
+# suyas en el rótulo del umbral de recorte, que en la del título no cabía, y sin
+# devolverle ese alto se quedaba en poco más de cincuenta píxeles para un eje de
+# varias décadas.
+PROP_GRAFICA_PERDIDA = 0.58   # alto de la gráfica de arriba sobre el total
 SEPARACION_GRAFICAS_PANEL2 = 22   # píxeles entre las dos, para el eje de arriba
 
 # Márgenes de cada gráfica dentro de la lista de dibujo. El izquierdo es ancho
@@ -333,7 +350,7 @@ SEPARACION_GRAFICAS_PANEL2 = 22   # píxeles entre las dos, para el eje de arrib
 MARGEN_IZQ_PANEL2 = 62
 MARGEN_DER_PANEL2 = 12
 MARGEN_SUP_PANEL2 = 48          # el título, las dos redes y una fila por recta
-MARGEN_SUP_GRAFICA_BAJA = 18    # una fila sobre la del gradiente
+MARGEN_SUP_GRAFICA_BAJA = 32    # dos filas: el título y el rótulo del umbral
 MARGEN_INF_PANEL2 = 20
 
 # Lo que se descuenta del panel para que la lista de dibujo no se salga por el
@@ -489,12 +506,17 @@ ETIQUETAS_ESTADO = {ESTADO_OCULTO: "estado oculto h",
 # barra de la leyenda, con sus dos extremos en potencias de diez, y decirlo dos
 # veces chocaba en pantalla.
 TITULO_PANEL1_MAPA = "gradiente de la pérdida respecto a {estado}"
-TITULO_GRAFICA_GT = "señal de error que llega a cada paso, época {epoca}"
+# El título no dice de qué época es, y el rótulo del factor de cada red sí:
+# cuando una red diverge, su fila es la de su última época válida y la de la
+# otra sigue avanzando, así que una época en el título mentiría sobre una de
+# las dos curvas.
+TITULO_GRAFICA_GT = "señal de error que llega a cada paso"
 TEXTO_LEYENDA_CERO = "cero exacto"
 # El factor se escribe con palabras y con el sentido a la vista: es por cuánto
 # se multiplica la señal al retroceder un paso, así que menor que uno quiere
 # decir que se apaga (D44).
-TEXTO_FACTOR_PASO = "×{factor:.2f} por paso hacia atrás (t={inicio} a {fin})"
+TEXTO_FACTOR_PASO = ("época {epoca} · ×{factor:.2f} por paso hacia atrás "
+                     "(t={inicio} a {fin})")
 TEXTO_PANEL1_SIN_DATOS = "sin filas todavía"
 
 # ── La inicialización de la compuerta de olvido de la LSTM ──────────────────
@@ -560,7 +582,11 @@ LADO_TEXTURA_MATRIZ = 200   # el mayor T de todas las perillas
 # El color del triángulo que la matriz no mide, s > t.
 COLOR_SIN_MEDIR = (228, 230, 234, 255)
 
-TITULO_PANEL3_MATRIZ = "matriz de memoria · {estado} · pesos de la época {epoca}"
+# La época no va en el título sino con el nombre de cada red, por lo mismo que
+# en la gráfica de la señal de error: las dos matrices pueden ser de épocas
+# distintas si una red divergió.
+TITULO_PANEL3_MATRIZ = "matriz de memoria · {estado}"
+TEXTO_RED_Y_EPOCA = "{etiqueta} · época {epoca}"
 TEXTO_BOTON_MATRIZ = "Calcular la matriz"
 TEXTO_PANEL3_SIN_MATRIZ = "pulsa «Calcular la matriz» con el par detenido"
 TEXTO_PANEL3_CALCULANDO = "calculando la matriz de memoria..."
@@ -611,7 +637,7 @@ ETIQUETAS_COMPUERTA = {"entrada": "compuerta de entrada",
 # y la diagonal se lee igual de bien un poco tumbada (D61).
 PROPORCION_MATRIZ = 1.5
 
-TITULO_PANEL3_ESTADO = "estado de cada unidad en cada paso · {estado} · época {epoca}"
+TITULO_PANEL3_ESTADO = "estado de cada unidad en cada paso · {estado}"
 TITULO_PANEL3_COMPUERTAS = "compuertas de {red}, por unidad y paso · época {epoca}"
 TEXTO_PANEL3_SIN_EPOCA = "sin épocas todavía"
 TEXTO_EJES_UNIDADES = "columnas: paso (t)   ·   filas: una por unidad"
@@ -634,14 +660,27 @@ TEXTO_EJES_UNIDADES = "columnas: paso (t)   ·   filas: una por unidad"
 # curvas (D37).
 RADIO_PLANO_ESPECTRO = 1.6
 
-# Márgenes del área de dibujo del panel de resumen. Arriba cabe una fila de
-# texto, la leyenda de las tres marcas; abajo cuatro, que son el nombre de cada
-# red, la época de sus pesos y sus dos cifras.
+# Márgenes del área de dibujo del panel de resumen. Las cifras no van debajo de
+# los planos sino a su derecha, en una columna, y la leyenda va en lo alto de
+# esa columna: en este panel lo escaso es el alto y lo que sobra es el ancho, y
+# con las cuatro filas de texto debajo el plano se quedaba en 82 píxeles de lado
+# —el círculo unitario en 24 de radio, con la nube de la RNN por defecto
+# ocupando 14 de ellos— y no se leía.
 MARGEN_IZQ_PANEL4 = 8
 MARGEN_DER_PANEL4 = 8
-MARGEN_SUP_PANEL4 = 18
-MARGEN_INF_PANEL4 = 60
-SEPARACION_PLANOS = 24
+MARGEN_SUP_PANEL4 = 4
+MARGEN_INF_PANEL4 = 4
+SEPARACION_PLANOS = 14
+
+# La columna de las cifras: su ancho, lo que la separa de los planos y cuántas
+# filas de texto lleva. Las ocho son la leyenda, que ocupa dos, y cada cifra con
+# su rótulo y un renglón por red, que ocupan tres y tres. El ancho lo fija el
+# rótulo más largo, "mayor valor singular". No hay fila en blanco entre la
+# leyenda y las cifras: con la ventana en su tamaño mínimo, esa fila es la
+# diferencia entre dibujar los planos y no dibujarlos.
+ANCHO_CIFRAS_ESPECTRO = 148
+SEPARACION_CIFRAS = 12
+FILAS_CIFRAS_ESPECTRO = 8
 
 # Por debajo de este lado un plano no es un dibujo pequeño: es un dibujo que no
 # se puede leer. Cuando no se llega, se dibujan solo las cifras.
@@ -652,12 +691,6 @@ LADO_MINIMO_PLANO = 40
 # unos segundos, y un área que se encogiera al aparecer el aviso redibujaría los
 # dos planos más pequeños y los volvería a agrandar después.
 ALTO_ZONA_AVISO = 40
-
-# El reparto horizontal de las cifras: una columna de rótulos a la izquierda y
-# una por red. Los rótulos no se repiten por red, que es lo que no cabría en el
-# ancho del panel.
-ANCHO_ROTULO_ESPECTRO = 148
-ANCHO_COLUMNA_ESPECTRO = 134
 
 # Las dos marcas de un eigenvalor. El de la época cero va hueco y el de la época
 # actual lleno, los dos del color de su red: el color dice de qué red es y el
@@ -670,7 +703,7 @@ ANCHO_COLUMNA_ESPECTRO = 134
 RADIO_EIGENVALOR = 2.6
 RADIO_EIGENVALOR_CERO = 3.2
 RADIO_MINIMO_EIGENVALOR = 1.4
-DIVISOR_RADIO_EIGENVALOR = 34.0
+DIVISOR_RADIO_EIGENVALOR = 40.0
 GROSOR_CIRCULO_UNITARIO = 1.0
 
 # El círculo unitario va continuo y gris, el del mayor valor singular punteado y
@@ -680,22 +713,30 @@ GROSOR_CIRCULO_UNITARIO = 1.0
 COLOR_CIRCULO_UNITARIO = (150, 158, 166, 255)
 COLOR_EJES_PLANO = (215, 221, 227, 255)
 
-TEXTO_LEYENDA_EIG_CERO = "eigenvalores: época 0"
+# Los nombres de la leyenda son cortos porque los tres tienen que caber en el
+# ancho de la columna: con "eigenvalores: época 0" en la primera fila, el "●
+# ahora" que va detrás se salía del panel.
+TEXTO_LEYENDA_EIG_CERO = "época 0"
 TEXTO_LEYENDA_EIG_AHORA = "ahora"
-TEXTO_LEYENDA_SINGULAR = "mayor valor singular"
+TEXTO_LEYENDA_SINGULAR = "valor singular"
 TEXTO_ROTULO_MODULO = "mayor módulo"
 TEXTO_ROTULO_SINGULAR = "mayor valor singular"
 TEXTO_EPOCA_PESOS = "época {epoca}"
 TEXTO_CIFRA_ESPECTRO = "de {inicial:.3f} a {actual:.3f}"
+# El largo del trazo punteado de la leyenda, más corto que el de las leyendas
+# del panel de curvas para que su entrada quepa en el ancho de la columna.
+LARGO_TRAZO_LEYENDA_ESPECTRO = 24
 # Cuántos eigenvalores caen en el mismo punto, cuando son bastantes. La IRNN
 # empieza con los 64 en el uno y un punto solo se leería como uno.
 #
-# A partir de cinco y no a partir de dos. En la nube de la RNN simple hay
+# A partir de ocho y no a partir de dos. En la nube de la RNN simple hay
 # siempre parejas y tríos que se tocan, y rotularlos todos llena el plano de
 # "×2" y "×3" que no dicen nada: lo que hay que ver ahí es la forma de la nube.
 # Lo que la cuenta existe para decir es que un punto son muchos, y eso empieza a
-# ser verdad cuando son una fracción apreciable de las 64 unidades.
-MINIMO_CUMULO_ROTULADO = 5
+# ser verdad cuando son una fracción apreciable de las 64 unidades. Con cinco
+# todavía salían dos o tres cuentas por nube, medido sobre las corridas de las
+# capturas: la octava parte de las unidades no la junta el azar.
+MINIMO_CUMULO_ROTULADO = 8
 TEXTO_CUMULO = "×{cuenta}"
 TEXTO_PANEL4_SIN_ESPECTRO = "sin épocas todavía"
 TEXTO_PANEL4_SIN_SITIO = "la ventana es demasiado baja para los dos planos"
@@ -723,7 +764,13 @@ ANCHO_SELECTOR_VISTA = 210
 # El rótulo del tiempo por época, que es el de la época del par y no el de cada
 # red: el bucle entrena las dos una tras otra dentro de la misma época y no las
 # cronometra por dentro.
-TEXTO_TIEMPO_EPOCA = "por época\ndel par"
+TEXTO_TIEMPO_EPOCA = "tiempo por época del par: {tiempo}"
+
+# Cuánto se le deja de ancho a la columna de una red en la tabla del resumen.
+# Con esto las líneas largas —el motivo de una divergencia— se parten en dos en
+# lugar de salirse del panel; sin ello, "pérdida muy por encima de la línea
+# base" se cortaba en "...de la línea bas".
+ANCHO_COLUMNA_TABLA = 132
 
 # Lo que se escribe donde iría un número que todavía no hay. Un guion corriente
 # y no una raya larga: la fuente por omisión de Dear PyGui no tiene la raya
@@ -757,3 +804,21 @@ TEXTO_SIN_DATO = "-"
 # pocas unidades llevando el valor, mientras que la RNN con tangente
 # hiperbólica reparte el suyo por casi todas.
 TOPE_ESTADO = {ESTADO_OCULTO: 1.2, ESTADO_CELDA: 8.0}
+
+# Cuánto se sangra el renglón de una cifra bajo su rótulo, en la columna del
+# panel de resumen.
+SANGRIA_CIFRAS_ESPECTRO = 10
+
+# Cuánto mayor es el círculo hueco de la época cero que el punto lleno de la
+# actual. Con el mismo radio, un eigenvalor que no se ha movido deja el lleno
+# justo encima del hueco y el hueco desaparece.
+CRECE_RADIO_HUECO = 1.2
+
+# Lo que se descuenta del ancho de un panel para que una línea de texto parta
+# antes de llegar al borde: el espaciador de la izquierda y otro tanto a la
+# derecha.
+MARGEN_TEXTO_PANEL = 16
+
+# A qué distancia extra se prueba la cuenta de un cúmulo cuando pegada al punto
+# no cabe sin tapar a sus vecinos.
+SALTO_CUENTA_LEJOS = 14.0

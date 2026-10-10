@@ -78,18 +78,20 @@ def dos_areas(ancho: int, alto: int) -> tuple:
 def rango_vertical(series, referencias=(), suelo_minimo=0.0) -> tuple:
     """El suelo y el techo del eje vertical, siguiendo a las curvas.
 
-    `series` son las mismas secuencias de (época, valor) que se van a dibujar,
-    cada una acompañada de si su red divergió: pares (puntos, divergió).
-    `referencias` son valores sueltos que tienen que caber siempre, como las dos
-    rectas de la suma o el umbral de recorte; entran en el rango aunque no haya
-    ninguna curva, que es lo que permite dibujar las rectas desde el reposo,
-    antes de la primera época.
+    `series` son las mismas secuencias de (época, valor) que se van a dibujar.
+    `referencias` son valores sueltos que tienen que caber siempre, como el
+    umbral de recorte; entran en el rango aunque no haya ninguna curva, que es
+    lo que permite dibujar las rectas desde el reposo, antes de la primera
+    época.
 
-    Una red divergente se dibuja pero no entra en el cálculo. Su pérdida
-    explotada arrastraría el techo y aplastaría a la otra contra el suelo, y lo
-    que el alumno tiene que ver en el módulo Recorte es precisamente la
-    trayectoria de la que sigue entrenando. Su curva se sigue viendo, recortada
-    en el borde.
+    Una red que divergió entra en el cálculo como cualquier otra, con los
+    valores que tenga. Antes se excluía entera, y con eso la norma del
+    gradiente de la IRNN en Inicialización con T=200 desaparecía: divergió en la
+    época 58, sus cincuenta y siete épocas anteriores valían entre 5 y 30, y el
+    eje se quedaba en el umbral de recorte, 1.00, con toda la curva fuera por
+    arriba como una fila de triángulos. Lo que esa curva muestra —el gradiente
+    creciendo hasta reventar— es justo la lección del módulo Recorte. El eje es
+    logarítmico, así que un valor grande no aplasta a la otra curva.
 
     Los valores que no son finitos se saltan: la época en que una red diverge
     llega al historial con la pérdida en NaN o en infinito, porque el bucle del
@@ -99,7 +101,7 @@ def rango_vertical(series, referencias=(), suelo_minimo=0.0) -> tuple:
     para la escala logarítmica, donde los valores son logaritmos y el suelo baja
     de cero."""
     valores = [valor
-               for puntos, divergio in series if not divergio
+               for puntos in series
                for _, valor in puntos if math.isfinite(valor)]
     valores += [v for v in referencias if math.isfinite(v)]
     if not valores:
@@ -751,36 +753,44 @@ def dos_areas_lado_a_lado(ancho: int, alto: int, proporcion=None) -> tuple:
 
 
 def dos_planos_lado_a_lado(ancho: int, alto: int) -> tuple:
-    """Los dos planos complejos del panel de resumen, lado a lado y cuadrados.
+    """Los dos planos complejos del panel de resumen, lado a lado y cuadrados,
+    con la columna de las cifras reservada a su derecha.
 
     Cuadrados porque los dos ejes son las dos partes del mismo número complejo:
     con un área más ancha que alta el círculo unitario saldría elipse y la
     distancia al círculo sería una cosa distinta en cada dirección.
 
-    El lado es el menor de los dos que caben y los dos planos miden lo mismo,
-    así que un eigenvalor de la izquierda y uno de la derecha se comparan sin
-    corregir nada. El par queda centrado en el ancho disponible: cuando lo que
-    limita es el alto, los dos planos juntos son más estrechos que el panel y
-    pegados a la izquierda se leerían como si faltara algo a su derecha.
+    El lado es el mayor que cabe a lo ancho y a lo alto, y los dos planos miden
+    lo mismo, así que un eigenvalor de la izquierda y uno de la derecha se
+    comparan sin corregir nada.
 
-    Encima de los planos cabe una fila de texto, la leyenda de las tres marcas, y
-    debajo cuatro: el nombre de cada red, la época de sus pesos y sus dos
-    cifras. Eso es lo que descuentan los márgenes. Lanza RuntimeError
-    si el lado que queda no llega al mínimo: un plano de veinte píxeles no es un
-    dibujo pequeño, es un dibujo que no se puede leer, y quien llama dibuja
-    entonces solo las cifras."""
+    Las cifras van en una columna a la derecha y no en filas debajo, y eso es lo
+    que permite que el plano sea grande: en este panel lo escaso es el alto
+    —queda poco más de un centenar de píxeles bajo la tabla del resumen— y lo
+    que sobra es el ancho. Con cuatro filas de texto debajo, el círculo unitario
+    se quedaba en 24 píxeles de radio y la nube de eigenvalores de la RNN por
+    defecto, que llega a 0.587, ocupaba 14.
+
+    Lanza RuntimeError si el lado que queda no llega al mínimo, o si la columna
+    de las cifras no cabe a lo alto: un plano de veinte píxeles no es un dibujo
+    pequeño, es un dibujo que no se puede leer, y quien llama dibuja entonces
+    solo las cifras."""
     disponible_ancho = (ancho - config.MARGEN_IZQ_PANEL4
                         - config.MARGEN_DER_PANEL4
-                        - config.SEPARACION_PLANOS)
+                        - config.SEPARACION_PLANOS
+                        - config.SEPARACION_CIFRAS
+                        - config.ANCHO_CIFRAS_ESPECTRO)
     disponible_alto = (alto - config.MARGEN_SUP_PANEL4
                        - config.MARGEN_INF_PANEL4)
+    alto_cifras = config.FILAS_CIFRAS_ESPECTRO * config.ALTO_LINEA_ROTULO
     lado = min(disponible_ancho // 2, disponible_alto)
-    if lado < config.LADO_MINIMO_PLANO:
+    if lado < config.LADO_MINIMO_PLANO or alto_cifras > disponible_alto:
         raise RuntimeError(
             f"los dos planos no caben en una lista de {ancho}×{alto} px: "
-            f"quedarían de {lado} px de lado y el mínimo legible es "
-            f"{config.LADO_MINIMO_PLANO}")
-    x0 = config.MARGEN_IZQ_PANEL4 + max(0, (disponible_ancho - 2 * lado) // 2)
+            f"quedarían de {lado} px de lado, el mínimo legible es "
+            f"{config.LADO_MINIMO_PLANO}, y las cifras piden {alto_cifras} px "
+            f"de alto de los {disponible_alto} que hay")
+    x0 = config.MARGEN_IZQ_PANEL4
     y0 = config.MARGEN_SUP_PANEL4
     return (AreaGrafica(x0, y0, x0 + lado, y0 + lado),
             AreaGrafica(x0 + lado + config.SEPARACION_PLANOS, y0,
@@ -840,24 +850,23 @@ def cumulos_del_plano(eigenvalores, area: AreaGrafica, radio: float,
     por píxel exacto no basta: la IRNN entrenada da dos grupos a tres píxeles
     uno de otro, y sus dos cuentas se escriben una encima de la otra.
 
-    El agrupamiento es por cercanía al grupo ya abierto y en el orden en que
-    llegan los eigenvalores, que vienen ordenados por módulo: así el primer
-    grupo es el que manda, y el resultado no depende de ninguna rejilla que
-    pudiera partir en dos una nube que está junta."""
-    grupos = []        # cada uno: [suma_x, suma_y, cuenta, dentro]
+    El agrupamiento es por cercanía al PRIMER punto de cada grupo y en el orden
+    en que llegan los eigenvalores, que vienen ordenados por módulo. Al primero
+    y no al centro del grupo: comparando contra el centro, el grupo se arrastra
+    tras cada punto nuevo y una nube suelta acaba encadenada en un grupo grande
+    que no está en ningún sitio. Así cada grupo cabe en un círculo de radio
+    `paso`, que es lo que se ve como un punto."""
+    grupos = []        # cada uno: [x del primero, y del primero, cuenta, dentro]
     for real, imaginario in eigenvalores:
         x, y, dentro = pixel_del_plano(real, imaginario, area, radio)
         for grupo in grupos:
-            cx, cy = grupo[0] / grupo[2], grupo[1] / grupo[2]
-            if math.hypot(x - cx, y - cy) <= paso:
-                grupo[0] += x
-                grupo[1] += y
+            if math.hypot(x - grupo[0], y - grupo[1]) <= paso:
                 grupo[2] += 1
                 grupo[3] = grupo[3] and dentro
                 break
         else:
             grupos.append([x, y, 1, dentro])
-    return tuple((g[0] / g[2], g[1] / g[2], g[2], g[3]) for g in grupos)
+    return tuple((g[0], g[1], g[2], g[3]) for g in grupos)
 
 
 def circulo_en_guiones(cx: float, cy: float, radio_px: float, largo: float,
@@ -875,3 +884,101 @@ def circulo_en_guiones(cx: float, cy: float, radio_px: float, largo: float,
                cy + radio_px * math.sin(2 * math.pi * k / lados))
               for k in range(lados + 1)]
     return trocear_en_guiones(puntos, largo, hueco)
+
+
+def radio_del_punto(area: AreaGrafica) -> float:
+    """El radio con que se dibuja un eigenvalor, que crece con el plano hasta
+    un tope.
+
+    Con un radio fijo el dibujo falla por los dos lados: en el plano pequeño de
+    la ventana en su tamaño mínimo, la nube de 64 eigenvalores de la RNN por
+    defecto sale como una mancha uniforme, y en el plano grande de una ventana
+    maximizada los puntos se pierden. Es también la distancia a la que dos
+    eigenvalores cuentan como el mismo punto."""
+    lado = area.x1 - area.x0
+    return max(config.RADIO_MINIMO_EIGENVALOR,
+               min(config.RADIO_EIGENVALOR,
+                   lado / config.DIVISOR_RADIO_EIGENVALOR))
+
+
+def rotulos_de_las_cuentas(area: AreaGrafica, cumulos_cero, cumulos_actual,
+                           radio: float) -> tuple:
+    """Qué cúmulos llevan escrito cuántos eigenvalores tienen, y dónde va cada
+    número: una tupla de (x, y, cuenta).
+
+    Vive aquí y no en el dibujo porque es geometría y porque así se puede medir
+    sin abrir ventana: que la nube de la RNN por defecto no lleve ninguna
+    cuenta y que la IRNN lleve la suya es una condición sobre las corridas, no
+    sobre el color de los píxeles.
+
+    Tres reglas, y cada una está porque su caso se vio en pantalla:
+
+    - solo los cúmulos de `config.MINIMO_CUMULO_ROTULADO` o más. En la nube de
+      la RNN por defecto hay siempre pares y tríos que se tocan, y rotularlos
+      llena el plano de números que no dicen nada;
+    - la cuenta de la época cero no se escribe si la de la época actual dice lo
+      mismo en el mismo sitio. Antes de entrenar las dos épocas son la misma, y
+      los 64 de la IRNN llevaban dos "×64" pegados, uno a cada lado del punto;
+    - ninguna cuenta se escribe encima de otra. Juntas se leen como un número
+      que no existe: "×9" y "×8" se leían "×98"."""
+    puntos = [(x, y) for grupos in (cumulos_cero, cumulos_actual)
+              for x, y, _, _ in grupos]
+    salida, ocupado = [], []
+    for grupos, es_actual in ((cumulos_actual, True), (cumulos_cero, False)):
+        for x, y, cuenta, dentro in grupos:
+            if cuenta < config.MINIMO_CUMULO_ROTULADO or not dentro:
+                continue
+            if not es_actual and any(
+                    otra == cuenta and math.hypot(x - ox, y - oy) <= radio
+                    for ox, oy, otra, _ in cumulos_actual):
+                continue
+            ancho = len(config.TEXTO_CUMULO.format(cuenta=cuenta)) \
+                * config.ANCHO_CHAR_ROTULO
+            caja = _sitio_de_la_cuenta(area, x, y, radio, ancho, puntos,
+                                        ocupado)
+            if caja is None:
+                continue
+            ocupado.append(caja)
+            salida.append((caja[0], caja[1], cuenta))
+    return tuple(salida)
+
+
+def _sitio_de_la_cuenta(area: AreaGrafica, x: float, y: float, radio: float,
+                        ancho: float, puntos, ocupado):
+    """Dónde cabe la cuenta de un cúmulo: la caja (x0, y0, x1, y1) del sitio
+    que menos tape, o None si no hay ninguno libre.
+
+    Se prueban ocho direcciones a dos distancias y se toma la primera que no
+    tape nada; si todas tapan algún punto, la que tape menos. Tapar un punto se
+    admite cuando no queda sitio, porque callar cuántos eigenvalores hay debajo
+    es peor: en la IRNN entrenada son más de cincuenta en el mismo punto,
+    rodeados de los demás. Pisar otra cuenta no se admite nunca."""
+    altura = config.ALTO_LINEA_ROTULO
+    mejor, mejor_tapados = None, None
+    for lejos in (0.0, config.SALTO_CUENTA_LEJOS):
+        hueco = radio + 3 + lejos
+        for dx, dy in ((1, 0), (-1, 0), (0, -1), (0, 1),
+                       (0.7, -0.7), (-0.7, -0.7), (0.7, 0.7), (-0.7, 0.7)):
+            cx0 = x + dx * hueco - (ancho if dx < 0 else 0) \
+                - (ancho / 2 if dx == 0 else 0)
+            cy0 = y + dy * hueco - (altura if dy < 0 else 0) \
+                - (altura / 2 if dy == 0 else 0)
+            caja = (cx0, cy0, cx0 + ancho, cy0 + altura)
+            if caja[0] < area.x0 or caja[2] > area.x1:
+                continue
+            if caja[1] < area.y0 or caja[3] > area.y1:
+                continue
+            if any(not (caja[2] < otra[0] or caja[0] > otra[2]
+                        or caja[3] < otra[1] or caja[1] > otra[3])
+                   for otra in ocupado):
+                continue
+            tapados = sum(
+                1 for px, py in puntos
+                if caja[0] - radio <= px <= caja[2] + radio
+                and caja[1] - radio <= py <= caja[3] + radio
+                and not (abs(px - x) < 0.5 and abs(py - y) < 0.5))
+            if tapados == 0:
+                return caja
+            if mejor_tapados is None or tapados < mejor_tapados:
+                mejor, mejor_tapados = caja, tapados
+    return mejor

@@ -402,7 +402,7 @@ def _peticion(epoca: int) -> visualizador.PeticionVisual:
                  for nombre, tensor in estado.copias[epoca].items()}
         entradas.append(visualizador.EntradaRed(
             indice=indice, etiqueta=estado.etiqueta,
-            tipo=estado.red.tipo, copia=copia))
+            tipo=estado.red.tipo, copia=copia, epoca=epoca))
     entrada, objetivo = motor.lote_sonda
     return visualizador.PeticionVisual(
         epoca=epoca, problema=motor.problema, redes=tuple(entradas),
@@ -460,7 +460,7 @@ def pedir_matriz() -> bool:
                  for nombre, tensor in estado.copias[-1].items()}
         redes.append(visualizador.EntradaRed(
             indice=indice, etiqueta=estado.etiqueta, tipo=estado.red.tipo,
-            copia=copia))
+            copia=copia, epoca=len(estado.copias) - 1))
     if not redes:
         return False
 
@@ -859,7 +859,10 @@ def texto_estado() -> str:
 
     La pérdida de prueba y no la de entrenamiento, porque es la que se compara
     con la línea base: la línea base es el error de predecir siempre la media,
-    medido sobre datos que la red no vio."""
+    medido sobre datos que la red no vio. De qué pérdida es el número no lo
+    dice esta línea sino el título de la gráfica que va justo debajo, "pérdida
+    de prueba": repetirlo por red dejaba la línea más ancha que el panel, y al
+    partirla en dos el corte caía dentro del número."""
     if motor.par is None:
         return ""
     partes = [f"época {estados.app.epoca}/{motor.epocas_max}"]
@@ -871,8 +874,7 @@ def texto_estado() -> str:
         elif not serie:
             partes.append(f"{etiqueta}: sin épocas")
         else:
-            partes.append(f"{etiqueta}: prueba "
-                          f"{serie[-1]['perdida_prueba']:.4f}")
+            partes.append(f"{etiqueta}: {serie[-1]['perdida_prueba']:.4f}")
     return "   ·   ".join(partes)
 
 

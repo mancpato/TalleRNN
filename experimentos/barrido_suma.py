@@ -48,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config
 import entrenamiento
+import espectro
 import modelos
 import sonda
 import visual
@@ -88,6 +89,15 @@ REDES_M1 = (
     ("LSTM sesgo olvido 1", config.MODULO_CELDA, 1, "olvido_1"),
     ("IRNN", config.MODULO_INICIALIZACION, 1, None),
 )
+
+# ── Medición 4: el par del módulo Inicialización, con el control a la vista ─
+# El barrido midió la IRNN pero nunca la RNN por defecto, que es la otra red de
+# ese par: la "RNN simple" de la medición 1 es la del módulo Celda, que NO
+# recorta el gradiente, así que no es la misma red. La RNN por defecto es el
+# control del módulo, y si aprende la suma con T=100 la lección se debilita.
+PERILLA_M4 = 100
+SEMILLAS_M4 = tuple(range(10))
+EPOCAS_M4 = 60
 
 # ── Medición 2: CPU contra GPU ──────────────────────────────────────────────
 SEMILLAS_M2 = (42, 6226)
@@ -267,6 +277,65 @@ def corrida_recorte(perilla: int, semilla: int, tasa: float, epocas: int,
                                  else None,
             "perdida_final": (estado.historial[-1]["perdida_prueba"]
                               if estado.historial else None),
+            "normas": finitas,
+            "n_normas": len(normas[indice]),
+        })
+    return salida
+
+
+def corrida_inicializacion(perilla: int, semilla: int, epocas: int,
+                           dispositivo: str) -> dict:
+    """Una corrida del módulo Inicialización con las dos redes a la vez, que es
+    como el alumno las ve, y con tres cosas que la medición 1 no guardaba: la
+    historia de la RNN por defecto, el espectro final de cada red y en qué
+    fracción de los lotes actuó el recorte.
+
+    Las normas se recogen envolviendo la función que el entrenamiento usa para
+    medirlas, igual que en `corrida_recorte`: el bucle del par guarda solo la
+    mediana de cada época, y para saber cuántas veces pasó del umbral hacen
+    falta todas. Se envuelve y se deja como estaba al salir.
+
+    El espectro se toma de la última copia de pesos de cada red, que es la de su
+    última época válida: de la época en que una red diverge no se guarda copia
+    (D12)."""
+    normas = {0: [], 1: []}
+    original = entrenamiento._norma_gradiente
+    par = entrenamiento.crear_par("suma", perilla,
+                                  config.MODULO_INICIALIZACION, semilla,
+                                  epocas=epocas, dispositivo=dispositivo)
+    por_red = {id(e.red): i for i, e in enumerate(par.redes)}
+
+    def envoltorio(red):
+        valor = original(red)
+        indice = por_red.get(id(red))
+        if indice is not None:
+            normas[indice].append(valor)
+        return valor
+
+    entrenamiento._norma_gradiente = envoltorio
+    try:
+        while not entrenamiento.terminado(par):
+            entrenamiento.avanzar_epoca(par)
+    finally:
+        entrenamiento._norma_gradiente = original
+
+    salida = {"umbral": par.redes[0].umbral, "redes": []}
+    for indice, estado in enumerate(par.redes):
+        finitas = [n for n in normas[indice]
+                   if n == n and abs(n) != float("inf")]
+        copia = {n: t.to("cpu") for n, t in estado.copias[-1].items()}
+        suyo = espectro.espectro_de_la_matriz(copia["recurrente.weight_hh_l0"])
+        salida["redes"].append({
+            "etiqueta": estado.etiqueta,
+            "recorta": estado.recorta,
+            "divergio": estado.estado == config.ESTADO_DIVERGENTE,
+            "epoca_divergencia": len(estado.historial)
+                                 if estado.estado == config.ESTADO_DIVERGENTE
+                                 else None,
+            "perdidas": [h["perdida_prueba"] for h in estado.historial],
+            "epoca_pesos": len(estado.copias) - 1,
+            "mayor_modulo": suyo["mayor_modulo"],
+            "mayor_singular": suyo["mayor_singular"],
             "normas": finitas,
             "n_normas": len(normas[indice]),
         })
@@ -562,11 +631,113 @@ def medicion3(crudo: dict, dispositivo: str, lineas: list) -> None:
                 f"{_percentil(todas, 0.99):12.4g}  {max(todas):12.4g}")
 
 
+def medicion4(crudo: dict, dispositivo: str, lineas: list) -> None:
+    """El par del módulo Inicialización con T=100, las dos redes y diez
+    semillas: qué hace el control del módulo, la RNN por defecto, que el barrido
+    nunca midió.
+
+    La RNN simple de la medición 1 no sirve de control: es la del módulo Celda,
+    que no recorta el gradiente, así que difiere de la RNN por defecto en una
+    cosa más que la inicialización. Se reporta al lado para ver cuánto cambia el
+    recorte, leyendo sus primeras `EPOCAS_M4` épocas de lo que ya está medido en
+    la medición 1, que corrió 120."""
+    for semilla in SEMILLAS_M4:
+        clave = f"m4/T{PERILLA_M4}/s{semilla}/{dispositivo}"
+        if clave in crudo:
+            continue
+        inicio = time.perf_counter()
+        crudo[clave] = corrida_inicializacion(PERILLA_M4, semilla, EPOCAS_M4,
+                                               dispositivo)
+        _propios[clave] = crudo[clave]
+        guardar_crudo()
+        print(f"  {clave}: {time.perf_counter() - inicio:.0f} s", flush=True)
+
+    lineas.append("")
+    lineas.append("=" * 78)
+    lineas.append("MEDICIÓN 4 — el par de Inicialización, con su control")
+    lineas.append(f"  suma · T={PERILLA_M4} · {EPOCAS_M4} épocas · semillas "
+                  f"{SEMILLAS_M4[0]} a {SEMILLAS_M4[-1]} · {dispositivo}")
+    lineas.append(f"  las dos redes recortan con umbral "
+                  f"{config.UMBRAL_RECORTE_INICIALIZACION} (D73); aprende = la "
+                  f"pérdida de prueba baja de {UMBRAL_APRENDE}")
+    lineas.append("=" * 78)
+    lineas.append("")
+    lineas.append("  sem   RNN por defecto (recorta)              "
+                  "IRNN (recorta)")
+    lineas.append("        despega  final   |λ|máx  σmáx  recorta  "
+                  "despega  final   |λ|máx  σmáx  recorta")
+    for semilla in SEMILLAS_M4:
+        caso = crudo.get(f"m4/T{PERILLA_M4}/s{semilla}/{dispositivo}")
+        if caso is None:
+            continue
+        celdas = []
+        for red in caso["redes"]:
+            d = despegue(red["perdidas"])
+            final = red["perdidas"][-1] if red["perdidas"] else float("nan")
+            actuo = (sum(1 for n in red["normas"] if n > caso["umbral"])
+                     / max(1, len(red["normas"])))
+            texto_d = (f"ép.{red['epoca_divergencia']}*" if red["divergio"]
+                       else (str(d) if d else "no"))
+            celdas.append(f"{texto_d:>7s}  {final:6.4f}  {red['mayor_modulo']:6.3f}"
+                          f"  {red['mayor_singular']:5.3f}  {100 * actuo:5.1f}%")
+        lineas.append(f"  {semilla:<4d}  {celdas[0]}  {celdas[1]}")
+    lineas.append("  (* divergió en esa época; la pérdida y el espectro son de "
+                  "su última época válida)")
+
+    lineas.append("")
+    lineas.append("  resumen de las diez semillas")
+    lineas.append("  red                aprenden  despegue   pérdida final     "
+                  "  |λ|máx final      lotes con recorte")
+    lineas.append("                      de 10    mediana   mediana   rango   "
+                  "  mediana  rango")
+    for indice in (0, 1):
+        casos = [crudo.get(f"m4/T{PERILLA_M4}/s{s}/{dispositivo}")
+                 for s in SEMILLAS_M4]
+        casos = [c for c in casos if c is not None]
+        if not casos:
+            continue
+        redes = [c["redes"][indice] for c in casos]
+        despegues = [d for d in (despegue(r["perdidas"]) for r in redes)
+                     if d is not None]
+        finales = [r["perdidas"][-1] for r in redes if r["perdidas"]]
+        modulos = [r["mayor_modulo"] for r in redes]
+        recortes = [sum(1 for n in r["normas"] if n > casos[0]["umbral"])
+                    / max(1, len(r["normas"])) for r in redes]
+        lineas.append(
+            f"  {redes[0]['etiqueta']:<18s} {len(despegues):5d}    "
+            f"{(statistics.median(despegues) if despegues else float('nan')):7.1f}  "
+            f"{statistics.median(finales):8.4f}  "
+            f"{min(finales):.4f}–{max(finales):.4f}  "
+            f"{statistics.median(modulos):8.3f}  "
+            f"{min(modulos):.3f}–{max(modulos):.3f}  "
+            f"{100 * statistics.median(recortes):6.1f}%  "
+            f"{100 * min(recortes):.1f}–{100 * max(recortes):.1f}%")
+
+    # El control de la medición 1: la RNN simple del módulo Celda, que no
+    # recorta, con las mismas semillas y leída en su época 60. No se vuelve a
+    # correr: ya está en lo crudo.
+    lineas.append("")
+    lineas.append(f"  para comparar, la RNN simple del módulo Celda (sin "
+                  f"recorte, Adam), de la medición 1")
+    lineas.append("  sem   despega  pérdida en la época 60")
+    nombre = "RNN simple"
+    for semilla in SEMILLAS_M4:
+        caso = crudo.get(f"m1/{nombre}/T{PERILLA_M4}/s{semilla}/{dispositivo}")
+        if caso is None:
+            lineas.append(f"  {semilla:<4d}    —       (no está en lo crudo)")
+            continue
+        perdidas = caso["perdidas"][:EPOCAS_M4]
+        d = despegue(perdidas)
+        final = perdidas[-1] if perdidas else float("nan")
+        lineas.append(f"  {semilla:<4d}  {(str(d) if d else 'no'):>7s}  "
+                      f"{final:6.4f}")
+
+
 def main() -> int:
     analizador = argparse.ArgumentParser(
         description="Barrido de la suma para las mediciones de la Etapa 2.")
     analizador.add_argument("--medicion", default="todas",
-                            choices=("1", "2", "3", "todas"))
+                            choices=("1", "2", "3", "4", "todas"))
     analizador.add_argument("--red", default=None,
                             choices=[r[0] for r in REDES_M1],
                             help="calcula solo esta red de la medición 1; las "
@@ -600,6 +771,8 @@ def main() -> int:
         medicion2(crudo, lineas)
     if opciones.medicion in ("3", "todas"):
         medicion3(crudo, opciones.dispositivo, lineas)
+    if opciones.medicion in ("4", "todas"):
+        medicion4(crudo, opciones.dispositivo, lineas)
 
     lineas.append("")
     lineas.append(f"tiempo del barrido: {time.perf_counter() - inicio:.0f} s")

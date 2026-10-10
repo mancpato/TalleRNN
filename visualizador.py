@@ -95,11 +95,17 @@ class EntradaRed(NamedTuple):
 
     `copia` es el diccionario de pesos ya clonado y ya en la CPU que el hilo de
     entrenamiento guardó al cerrar la época. Se comparte la referencia y no se
-    vuelve a copiar: esos tensores nacen clonados y nadie los muta después."""
+    vuelve a copiar: esos tensores nacen clonados y nadie los muta después.
+
+    `epoca` es de qué época son esos pesos, y es de cada red y no de la
+    petición: la matriz de memoria se pide con la última copia de cada una, y
+    una red que divergió se quedó en una época anterior (D12). Es lo que el
+    dibujo escribe al lado de cada matriz."""
     indice:   int     # 0 o 1, el orden del par
     etiqueta: str     # cómo se llama la red en pantalla
     tipo:     str     # tipo de celda, para reconstruirla
     copia:    dict
+    epoca:    int = 0  # de qué época son esos pesos
 
 
 class PeticionVisual(NamedTuple):
@@ -206,6 +212,7 @@ class ResultadoMatriz(NamedTuple):
     etiqueta:  str
     matrices:  Optional[dict]
     error:     Optional[str]
+    epoca:     int = 0
 
 
 class PaqueteMatriz(NamedTuple):
@@ -246,14 +253,14 @@ def calcular_matrices(peticion: PeticionMatriz) -> PaqueteMatriz:
             matrices.setdefault("c", None)
             resultados.append(ResultadoMatriz(
                 indice=entrada.indice, etiqueta=entrada.etiqueta,
-                matrices=matrices, error=None))
+                matrices=matrices, error=None, epoca=entrada.epoca))
         except Exception as e:
             print(f"[visual] matriz de la época {peticion.epoca}, muestra "
                   f"{peticion.muestra}, red {entrada.etiqueta}: sin matriz por "
                   f"error — {e!r}")
             resultados.append(ResultadoMatriz(
                 indice=entrada.indice, etiqueta=entrada.etiqueta,
-                matrices=None, error=repr(e)))
+                matrices=None, error=repr(e), epoca=entrada.epoca))
     return PaqueteMatriz(epoca=peticion.epoca, muestra=peticion.muestra,
                          marcas=marcas, resultados=tuple(resultados))
 

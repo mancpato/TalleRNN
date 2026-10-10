@@ -53,16 +53,21 @@ _RECETAS = {
         "tipos": (modelos.TIPO_RNN, modelos.TIPO_LSTM),
         "etiquetas": ("RNN simple", "LSTM"),
         "recortan": (False, False),
+        # Ninguna de las dos recorta, así que este umbral no se usa nunca; está
+        # para que las tres recetas tengan los mismos campos.
+        "umbral": config.UMBRAL_RECORTE,
     },
     config.MODULO_INICIALIZACION: {
         "tipos": (modelos.TIPO_RNN, modelos.TIPO_IRNN),
         "etiquetas": ("RNN por defecto", "IRNN"),
         "recortan": (True, True),
+        "umbral": config.UMBRAL_RECORTE_INICIALIZACION,
     },
     config.MODULO_RECORTE: {
         "tipos": (modelos.TIPO_RNN, modelos.TIPO_RNN),
         "etiquetas": ("sin recorte", "con recorte"),
         "recortan": (False, True),
+        "umbral": config.UMBRAL_RECORTE,
     },
 }
 
@@ -256,7 +261,10 @@ def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
     receta = _RECETAS[modulo]
     d = datos.mover(_cargar_datos(problema, perilla, semilla), dispositivo)
     vocabulario = len(d.vocabulario) if problema == "texto" else 0
-    umbral = umbral_recorte if umbral_recorte else config.UMBRAL_RECORTE
+    # El umbral lo fija el módulo y no una constante única: el de Recorte es
+    # provisional y se recalibrará al revisar ese módulo, mientras que el de
+    # Inicialización es parte de un montaje ya medido (D73).
+    umbral = umbral_recorte if umbral_recorte else receta["umbral"]
 
     if tasas_sgd is None:
         tasas = (config.TASA_SGD_RECORTE, config.TASA_SGD_RECORTE)

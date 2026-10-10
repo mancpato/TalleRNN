@@ -437,3 +437,53 @@ poda.
   miden tres dígitos. La línea cuesta 22 píxeles de margen inferior, y eso
   modifica las cifras de D61: con la ventana en su tamaño mínimo y T=100 la
   matriz de memoria pasa de 198 por 132 píxeles a 165 por 110.
+
+## Paso 6, segunda vuelta — lo que salió de mirar las capturas
+
+- **D73** — El módulo Inicialización tiene su propio umbral de recorte,
+  `UMBRAL_RECORTE_INICIALIZACION`, en una constante aparte de la del módulo
+  Recorte aunque hoy las dos valgan 1.0. La de Recorte es provisional y se
+  recalibra cuando se revise ese módulo; si la compartieran, Inicialización
+  cambiaría de comportamiento sin que nadie lo decidiera y sus mediciones
+  dejarían de valer. El umbral de cada módulo vive en su receta, no en una
+  constante única que `crear_par` lea.
+- **D74** — En la vista de los eigenvalores, las cifras van en una columna a la
+  derecha de los dos planos y no en filas debajo, y el nombre de cada red y la
+  época de sus pesos van dentro de su propio plano, en las dos esquinas de la
+  izquierda. En este panel lo escaso es el alto y lo que sobra es el ancho: con
+  las cuatro filas de texto debajo, el plano se quedaba en 82 píxeles de lado y
+  el círculo unitario en 24 de radio, con la nube de la RNN por defecto
+  ocupando 14. Con la columna a un lado, y bajando el reparto vertical de la
+  ventana de 0.58 a 0.55, el círculo unitario mide 37 píxeles de radio con la
+  ventana en su tamaño mínimo y 48 con la de las capturas de Miguel.
+- **D75** — La cuenta de cuántos eigenvalores caen en un punto se escribe a
+  partir de ocho y no de dos, y se coloca en el primero de dieciséis sitios
+  alrededor del punto que no pise ninguna otra cuenta; tapar algún punto se
+  admite cuando no queda sitio, callar la cuenta no. Dos eigenvalores cuentan
+  como el mismo punto cuando están a menos del radio del punto dibujado, y el
+  grupo se mide contra su primer miembro y no contra su centro, que encadenaba
+  nubes sueltas en un grupo grande. Medido por Claude Code sobre las corridas
+  de las capturas, con la ventana mínima y con la suya: la nube de la RNN por
+  defecto no lleva ninguna cuenta —su cúmulo mayor es de dos o tres— y la IRNN
+  lleva las suyas, ×64 en la época cero y ×49 a ×62 al final, sin que ninguna
+  se solape. Con el mínimo en dos, que es el control, salen de tres a diecisiete
+  cuentas por nube.
+- **D76** — El círculo del mayor valor singular no se dibuja cuando no cabe en
+  el área: queda la marca del borde y la cifra. Precisa D67. Dibujado pegado al
+  borde, los dos planos lo enseñaban del mismo tamaño aunque los dos valores no
+  se parecieran —2.763 y 2.274 en Inicialización con T=100—, que es leer lo
+  contrario de lo que pasa.
+- **D77** — El eje de la gráfica de la norma del gradiente incluye los valores
+  finitos de una red que divergió. Antes esa red se excluía entera del cálculo
+  del rango, y con eso la IRNN de Inicialización con T=200 desaparecía: divergió
+  en la época 58, sus cincuenta y siete épocas anteriores valían entre 2 y 20, y
+  el eje se quedaba en el umbral de recorte, 1.00, con toda la curva fuera por
+  arriba como una fila de triángulos. El gradiente creciendo hasta reventar es
+  justo lo que el módulo Recorte tiene que mostrar, y la escala es logarítmica,
+  así que un valor grande no aplasta a la otra curva.
+- **D78** — Cada rótulo que dice de qué época son los pesos dice la de su red y
+  no la del par: el de la curva de la señal de error, el de cada matriz de
+  memoria, el de cada mapa del estado y el de cada plano de eigenvalores. Con
+  una red divergida las dos van por épocas distintas —la que divergió se queda
+  en su última época válida (D12)—, y un solo rótulo en el título mentía sobre
+  una de las dos.
