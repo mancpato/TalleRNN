@@ -512,3 +512,12 @@ poda.
   cuando la corrida terminó. Antes decía "no aprendió" en las dos redes desde
   antes de la primera época, que se leía como el resultado de una corrida que no
   había corrido.
+
+## Pausa de diseño tras el paso 7 — el costo de entrenar varias redes
+
+- **D81** — Una corrida completa de TalleRNN no dura más que el peor caso de
+  TalleCNN en la CPU, que son los 28.6 minutos proyectados para EMNIST-Letters
+  con el módulo Filtros a 30 épocas (§2.6 de TalleCNNspec.md). Es el límite con
+  que se decide cuántas redes se entrenan a la vez y con qué longitud de
+  dependencia, y lo fijó Miguel. La tabla que dice qué cae dentro y qué no la
+  escribe `experimentos/costo_enjambre.py`.
