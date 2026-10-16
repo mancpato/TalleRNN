@@ -213,11 +213,14 @@ poda.
   compara mirando.
 - **D40** — La época cero, que es la sonda con los pesos de antes de entrenar,
   es la fila de arriba, y cada época nueva agrega una fila debajo.
-- **D41** — Un g_t que vale exactamente cero —el gradiente cayó por debajo de lo
-  representable en 32 bits— se dibuja con un color propio, un rosa que no está
-  en la rampa, y la leyenda lo dice. Es distinto de ser pequeño: en la RNN
-  simple con T=100 y semilla 0, el primer paso vale cero exacto en 16 de las 41
-  filas, y con la semilla 6226 en 28 de 41.
+- **D41** — Un g_t que vale exactamente cero se dibuja con un color propio, un
+  rosa que no está en la rampa, y la leyenda lo dice. Es distinto de ser
+  pequeño. ~~El gradiente cayó por debajo de lo representable en 32 bits: en la
+  RNN simple con T=100 y semilla 0, el primer paso vale cero exacto en 16 de las
+  41 filas, y con la semilla 6226 en 28 de 41~~. Esa explicación era falsa y las
+  dos cifras se midieron con la norma en precisión sencilla, que daba cero con
+  gradientes que no eran cero. Qué marca el rosa lo fija D79; el color, la
+  leyenda y que sea distinto de ser pequeño siguen en pie.
 - **D42** — ~~La tasa de decaimiento se muestra como factor por paso, 10 elevado
   a la pendiente del ajuste de log10 g_t contra t~~. El signo lo reemplaza D44;
   lo demás sigue en pie: se muestra como factor por paso y no como pendiente. Es el
@@ -487,3 +490,25 @@ poda.
   una red divergida las dos van por épocas distintas —la que divergió se queda
   en su última época válida (D12)—, y un solo rótulo en el título mentía sobre
   una de las dos.
+
+## Paso 7 de la ruta de D24 — el recorrido de Miguel por la suma
+
+- **D79** — La norma de g_t se calcula en doble precisión y en doble precisión
+  viaja hasta el dibujo, aunque el gradiente siga en la precisión sencilla en
+  que la red lo calcula. Así g_t vale cero exactamente cuando el gradiente de
+  todas las muestras es cero en todas sus componentes, que es lo único que el
+  rosa del mapa marca ahora. Modifica D41. En precisión sencilla la norma eleva
+  al cuadrado componentes que al cuadrado se redondean a cero: medido en la suma
+  con T=100, semilla 42 y los pesos de la época cero, los pasos 1 a 6 de la RNN
+  simple daban cero teniendo las 64 muestras componentes de 1e-24 a 2e-23, y
+  antes del cero la norma ya erraba un 91 % en el paso 7 y un 4.3 % en el 10.
+  Con la medida en doble precisión ese mismo caso no da cero en ningún paso y el
+  factor por paso se ajusta sobre los cien pasos, ×0.58, en lugar de sobre los
+  noventa y cuatro que quedaban.
+- **D80** — La fila "aprendió" del resumen distingue tres cosas y no dos: sin
+  ninguna época no afirma nada y escribe el guion de los números que todavía no
+  hay, como la pérdida de prueba de esa misma tabla; mientras la corrida avanza,
+  una red que no ha cumplido D60 dice "todavía no"; y "no aprendió" queda para
+  cuando la corrida terminó. Antes decía "no aprendió" en las dos redes desde
+  antes de la primera época, que se leía como el resultado de una corrida que no
+  había corrido.

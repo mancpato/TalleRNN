@@ -878,18 +878,23 @@ def texto_estado() -> str:
     return "   ·   ".join(partes)
 
 
-def texto_muestra() -> str:
-    """La línea que caracteriza la muestra que se está mirando: dónde están sus
-    dos marcas, qué suman y qué predice cada red con los pesos de la época que
-    se muestra.
+def partes_de_la_muestra() -> list:
+    """La línea que caracteriza la muestra que se está mirando, parte por parte:
+    dónde están sus dos marcas, qué suman y qué predice cada red con los pesos
+    de la época que se muestra.
 
     Es más concreta que la pérdida media de todo el conjunto: dice en qué se
     equivoca la red en el caso que el alumno tiene delante, y en la suma eso se
     lee de un vistazo —si una red predice 1.0 siempre, está prediciendo la media
-    y no ha aprendido nada."""
+    y no ha aprendido nada.
+
+    Devuelve las partes y no la línea armada porque quien la dibuja decide en
+    cuántos renglones las reparte, y los cortes solo pueden caer entre dos
+    partes: el ajuste de línea de Dear PyGui partía el número de la predicción
+    por dentro."""
     paquete = motor.paquete
     if paquete is None:
-        return ""
+        return []
     partes = [f"muestra {paquete.muestra}"]
     if paquete.marcas:
         partes.append("marcas en " + " y ".join(str(m + 1)
@@ -901,7 +906,7 @@ def texto_muestra() -> str:
             continue
         partes.append(f"{resultado.etiqueta} predice "
                       f"{resultado.prediccion:.4f}")
-    return "   ·   ".join(partes)
+    return partes
 
 
 def _guardar_espectros(paquete) -> None:
@@ -987,7 +992,14 @@ def resumen_redes() -> list:
     de 1/6 - 1/(3T), que es sumar sin seleccionar: esa época no dice nada. Lo que
     dice algo es cuándo la pérdida de prueba baja de 0.05, que está por debajo de
     1/12 —el error de recordar solo la marca cercana— y por tanto exige haber
-    usado las dos marcas. Es el mismo criterio del barrido (D60)."""
+    usado las dos marcas. Es el mismo criterio del barrido (D60).
+
+    `aprendio` en `None` no quiere decir que no aprendió: quiere decir que
+    todavía no, y mientras queden épocas puede dejar de ser verdad. Para que
+    quien lo escriba distinga los tres casos van también cuántas épocas lleva la
+    red y si la corrida terminó. Lo de terminar es del par y no de cada red —el
+    bucle las avanza juntas—, y viaja aquí porque es donde se consume."""
+    termino = estados.en_estado(estados.TERMINADO)
     salida = []
     for indice, etiqueta in enumerate(motor.etiquetas):
         serie = motor.series[indice]
@@ -1004,6 +1016,8 @@ def resumen_redes() -> list:
             "perdida": serie[-1]["perdida_prueba"] if serie else None,
             "parametros": motor.parametros[indice],
             "aprendio": aprendio,
+            "epocas": len(serie),
+            "termino": termino,
         })
     return salida
 

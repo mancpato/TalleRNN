@@ -208,11 +208,31 @@ def calcular(red: modelos.RedRecurrente, entrada: torch.Tensor,
 
 def _normas(crudos) -> torch.Tensor:
     """Pasa de los gradientes por paso a un valor por paso: la norma euclídea
-    por muestra, promediada sobre las muestras. Un gradiente ausente cuenta como
-    cero, que es lo que significa."""
+    por muestra, promediada sobre las muestras.
+
+    La medida va en doble precisión y el tensor de g_t que sale de aquí también,
+    aunque el gradiente siga en la precisión sencilla en que la red lo calcula.
+    No es escrupulosidad: la norma eleva al cuadrado cada componente, y en
+    precisión sencilla el cuadrado de una componente menor que 2^-75 —unos
+    2.6e-23— se redondea a cero, así que un vector entero de componentes de ese
+    orden da una suma de cuadrados que vale cero y una norma que vale cero con
+    un gradiente que no es cero.
+
+    Está medido en la suma con T=100, semilla 42 y los pesos de la época cero:
+    los pasos 1 a 6 de la RNN simple daban cero teniendo componentes de 1e-24 a
+    2e-23 en las 64 muestras, y antes de llegar al cero la norma ya se
+    equivocaba —un 91 % en el paso 7, un 4.3 % en el 10 y un 1.4 % en el 11—.
+    En doble precisión no hay margen de error que importe: el cuadrado de la
+    componente más pequeña que la precisión sencilla representa, 2^-149, sigue
+    siendo un número con holgura.
+
+    Lo que esto compra es que g_t valga cero exactamente cuando los vectores
+    gradiente de todas las muestras son cero en todas sus componentes, que es
+    lo que el color del cero exacto del mapa dice que marca (D79)."""
     # Cada gradiente es (muestras, unidades): la norma va por muestra y luego
     # se promedia.
-    return torch.tensor([float(g.norm(dim=1).mean()) for g in crudos])
+    return torch.tensor([float(g.double().norm(dim=1).mean()) for g in crudos],
+                        dtype=torch.float64)
 
 
 def reconstruir(problema: str, tipo: str, copia: dict,

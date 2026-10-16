@@ -346,9 +346,11 @@ def marcas_eje_y_lineal(suelo: float, techo: float) -> tuple:
                  for i in range(config.DIVISIONES_REJILLA_PANEL2 + 1))
 
 
-def marcas_eje_y_log(suelo: float, techo: float) -> tuple:
-    """Las marcas del eje vertical en escala logarítmica, en los valores de la
-    serie 1, 2, 5 por década que caigan dentro del rango.
+def marcas_eje_y_log(suelo: float, techo: float, alto: float,
+                     alto_linea: float) -> tuple:
+    """Las marcas del eje vertical en escala logarítmica: los valores de la
+    serie 1, 2, 5 por década que caigan dentro del rango y que quepan rotulados
+    en `alto` píxeles sin encimarse.
 
     Reparte las marcas por igual, que es lo que vale para la escala lineal, da
     en la logarítmica valores que no se leen: con un rango de 0.1 a 0.4 salían
@@ -356,13 +358,28 @@ def marcas_eje_y_log(suelo: float, techo: float) -> tuple:
     las marcas tienen que caer en números redondos, y los redondos son las
     potencias de diez y sus mitades y quintos.
 
-    Si la serie 1, 2, 5 da más marcas de las que caben, se pasa a solo potencias
-    de diez, y si todavía son muchas, se toma una cada varias décadas. Un rango
-    de doce décadas, que es el del mapa del gradiente, acaba con una marca cada
-    dos o tres."""
+    Cuáles de ellas se quedan lo decide el alto que hay, no un número fijo de
+    marcas, y es el mismo criterio que el eje de los pasos aplica al ancho
+    (D62). Un tope por conteo no sirve, porque lo que encima dos rótulos no es
+    cuántos son sino lo juntos que caen: en la gráfica de la señal de error con
+    T=10 y semilla 42, las ocho marcas de 1.00 a 5.00e-3 cabían bajo un tope de
+    ocho y se escribían unas sobre otras, porque esa gráfica tiene unas decenas
+    de píxeles de alto. Y en la serie 1, 2, 5 las marcas no están repartidas por
+    igual —de 1 a 2 hay 0.301 décadas y de 2 a 5 hay 0.398—, así que lo que se
+    mide es la separación más corta entre dos seguidas.
+
+    Si la serie 1, 2, 5 no cabe se pasa a solo potencias de diez, y si todavía
+    no cabe, a una cada varias décadas. Un rango de doce décadas, que es el del
+    mapa del gradiente, acaba con una marca cada dos o tres. Si ni la más
+    espaciada cabe, se devuelve esa: un eje sin ninguna marca no se puede leer,
+    y una marca sola todavía dice dónde está el techo."""
     if techo <= suelo:
         raise RuntimeError(
             f"marcas_eje_y_log necesita techo mayor que suelo: {suelo}, {techo}")
+    if alto <= 0 or alto_linea <= 0:
+        raise RuntimeError(
+            f"marcas_eje_y_log necesita alto y alto de línea positivos: "
+            f"{alto}, {alto_linea}")
 
     def candidatos(mantisas, cada: int):
         marcas = []
@@ -376,14 +393,25 @@ def marcas_eje_y_log(suelo: float, techo: float) -> tuple:
             decada += 1
         return tuple(marcas)
 
-    marcas = candidatos((1.0, 2.0, 5.0), 1)
-    if len(marcas) <= config.MAX_MARCAS_EJE_Y:
-        return marcas
-    for cada in range(1, 20):
-        marcas = candidatos((1.0,), cada)
-        if len(marcas) <= config.MAX_MARCAS_EJE_Y:
+    def caben(marcas) -> bool:
+        """Si los rótulos de estas marcas no se tocan. Con una sola no hay nada
+        que encimar."""
+        if len(marcas) < 2:
+            return True
+        separacion = min(b - a for a, b in zip(marcas, marcas[1:]))
+        pixeles = separacion / (techo - suelo) * alto
+        return pixeles >= alto_linea + config.HUECO_ETIQUETA_EJE_Y
+
+    opciones = [candidatos((1.0, 2.0, 5.0), 1)]
+    opciones += [candidatos((1.0,), cada) for cada in range(1, 20)]
+    ultima = ()
+    for marcas in opciones:
+        if not marcas:
+            continue
+        ultima = marcas
+        if caben(marcas):
             return marcas
-    return marcas
+    return ultima
 
 
 def factor_por_paso(serie):
@@ -475,10 +503,13 @@ def mapa_a_rgba(filas, piso: float, techo: float, ancho: int, alto: int):
     vista, en lugar de aparecer sobre un bloque que no significa nada.
 
     Un g_t que vale exactamente cero lleva un color propio, el de la leyenda, y
-    no el del piso de la escala. Cero exacto quiere decir que el gradiente cayó
-    por debajo de lo que un número de 32 bits puede representar, que es una cosa
-    distinta de ser pequeño: en la RNN simple con T=100 el primer paso vale cero
-    exacto desde la época 2 hasta la 16, y eso se discute en clase (D41).
+    no el del piso de la escala. Cero exacto quiere decir que el gradiente que
+    llega a ese paso es cero en todas sus componentes y en las 64 muestras: cayó
+    por debajo de lo que la precisión sencilla puede representar y la red ya no
+    recibe de ahí ninguna corrección. Es una cosa distinta de ser pequeño, y por
+    eso no es el extremo de la rampa (D41, D79). Que el color marque eso y no un
+    desbordamiento de la medida es lo que la norma en doble precisión de
+    `sonda._normas` garantiza.
 
     El valor se mete en la escala antes de pasar a color, así que lo que queda
     por debajo del piso o por encima del techo se dibuja con el color del
@@ -659,6 +690,44 @@ def marcas_que_caben(pasos: int, ancho: float, ancho_char: float) -> tuple:
                     marcas.append(pasos)
                 return tuple(marcas)
     return (1, pasos)
+
+
+def partir_en_renglones(partes, separador: str, ancho: float,
+                        ancho_char: float) -> tuple:
+    """Reparte las partes de una línea de texto en renglones que caben en
+    `ancho` píxeles, sin partir ninguna por dentro.
+
+    Existe porque el ajuste de línea de Dear PyGui corta por donde le toca el
+    píxel y no por donde la línea se puede cortar: en la línea que caracteriza
+    la muestra dejaba "LSTM predice 0." en un renglón y "1131" en el siguiente,
+    y un número partido en dos se lee como dos números. Aquí los cortes solo
+    caen en los separadores, que es donde la línea ya se dividía a la vista.
+
+    Una parte más larga que el ancho se queda sola en su renglón y se sale por
+    la derecha: con eso se pierde su final, mientras que partirla daría un
+    número falso, que es peor. Con la ventana en su tamaño mínimo no pasa, que
+    la parte más larga de la suma —"RNN simple predice 0.1131"— mide la tercera
+    parte del panel.
+
+    Las partes llegan ya compuestas y el ancho de un carácter es el de la fuente
+    por omisión al tamaño de los rótulos, que es de paso fijo."""
+    if ancho_char <= 0:
+        raise RuntimeError(
+            f"partir_en_renglones necesita un ancho de carácter positivo: "
+            f"{ancho_char}")
+    caracteres = max(1, int(ancho // ancho_char))
+    renglones, actual = [], ""
+    for parte in partes:
+        if not actual:
+            actual = parte
+        elif len(actual) + len(separador) + len(parte) <= caracteres:
+            actual += separador + parte
+        else:
+            renglones.append(actual)
+            actual = parte
+    if actual:
+        renglones.append(actual)
+    return tuple(renglones)
 
 
 def tabla_color_divergente(n: int = 256):

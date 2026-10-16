@@ -428,10 +428,11 @@ TEXTO_PANEL2_SIN_DATOS = "sin épocas todavía"
 # gráfica y se leía como oscilación.
 FACTOR_TECHO_PERDIDA = 1.12
 
-# Cuántas marcas se admiten en el eje vertical antes de espaciarlas más. En
-# escala logarítmica las marcas caen en la serie 1, 2, 5 por década, y con un
-# rango de doce décadas la serie daría treinta y seis.
-MAX_MARCAS_EJE_Y = 8
+# Cuánto hueco se le deja a un rótulo del eje vertical por encima del siguiente.
+# Dos marcas separadas justo el alto de una línea dejan sus rótulos tocándose, y
+# tocándose se leen como un solo número. Es el equivalente vertical del carácter
+# de hueco que el eje de los pasos deja entre dos etiquetas (D62).
+HUECO_ETIQUETA_EJE_Y = 4
 
 # Tamaño de la marca triangular con que se señala, en el borde superior, una
 # época cuyo valor se sale por arriba del eje.
@@ -485,8 +486,10 @@ PALETA_GRADIENTE = (
 )
 
 # El color de un g_t que vale exactamente cero, distinto de cualquiera de la
-# rampa. Cero exacto quiere decir que el gradiente cayó por debajo de lo
-# representable en 32 bits, y es una cosa distinta de ser pequeño.
+# rampa. Cero exacto quiere decir que el gradiente que llega a ese paso es cero
+# en todas sus componentes y en todas las muestras del lote, porque cayó por
+# debajo de lo representable en precisión sencilla; es una cosa distinta de ser
+# pequeño (D79).
 COLOR_CERO_EXACTO = (230, 60, 160, 255)
 
 # El tamaño de las dos texturas del mapa, una por red. Se crean una sola vez con
@@ -777,6 +780,22 @@ ANCHO_COLUMNA_TABLA = 132
 # —solo llega hasta el final del latín-1— y la dibuja como una interrogación,
 # que es lo que salía en la tabla del resumen antes de la primera época.
 TEXTO_SIN_DATO = "-"
+
+# Los tres textos de la fila "aprendió" del resumen, y hacen falta los tres.
+# Antes de la primera época no se afirma nada y va el texto de arriba, como la
+# pérdida de prueba de la misma tabla: sin épocas no hay con qué decir si
+# aprendió, y "no aprendió" ahí se leía como un resultado. Mientras la corrida
+# avanza, una red que todavía no ha bajado del umbral dice "todavía no", que es
+# lo que es cuando aún le quedan épocas. "No aprendió" se reserva para cuando
+# la corrida terminó y ya no puede cambiar (D80).
+TEXTO_APRENDIO = "época {epoca}"
+TEXTO_TODAVIA_NO = "todavía no"
+TEXTO_NO_APRENDIO = "no aprendió"
+
+# Con qué se separan las partes de una línea que caracteriza algo en pantalla, y
+# el único sitio por donde esa línea se puede partir en dos renglones: un número
+# partido por dentro se lee como dos números.
+SEPARADOR_PARTES = "   ·   "
 
 # ── La escala de la vista del estado ────────────────────────────────────────
 # El tope de la escala de color del estado, uno por estado y simétrico alrededor

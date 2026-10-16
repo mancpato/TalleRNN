@@ -104,6 +104,11 @@ Verificadas en TalleRNN, con un arnés desechable:
   lo que se centra o se alinea por la derecha se calculaba un 14 % más estrecho
   de lo que ocupa: con la ventana en su tamaño mínimo, el título del mapa de
   gradiente se metía debajo de su leyenda.
+- Dear PyGui: el ajuste de línea de un texto (`wrap`) corta por donde cae el
+  píxel y no respeta ni palabras ni números. En la línea que caracteriza la
+  muestra dejaba "LSTM predice 0." en un renglón y "1131" en el siguiente, que
+  se lee como dos números. Lo que se tiene que poder partir en dos renglones se
+  parte antes de dárselo.
 - Dear PyGui: su fuente por omisión llega hasta el final del latín-1 y nada
   más. El punto medio y el signo de multiplicar se dibujan; la raya larga sale
   como una interrogación, que es lo que el panel de resumen enseñaba donde
@@ -146,19 +151,24 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: el paso 6 de la ruta de D24 con las correcciones que salieron
-  de mirar las capturas de Miguel. La vista de los eigenvalores tiene los
-  planos al doble de tamaño, con las cifras en una columna al lado; el mapa del
-  gradiente enseña su última fila; la norma del gradiente de una red que
-  divergió ya no se sale del eje; y cada rótulo de época dice la de su red.
-- Lo siguiente: el paso 7, el recorrido de Miguel por la suma en los tres
-  módulos con T pequeña y grande (D63). Después, los otros tres problemas uno
-  por uno, cada uno con sus mediciones (§2.2 y §2.4) y sus paneles; el primero
-  pide decidir con qué empezar.
+- Dónde estamos: el paso 7 de la ruta de D24, el recorrido de Miguel por la
+  suma, con lo primero que salió de él. La norma de g_t se mide en doble
+  precisión, así que el rosa del mapa marca solo un gradiente que es cero de
+  verdad y el factor por paso se ajusta sobre todos los pasos (D79); el eje
+  vertical de la señal de error solo rotula las marcas que caben; la línea de la
+  muestra no parte ningún número; y la fila "aprendió" distingue "todavía no" de
+  "no aprendió" (D80).
+- Lo siguiente: seguir el paso 7, el recorrido por los tres módulos con T
+  pequeña y grande (D63). Después, los otros tres problemas uno por uno, cada
+  uno con sus mediciones (§2.2 y §2.4) y sus paneles; el primero pide decidir
+  con qué empezar.
 - Abierto: el módulo Recorte, que con las tres tasas medidas no explota en
   ningún T porque en la suma el gradiente se desvanece al crecer T en lugar de
   crecer. Las épocas de los otros tres problemas, su tasa del descenso de
   gradiente y el umbral de recorte de ese módulo siguen provisionales en
   `config.py`. La medición 4 del barrido dejó medido que el control de
   Inicialización, la RNN por defecto con recorte, no aprende la suma con T=100
-  en ninguna de las diez semillas.
+  en ninguna de las diez semillas. Con T=100 la curva de la señal de error se
+  queda plana en su tramo izquierdo, porque el piso de la escala logarítmica son
+  1e-12 (`PISO_ESCALA_LOG`) y ahora hay valores de hasta 1e-24 que llegan a
+  dibujarse en lugar de faltar.

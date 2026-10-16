@@ -973,7 +973,9 @@ def _dibujar_panel2(area_perdida, area_gradiente) -> None:
         series_gradiente, [umbral] if umbral is not None else [],
         suelo_minimo=None)
     _marco(area_gradiente, rango_x, suelo_g, techo_g,
-           visual.marcas_eje_y_log(suelo_g, techo_g),
+           visual.marcas_eje_y_log(suelo_g, techo_g,
+                                   area_gradiente.y1 - area_gradiente.y0,
+                                   alto_linea),
            visual.etiqueta_eje_y_log, dl)
     if umbral is not None:
         _recta(area_gradiente, umbral, rango_x, suelo_g, techo_g,
@@ -1302,8 +1304,9 @@ def _dibujar_panel1(area_a, area_b, area_gt) -> None:
               for fila in series]
     suelo, techo = visual.rango_vertical(puntos, suelo_minimo=None)
     _marco(area_gt, pasos, suelo, techo,
-           visual.marcas_eje_y_log(suelo, techo), visual.etiqueta_eje_y_log,
-           dl)
+           visual.marcas_eje_y_log(suelo, techo, area_gt.y1 - area_gt.y0,
+                                   alto_linea),
+           visual.etiqueta_eje_y_log, dl)
     for indice, p in enumerate(puntos):
         _curva(area_gt, p, pasos, suelo, techo, config.COLORES_RED[indice], dl)
 
@@ -1351,7 +1354,8 @@ def _leyenda_color(area, parent) -> None:
     Dice los extremos en potencias de diez y no en logaritmos, porque lo que el
     color representa es g_t y no su logaritmo. El cero exacto va aparte, con su
     color propio, porque no es el extremo de la rampa sino otra cosa: el
-    gradiente cayó por debajo de lo representable en 32 bits (D41)."""
+    gradiente que llega a ese paso es cero en todas sus componentes, porque cayó
+    por debajo de lo representable en precisión sencilla (D41, D79)."""
     alto_barra = 10
     ancho_barra = 90
     # En la segunda fila de la banda y no en la del título: el título llega
@@ -1417,6 +1421,10 @@ TAGS_TEXTURA_MATRIZ = ("textura_matriz_a", "textura_matriz_b")
 _clave_panel3 = None
 _medida_panel3 = None
 _vista = config.VISTA_MATRIZ
+# Cuántos píxeles de ancho tiene la línea de la muestra para repartirse en
+# renglones. Lo fija `al_redimensionar`, que es quien conoce el tamaño de la
+# ventana, y nace en cero porque esa función corre al construirla.
+_ancho_texto_muestra = 0
 
 
 def _cb_boton_matriz(sender, app_data) -> None:
@@ -1483,10 +1491,11 @@ def construir_panel3() -> None:
     with dpg.group(parent=config.TAG_PANEL3):
         with dpg.group(horizontal=True):
             dpg.add_spacer(width=8)
-            # Con `wrap`, como la línea de estado del panel de curvas: lo que
-            # predice la segunda red se cortaba por la derecha.
-            dpg.add_text("", tag=TAG_TEXTO_MUESTRA, wrap=1,
-                         color=config.COLOR_TEXTO)
+            # Sin `wrap`: la línea llega ya repartida en renglones por
+            # `visual.partir_en_renglones`, que solo corta entre dos partes.
+            # El ajuste de Dear PyGui cortaba por donde le tocaba el píxel y
+            # partía el número de la predicción en dos.
+            dpg.add_text("", tag=TAG_TEXTO_MUESTRA, color=config.COLOR_TEXTO)
     dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL3,
                      parent=config.TAG_PANEL3)
 
@@ -1565,7 +1574,13 @@ def sincronizar_panel3() -> None:
               lambda v: dpg.configure_item(TAG_BOTON_MATRIZ, enabled=v))
     if dpg.get_value(TAG_SELECTOR_MUESTRA) != orq.motor.muestra:
         dpg.set_value(TAG_SELECTOR_MUESTRA, orq.motor.muestra)
-    _escribir("txt_muestra", orq.texto_muestra(),
+    # La línea se reparte en renglones aquí y no con el ajuste de Dear PyGui,
+    # que partía el número de la predicción por dentro. El ancho lo deja
+    # `al_redimensionar`, que es quien sabe cuánto mide el panel.
+    _escribir("txt_muestra",
+              "\n".join(visual.partir_en_renglones(
+                  orq.partes_de_la_muestra(), config.SEPARADOR_PARTES,
+                  _ancho_texto_muestra, config.ANCHO_CHAR_ROTULO)),
               lambda v: dpg.set_value(TAG_TEXTO_MUESTRA, v))
 
     medida = _medir_panel3()
@@ -1989,9 +2004,26 @@ def _columna_panel4(fila: dict) -> str:
         return "\n".join([etiqueta, config.TEXTO_DIVERGIO, fila["motivo"], ""])
     perdida = (config.TEXTO_SIN_DATO if fila["perdida"] is None
                else f"{fila['perdida']:.4f}")
-    aprendio = ("no aprendió" if fila["aprendio"] is None
-                else f"época {fila['aprendio']}")
-    return "\n".join([etiqueta, perdida, aprendio, f"{fila['parametros']:,}"])
+    return "\n".join([etiqueta, perdida, _texto_aprendio(fila),
+                      f"{fila['parametros']:,}"])
+
+
+def _texto_aprendio(fila: dict) -> str:
+    """Qué dice la fila "aprendió" de una red, que son tres cosas y no dos.
+
+    Sin ninguna época no se afirma nada y va el texto de los números que todavía
+    no hay, igual que la pérdida de prueba de la misma tabla: antes decía "no
+    aprendió" en las dos redes desde antes de empezar, y eso se leía como un
+    resultado de una corrida que no había corrido. Mientras la corrida avanza y
+    la red no ha bajado del umbral dice "todavía no", porque le quedan épocas
+    por delante. "No aprendió" es el veredicto, y solo cabe cuando la corrida
+    terminó (D80)."""
+    if fila["aprendio"] is not None:
+        return config.TEXTO_APRENDIO.format(epoca=fila["aprendio"])
+    if fila["epocas"] == 0:
+        return config.TEXTO_SIN_DATO
+    return (config.TEXTO_NO_APRENDIO if fila["termino"]
+            else config.TEXTO_TODAVIA_NO)
 
 
 def _medir_panel4():
@@ -2333,5 +2365,7 @@ def al_redimensionar(ancho: int, alto: int) -> None:
     # ese ancho cambia mientras el programa corre.
     dpg.configure_item("txt_estado",
                        wrap=g["ancho_der"] - config.MARGEN_TEXTO_PANEL)
-    dpg.configure_item(TAG_TEXTO_MUESTRA,
-                       wrap=g["ancho_izq"] - config.MARGEN_TEXTO_PANEL)
+    # La línea de la muestra no se ajusta con `wrap` sino partiéndola entre sus
+    # partes, así que lo que cambia aquí es el ancho con que se parte.
+    global _ancho_texto_muestra
+    _ancho_texto_muestra = g["ancho_izq"] - config.MARGEN_TEXTO_PANEL
