@@ -820,13 +820,34 @@ def _marca_divergencia(area, epoca: int, rango_x: int, suelo: float,
 
 
 def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
-           parent) -> None:
+           parent, color_cero=None, fila_marca: int = 0) -> None:
     """La curva de una red, recortada contra la banda visible, con una marca
-    triangular en el borde superior en cada época cuyo valor se sale por arriba.
+    triangular en el borde en cada punto cuyo valor se sale: apuntando arriba
+    los que se pasan del techo y abajo los que no llegan al suelo.
 
-    La marca existe porque el eje de la pérdida es fijo: sin ella, una pérdida
-    que explota desaparecería del dibujo y el alumno no sabría si la red dejó de
-    entrenar o si se fue por encima.
+    La marca existe porque los dos ejes tienen el suyo fijo por fuera de los
+    datos: el de la pérdida va de cero a un poco más de la línea base (D37) y
+    el de la señal de error tiene el piso del color del mapa (D43). Sin ella,
+    una pérdida que explota o una señal de error que se desvanece por debajo del
+    piso desaparecerían del dibujo, o —peor— se quedarían aplastadas contra el
+    borde como una línea plana que se lee como un valor constante que nadie
+    midió.
+
+    `color_cero` es el color de la marca de un valor que es menos infinito, que
+    es lo que `visual.a_escala_log_sin_piso` devuelve para un cero exacto. La
+    pasa el panel del gradiente con el rosa del mapa, para que el paso donde
+    g_t vale cero se marque igual en la curva y en el mapa (D41, D79); donde no
+    se pasa, un cero se marca con el color de su red como cualquier otro valor
+    que se sale.
+
+    `fila_marca` es en qué renglón del borde inferior van las marcas de esta
+    curva: el cero pegado al borde y el uno justo encima. Las dos redes se
+    salen por abajo en los mismos pasos muy a menudo —con T=200 en la época 3,
+    la RNN simple en los pasos 1 a 153 y la LSTM en los 1 a 51— y la que se
+    dibuja después tapaba entera a la otra, rosa del cero exacto incluido. Un
+    renglón por red las deja las dos a la vista. Arriba no hace falta: ahí lo
+    que se sale es una pérdida que explota, que le pasa a una red y no a las
+    dos.
 
     Un tramo de un solo punto se dibuja como un círculo: una polilínea de un
     punto no dibuja nada, y la primera época es la que el alumno mira antes que
@@ -843,12 +864,20 @@ def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
 
     lado = config.LADO_MARCA_FUERA
     for epoca, valor in puntos:
-        if not (math.isfinite(valor) and valor > techo):
-            continue
-        x, _ = visual.punto_a_pixel(epoca, techo, area, rango_x, suelo, techo)
-        dpg.draw_triangle((x, area.y0), (x - lado, area.y0 + lado),
-                          (x + lado, area.y0 + lado), color=color, fill=color,
-                          parent=parent)
+        if math.isnan(valor):
+            continue           # una época que divergió no marca nada
+        x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
+        if math.isfinite(valor) and valor > techo:
+            dpg.draw_triangle((x, area.y0), (x - lado, area.y0 + lado),
+                              (x + lado, area.y0 + lado), color=color,
+                              fill=color, parent=parent)
+        elif valor < suelo:
+            de_cero = color_cero is not None and valor == -math.inf
+            relleno = color_cero if de_cero else color
+            base = area.y1 - fila_marca * lado
+            dpg.draw_triangle((x, base), (x - lado, base - lado),
+                              (x + lado, base - lado), color=relleno,
+                              fill=relleno, parent=parent)
 
 
 def _banda_leyenda(x, y, entradas, parent) -> float:
@@ -1299,16 +1328,32 @@ def _dibujar_panel1(area_a, area_b, area_gt) -> None:
         series.append(fila)
         epocas.append(suya)
 
-    puntos = [[(t + 1, visual.a_escala_log(v)) for t, v in enumerate(fila)
-               if v > 0.0] if fila else []
+    # Todos los pasos entran, también los que valen cero y los que caen por
+    # debajo del piso del mapa, y el logaritmo va sin aplastar contra ningún
+    # piso. Antes los ceros se descartaban y los pequeños se aplastaban, así que
+    # la curva corría pegada al piso en lugar de salirse de él: con T=100 en la
+    # época 21 corría sobre el piso del paso 1 al 42, que es lo que Miguel vio
+    # en pantalla. Lo que se sale por abajo lo marca `_curva` en el borde.
+    puntos = [[(t + 1, visual.a_escala_log_sin_piso(v))
+               for t, v in enumerate(fila)] if fila else []
               for fila in series]
-    suelo, techo = visual.rango_vertical(puntos, suelo_minimo=None)
+    # El piso del eje es el del color del mapa (D43), así que la curva y el mapa
+    # dicen lo mismo en la misma escala. El rango se calcula sobre lo que queda
+    # dentro y no sobre todo: con los valores de fuera, el margen del techo
+    # salía proporcional a un recorrido que no se dibuja y dejaba vacía la parte
+    # de arriba de la gráfica.
+    visibles = [[(paso, valor) for paso, valor in serie
+                 if valor >= config.PISO_MAPA_GRADIENTE]
+                for serie in puntos]
+    suelo, techo = visual.rango_vertical(
+        visibles, suelo_minimo=config.PISO_MAPA_GRADIENTE)
     _marco(area_gt, pasos, suelo, techo,
            visual.marcas_eje_y_log(suelo, techo, area_gt.y1 - area_gt.y0,
                                    alto_linea),
            visual.etiqueta_eje_y_log, dl)
     for indice, p in enumerate(puntos):
-        _curva(area_gt, p, pasos, suelo, techo, config.COLORES_RED[indice], dl)
+        _curva(area_gt, p, pasos, suelo, techo, config.COLORES_RED[indice], dl,
+               color_cero=config.COLOR_CERO_EXACTO, fila_marca=indice)
 
     _texto(area_gt.x0, area_gt.y0 - 3 * alto_linea - 1,
            config.TITULO_GRAFICA_GT, config.COLOR_ATENUADO, dl)

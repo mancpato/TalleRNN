@@ -543,3 +543,14 @@ poda.
   ocho redes con T=200 son 2.1 minutos, y en la CPU cuatro redes con T=200 van
   de 9.4 a 19.1 minutos según la red. No se implementa aquí; entra con el
   rediseño de los módulos.
+- **D84** — En la gráfica de la señal de error, los valores por debajo del piso
+  se marcan con un triángulo en el borde inferior y no con una línea plana, como
+  las pérdidas que se salen por arriba (D37). El paso cuyo g_t vale cero lleva
+  su triángulo en el rosa del mapa (D41, D79). La curva conserva el piso del
+  color del mapa (D43), así que la curva y el mapa dicen lo mismo en la misma
+  escala. Antes el valor se aplastaba contra el piso antes de dibujarlo y la
+  curva corría pegada a él: con T=100 en la época 21, la de la RNN simple del
+  paso 1 al 42, que se lee como un valor constante que nadie midió. Cada red
+  lleva su propia fila de marcas, la primera pegada al borde y la segunda
+  encima, porque las dos se salen por abajo en los mismos pasos muy a menudo y
+  la que se dibujaba después tapaba entera a la otra.

@@ -163,13 +163,19 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 - Dónde estamos: el programa redondea a cero los subnormales de float32 en todo
   el proceso, pedido en `main` antes de la primera operación con tensores y de
-  levantar ningún hilo, que es lo que hace que lo hereden los cuatro sitios
-  donde se calcula (D82). Lo comprueba `experimentos/verificar_redondeo.py`,
-  con un proceso sin redondeo como control negativo.
-- Lo siguiente: las dos correcciones de lectura que Miguel vio en pantalla, la
-  curva de la señal de error aplastada contra su piso y los ejes logarítmicos
-  con menos de dos marcas. Después, el rediseño de los módulos, que es donde
-  entra el enjambre de hasta ocho redes en la GPU y cuatro en la CPU (D83).
+  levantar ningún hilo (D82); y la gráfica de la señal de error ya no corre
+  pegada a su piso, sino que marca con un triángulo en el borde inferior cada
+  paso que cae por debajo, en el rosa del mapa donde g_t vale cero exacto (D84).
+  Además, todo eje logarítmico lleva siempre al menos dos marcas rotuladas sin
+  encimarse. Lo comprueban `experimentos/verificar_redondeo.py`, con un proceso
+  sin redondeo como control negativo, y `experimentos/verificar_ejes.py`, con la
+  función anterior como control.
+- Lo siguiente: el rediseño de los módulos, que es donde entra el enjambre de
+  hasta ocho redes en la GPU y cuatro en la CPU (D83). Después, seguir el paso 7
+  de la ruta de D24, el recorrido por los tres módulos con T pequeña y grande
+  (D63), y luego los otros tres problemas uno por uno, cada uno con sus
+  mediciones (§2.2 y §2.4) y sus paneles; el primero pide decidir con qué
+  empezar.
 - Abierto: el tiempo por época de una RNN tanh con T=200 no es constante a lo
   largo del entrenamiento —sin redondeo, en la de 128 unidades caía de unos 20 s
   a unos 4 entre las épocas 25 y 27—, así que las proyecciones de
@@ -181,7 +187,4 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   tres problemas, su tasa del descenso de gradiente y el umbral de recorte de
   ese módulo siguen provisionales en `config.py`. La medición 4 del barrido dejó
   medido que el control de Inicialización, la RNN por defecto con recorte, no
-  aprende la suma con T=100 en ninguna de las diez semillas. Con T=100 la curva
-  de la señal de error se queda plana en su tramo izquierdo, porque el piso de
-  la escala logarítmica son 1e-12 (`PISO_ESCALA_LOG`) y ahora hay valores de
-  hasta 1e-24 que llegan a dibujarse en lugar de faltar.
+  aprende la suma con T=100 en ninguna de las diez semillas.

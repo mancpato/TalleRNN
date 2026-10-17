@@ -135,6 +135,35 @@ def a_escala_log(valor: float) -> float:
     return math.log10(max(valor, config.PISO_ESCALA_LOG))
 
 
+def a_escala_log_sin_piso(valor: float) -> float:
+    """log10 del valor sin aplastarlo contra ningún piso: el logaritmo de
+    verdad si el valor es positivo, menos infinito si es cero exacto, y el
+    valor tal cual si no es finito.
+
+    Existe aparte de `a_escala_log` porque la curva de la señal de error del
+    panel del gradiente y la de la norma del gradiente del panel de curvas
+    quieren cosas distintas del piso. En la de la norma, el eje sigue a las
+    curvas y no tiene ninguna referencia que lo fije por abajo, así que un
+    valor diminuto sin piso estiraría el eje decenas de décadas y aplastaría
+    todo lo demás; ahí el piso del valor hace de tope. En la de la señal de
+    error el eje tiene su piso fijado por fuera —el del color del mapa, D43—,
+    así que aplastar el valor aquí solo conseguía que la curva corriera pegada
+    a ese piso en lugar de salirse de él: con T=100 en la época 21 corría sobre
+    el piso del paso 1 al 42, que es lo que Miguel vio en pantalla. Lo que se
+    sale por abajo se marca en el borde, como las pérdidas que se salen por
+    arriba (D37), y para marcarlo hay que saber que se salió.
+
+    Menos infinito y no un número muy pequeño para el cero exacto: así el cero
+    parte la curva en lugar de unirla con una recta que bajaría a un valor que
+    no se midió, y queda distinguible del resto para pintarle su marca en el
+    rosa del mapa (D41, D79)."""
+    if not math.isfinite(valor):
+        return valor
+    if valor <= 0.0:
+        return -math.inf
+    return math.log10(valor)
+
+
 def marcas_eje_x(rango: int) -> tuple:
     """Las marcas enteras del eje de épocas, de 0 al rango inclusive.
 
@@ -346,13 +375,79 @@ def marcas_eje_y_lineal(suelo: float, techo: float) -> tuple:
                  for i in range(config.DIVISIONES_REJILLA_PANEL2 + 1))
 
 
+def _escalera_por_decadas(suelo: float, techo: float, mantisas,
+                          cada: int) -> tuple:
+    """Las marcas de la forma mantisa por diez elevado a la década que caen
+    dentro de [suelo, techo], tomando una década de cada `cada`.
+
+    `mantisas` suele ser (1, 2, 5), que son los números redondos de una escala
+    logarítmica, o una sola de ellas cuando lo que hace falta es una marca por
+    década o menos. Que la mantisa pueda ser el 2 o el 5 y no solo el 1 no es
+    un adorno: con un rango de 0.114 a 2.34, que es el que la norma del
+    gradiente tuvo en Celda con T=10 en la época 47, la única potencia de diez
+    que cae dentro es el 1 y el eje se quedaba con una sola marca. Anclando en
+    el 2 caen el 0.2 y el 2, que son dos marcas separadas por una década
+    entera."""
+    marcas = []
+    decada = math.floor(suelo) - 1
+    while decada <= math.ceil(techo):
+        if (decada - math.floor(suelo)) % cada == 0:
+            for m in mantisas:
+                valor = math.log10(m) + decada
+                if suelo <= valor <= techo:
+                    marcas.append(valor)
+        decada += 1
+    return tuple(sorted(marcas))
+
+
+def _escaleras_lineales(suelo: float, techo: float) -> list:
+    """Las escaleras de números redondos en la escala original, de la más densa
+    a la más espaciada, para una banda donde no cae ninguna potencia de diez ni
+    su mitad ni su quinto.
+
+    Hacen falta porque una banda puede ser más estrecha que un escalón de la
+    serie 1, 2, 5: la señal de error de Recorte con T=10 al terminar la corrida
+    iba de 0.2207 a 0.4052, y entre el 0.2 y el 0.5 no hay ningún número de esa
+    serie, así que el eje se quedaba sin ninguna marca. En una banda tan
+    estrecha la escala logarítmica y la lineal casi coinciden —un dieciseisavo
+    de década—, así que los redondos de la lineal son redondos a la vista: el
+    0.25, el 0.30, el 0.35.
+
+    El paso sale de la misma serie 1, 2, 5 por la potencia de diez que toque,
+    tomada sobre el ancho de la banda, y solo se devuelven las escaleras con al
+    menos dos marcas. Las marcas vuelven en espacio de logaritmos, que es donde
+    vive el eje."""
+    bajo, arriba = 10.0 ** suelo, 10.0 ** techo
+    if not (math.isfinite(bajo) and math.isfinite(arriba)) or bajo <= 0.0:
+        return []
+    ancho = arriba - bajo
+    if ancho <= 0.0:
+        return []
+
+    base = math.floor(math.log10(ancho))
+    pasos = sorted(m * 10.0 ** p
+                   for p in range(base - 2, base + 2)
+                   for m in (1.0, 2.0, 5.0))
+    escaleras = []
+    for paso in pasos:
+        primera = math.ceil(bajo / paso) * paso
+        if primera > arriba:
+            continue
+        cuantas = int((arriba - primera) / paso) + 1
+        valores = [primera + i * paso for i in range(cuantas)]
+        valores = [math.log10(v) for v in valores if v > 0.0]
+        if len(valores) >= 2:
+            escaleras.append(tuple(valores))
+    return escaleras
+
+
 def marcas_eje_y_log(suelo: float, techo: float, alto: float,
                      alto_linea: float) -> tuple:
-    """Las marcas del eje vertical en escala logarítmica: los valores de la
-    serie 1, 2, 5 por década que caigan dentro del rango y que quepan rotulados
-    en `alto` píxeles sin encimarse.
+    """Las marcas del eje vertical en escala logarítmica: números redondos que
+    caigan dentro del rango y que quepan rotulados en `alto` píxeles sin
+    encimarse, y nunca menos de dos.
 
-    Reparte las marcas por igual, que es lo que vale para la escala lineal, da
+    Repartir las marcas por igual, que es lo que vale para la escala lineal, da
     en la logarítmica valores que no se leen: con un rango de 0.1 a 0.4 salían
     0.103, 0.211 y 0.431, que es lo que Miguel vio en pantalla. En logarítmica
     las marcas tienen que caer en números redondos, y los redondos son las
@@ -368,11 +463,22 @@ def marcas_eje_y_log(suelo: float, techo: float, alto: float,
     igual —de 1 a 2 hay 0.301 décadas y de 2 a 5 hay 0.398—, así que lo que se
     mide es la separación más corta entre dos seguidas.
 
-    Si la serie 1, 2, 5 no cabe se pasa a solo potencias de diez, y si todavía
-    no cabe, a una cada varias décadas. Un rango de doce décadas, que es el del
-    mapa del gradiente, acaba con una marca cada dos o tres. Si ni la más
-    espaciada cabe, se devuelve esa: un eje sin ninguna marca no se puede leer,
-    y una marca sola todavía dice dónde está el techo."""
+    Por qué nunca menos de dos, que es lo que esta versión arregla. Un eje con
+    una sola marca no dice la escala: con el 1.00 solo, el alumno no sabe si de
+    ahí al borde de arriba hay media década o cuatro. Y uno sin ninguna no dice
+    nada. Los dos casos salieron en pantalla y están medidos: la norma del
+    gradiente en Celda con T=10 en la época 47, de 0.114 a 2.34, daba una sola
+    marca; la señal de error en Recorte con T=10 al terminar, de 0.2207 a
+    0.4052, no daba ninguna. Lo que faltaba eran dos cosas: poder anclar la
+    marca por década en el 2 o en el 5 y no solo en el 1, y poder bajar a los
+    redondos de la escala lineal cuando la banda es más estrecha que un escalón
+    de la serie.
+
+    El orden en que se prueban las escaleras va de la más densa a la más
+    espaciada y se devuelve la primera que sirva, así que el eje lleva todas las
+    marcas que caben y ni una más. Si ninguna sirve entera, se queda con los dos
+    extremos de la más densa, que es el par de redondos más separado que la
+    banda admite; y si ni eso, con los dos bordes de la banda."""
     if techo <= suelo:
         raise RuntimeError(
             f"marcas_eje_y_log necesita techo mayor que suelo: {suelo}, {techo}")
@@ -381,37 +487,56 @@ def marcas_eje_y_log(suelo: float, techo: float, alto: float,
             f"marcas_eje_y_log necesita alto y alto de línea positivos: "
             f"{alto}, {alto_linea}")
 
-    def candidatos(mantisas, cada: int):
-        marcas = []
-        decada = math.floor(suelo) - 1
-        while decada <= math.ceil(techo):
-            if (decada - math.floor(suelo)) % cada == 0:
-                for m in mantisas:
-                    valor = math.log10(m) + decada
-                    if suelo <= valor <= techo:
-                        marcas.append(valor)
-            decada += 1
-        return tuple(marcas)
+    def sirven(marcas) -> bool:
+        """Si estas marcas se pueden rotular: que los rótulos no se toquen y que
+        no haya dos iguales.
 
-    def caben(marcas) -> bool:
-        """Si los rótulos de estas marcas no se tocan. Con una sola no hay nada
-        que encimar."""
-        if len(marcas) < 2:
-            return True
+        Lo primero es geometría: el rótulo va centrado en su marca, así que dos
+        seguidas necesitan el alto de una línea más un hueco.
+
+        Lo segundo es que un rótulo repetido no rotula nada. `etiqueta_eje_y_log`
+        escribe tres cifras significativas, y en una banda estrecha una escalera
+        densa puede caber de sobra y aun así escribir el mismo número dos veces:
+        con una banda de 0.02 décadas —la más estrecha que `rango_vertical`
+        devuelve, la de una gráfica con un solo punto— en 400 píxeles salían
+        1.00, 1.00, 1.01, 1.01, 1.02… Se rechaza la escalera y se prueba la
+        siguiente, que es más espaciada y sí distingue, en lugar de escribir más
+        dígitos: el ancho de la etiqueta es lo que fija el margen izquierdo del
+        panel."""
         separacion = min(b - a for a, b in zip(marcas, marcas[1:]))
         pixeles = separacion / (techo - suelo) * alto
-        return pixeles >= alto_linea + config.HUECO_ETIQUETA_EJE_Y
+        if pixeles < alto_linea + config.HUECO_ETIQUETA_EJE_Y:
+            return False
+        rotulos = [etiqueta_eje_y_log(m) for m in marcas]
+        return len(set(rotulos)) == len(rotulos)
 
-    opciones = [candidatos((1.0, 2.0, 5.0), 1)]
-    opciones += [candidatos((1.0,), cada) for cada in range(1, 20)]
-    ultima = ()
-    for marcas in opciones:
-        if not marcas:
-            continue
-        ultima = marcas
-        if caben(marcas):
+    escaleras = [_escalera_por_decadas(suelo, techo, (1.0, 2.0, 5.0), 1)]
+    for cada in range(1, 20):
+        for ancla in (1.0, 2.0, 5.0):
+            escaleras.append(
+                _escalera_por_decadas(suelo, techo, (ancla,), cada))
+    escaleras += _escaleras_lineales(suelo, techo)
+
+    con_dos = [m for m in escaleras if len(m) >= 2]
+    for marcas in con_dos:
+        if sirven(marcas):
             return marcas
-    return ultima
+
+    # Ninguna escalera entera sirve, así que la banda es más corta de lo que
+    # piden dos rótulos seguidos de la escalera más espaciada. Quedan dos
+    # recursos, en este orden: los dos extremos de la escalera más densa, que
+    # son el par de redondos más separado que la banda admite; y los dos bordes
+    # de la banda, que dan la separación máxima que existe —el alto entero— a
+    # cambio de rotular dos números que no son redondos. Se prefiere lo
+    # primero mientras quepa, porque un eje rotulado en 0.500 y 2.00 se lee
+    # mejor que uno rotulado en 0.221 y 4.53; pero un eje cuyos dos rótulos se
+    # tocan no se lee de ninguna manera, y eso es lo que el segundo recurso
+    # evita.
+    for par in ([(con_dos[0][0], con_dos[0][-1])] if con_dos else []) \
+            + [(suelo, techo)]:
+        if sirven(par):
+            return par
+    return (suelo, techo)
 
 
 def factor_por_paso(serie):
