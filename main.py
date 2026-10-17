@@ -20,11 +20,54 @@ ahí que Detener ceda fotogramas mientras espera al hilo de entrenamiento.
 """
 
 import dearpygui.dearpygui as dpg
+import torch
 
 import app
 import config
 import estados
 import ui
+
+
+def _redondear_subnormales() -> None:
+    """Pide que las operaciones en float32 redondeen a cero los subnormales,
+    los números menores que 2^-126 en valor absoluto.
+
+    Por qué. Medido con `experimentos/costo_enjambre.py`: en la CPU, el
+    gradiente de una RNN tanh con T=200 se desvanece hasta los subnormales, y en
+    un i5-7400 cada operación con un subnormal cuesta mucho más que una con un
+    número normal. Una época de la RNN tanh de 128 unidades pasaba de 1.90 s con
+    T=100 a 19.89 s con T=200, y con el redondeo pasa a 3.81 s; la corrida
+    completa de sesenta épocas baja de 11.0 a 3.9 minutos. Lo que se paga por
+    ello es nada: con la misma semilla, la pérdida de las sesenta épocas sale
+    idéntica bit a bit con el redondeo y sin él, porque lo que se tira son
+    componentes del gradiente de 1e-40 frente a pesos del orden de la décima.
+
+    Por qué aquí, lo primero de todo, y no donde se construye el par.
+    `torch.set_flush_denormal` cambia el modo de redondeo del hilo que lo llama
+    y de ningún otro, y los hilos nuevos heredan el modo del hilo que los creó.
+    Llamarlo una vez que los hilos existen deja sin redondear lo que hagan
+    ellos, que es la mayor parte: medido en un tensor de 100 000 000 de
+    componentes subnormales con cuatro hilos de trabajo, pedido después quedan
+    75 000 000 sin redondear —tres cuartos, uno por cada hilo que no es el
+    principal— y pedido antes quedan cero. Desde aquí lo heredan los cuatro
+    sitios donde se calcula: este hilo, que construye el par; el hilo de
+    entrenamiento; el hilo visual; y los hilos de trabajo de PyTorch, que se
+    crean solos en la primera operación que se reparte.
+
+    Si PyTorch no lo acepta se avisa y se sigue sin redondeo, como con la GPU
+    que no calcula: el programa funciona igual, solo más despacio en la CPU con
+    T grande. Lo que no se hace es seguir en silencio, porque entonces los
+    tiempos de una máquina no se podrían comparar con los de otra.
+
+    En Linux está comprobado por `experimentos/verificar_redondeo.py`. En
+    Windows no: hasta donde se sabe, allí un hilo nuevo no hereda el modo del
+    que lo crea, y eso se mira en la etapa de portabilidad."""
+    if torch.set_flush_denormal(True):
+        print("[subnormales] redondeados a cero en todo el proceso")
+    else:
+        print("[subnormales] PyTorch no acepta redondearlos: en la CPU, una "
+              "época con la perilla en su extremo puede tardar varias veces "
+              "más de lo medido")
 
 
 def _fotograma():
@@ -43,7 +86,13 @@ def _fotograma():
 
 
 def main():
-    # Las opciones de la línea de comandos antes de nada: deciden el
+    # El redondeo de los subnormales, antes de cualquier otra cosa: tiene que
+    # ir delante de la primera operación con tensores —que es la prueba del
+    # dispositivo, dentro de `leer_linea_de_comandos`— y delante de los dos
+    # hilos, que heredan el modo de este.
+    _redondear_subnormales()
+
+    # Las opciones de la línea de comandos antes de nada más: deciden el
     # dispositivo, y el par se construye con él.
     app.leer_linea_de_comandos()
 

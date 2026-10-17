@@ -161,33 +161,27 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: pausa de diseño después del paso 7. Está medido por qué en la
-  CPU una época de la RNN tanh con T=200 cuesta hasta diez veces la de T=100
-  mientras en la GPU no pasa nada: el gradiente llega a los subnormales de
-  float32 y el i5-7400 los paga muy caros. Con los subnormales redondeados a
-  cero el factor de T=100 a T=200 baja a 1.95 en la RNN tanh de 64 unidades, a
-  2.00 en la de 128 y a 1.96 en la de dos capas, la LSTM de 64 no se mueve
-  (+0.2 %), y la pérdida sale idéntica bit a bit en las sesenta épocas de la
-  corrida completa del peor caso. El arnés es
-  `experimentos/costo_enjambre.py`, con lo crudo en `experimentos/resultados/`.
-- Lo siguiente: Miguel decide, con la tabla del límite de D81, cuántas redes se
-  entrenan a la vez y con qué longitud de dependencia, y si el programa pide el
-  redondeo de los subnormales al arrancar. Después, seguir el paso 7, el
-  recorrido por los tres módulos con T pequeña y grande (D63), y luego los otros
-  tres problemas uno por uno, cada uno con sus mediciones (§2.2 y §2.4) y sus
-  paneles; el primero pide decidir con qué empezar.
+- Dónde estamos: el programa redondea a cero los subnormales de float32 en todo
+  el proceso, pedido en `main` antes de la primera operación con tensores y de
+  levantar ningún hilo, que es lo que hace que lo hereden los cuatro sitios
+  donde se calcula (D82). Lo comprueba `experimentos/verificar_redondeo.py`,
+  con un proceso sin redondeo como control negativo.
+- Lo siguiente: las dos correcciones de lectura que Miguel vio en pantalla, la
+  curva de la señal de error aplastada contra su piso y los ejes logarítmicos
+  con menos de dos marcas. Después, el rediseño de los módulos, que es donde
+  entra el enjambre de hasta ocho redes en la GPU y cuatro en la CPU (D83).
 - Abierto: el tiempo por época de una RNN tanh con T=200 no es constante a lo
-  largo del entrenamiento —en la de 128 unidades cae de unos 20 s a unos 4 entre
-  las épocas 25 y 27, cuando los subnormales desaparecen del cálculo—, así que
-  las celdas sin redondeo de las RNN tanh con T=200 que no tienen corrida
-  completa son un techo y no una duración medida. El hilo visual no admite la
-  RNN de dos capas: `sonda.reconstruir` no acepta su copia de pesos. El módulo
-  Recorte, que con las tres tasas medidas no explota en ningún T porque en la
-  suma el gradiente se desvanece al crecer T en lugar de crecer. Las épocas de
-  los otros tres problemas, su tasa del descenso de gradiente y el umbral de
-  recorte de ese módulo siguen provisionales en `config.py`. La medición 4 del
-  barrido dejó medido que el control de Inicialización, la RNN por defecto con
-  recorte, no aprende la suma con T=100 en ninguna de las diez semillas. Con
-  T=100 la curva de la señal de error se queda plana en su tramo izquierdo,
-  porque el piso de la escala logarítmica son 1e-12 (`PISO_ESCALA_LOG`) y ahora
-  hay valores de hasta 1e-24 que llegan a dibujarse en lugar de faltar.
+  largo del entrenamiento —sin redondeo, en la de 128 unidades caía de unos 20 s
+  a unos 4 entre las épocas 25 y 27—, así que las proyecciones de
+  `experimentos/costo_enjambre.py` hechas con la mediana de seis épocas son un
+  techo donde no hay corrida completa. El hilo visual no admite la RNN de dos
+  capas: `sonda.reconstruir` no acepta su copia de pesos. El módulo Recorte, que
+  con las tres tasas medidas no explota en ningún T porque en la suma el
+  gradiente se desvanece al crecer T en lugar de crecer. Las épocas de los otros
+  tres problemas, su tasa del descenso de gradiente y el umbral de recorte de
+  ese módulo siguen provisionales en `config.py`. La medición 4 del barrido dejó
+  medido que el control de Inicialización, la RNN por defecto con recorte, no
+  aprende la suma con T=100 en ninguna de las diez semillas. Con T=100 la curva
+  de la señal de error se queda plana en su tramo izquierdo, porque el piso de
+  la escala logarítmica son 1e-12 (`PISO_ESCALA_LOG`) y ahora hay valores de
+  hasta 1e-24 que llegan a dibujarse en lugar de faltar.

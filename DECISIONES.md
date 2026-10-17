@@ -521,3 +521,25 @@ poda.
   que se decide cuántas redes se entrenan a la vez y con qué longitud de
   dependencia, y lo fijó Miguel. La tabla que dice qué cae dentro y qué no la
   escribe `experimentos/costo_enjambre.py`.
+- **D82** — El programa redondea a cero los subnormales de float32 en todo el
+  proceso. `main` lo pide antes de la primera operación con tensores y antes de
+  levantar ningún hilo, porque `torch.set_flush_denormal` solo cambia el hilo
+  que lo llama y los hilos nuevos heredan el modo del que los creó. Lo que se
+  gana está medido en la CPU: en el módulo Recorte, que son dos RNN tanh de 64
+  unidades, una época con T=200 pasa de 14.7 a 5.3 segundos y el factor de T=100
+  a T=200 de 5.1 a 2.1; en una RNN tanh de 128 unidades sola, una época con
+  T=200 pasa de 19.9 a 3.8 segundos y la corrida de sesenta épocas de 11.0 a 3.9
+  minutos. Lo que se paga es nada: con la misma semilla la pérdida sale idéntica
+  bit a bit, comprobado en las sesenta épocas del peor caso. Modifica la
+  explicación de D41 y precisa D79: el rosa del mapa sigue marcando un gradiente
+  que es cero en todas sus componentes, pero en la aritmética que el programa
+  usa, que ahora redondea a cero lo que baja de 2^-126. Con T=200, semilla 42 y
+  los pesos de la época cero, los pasos con g_t cero pasan de 14 a 45. Lo
+  comprueba `experimentos/verificar_redondeo.py`, con un proceso sin redondeo
+  como control negativo.
+- **D83** — El enjambre tendrá hasta 8 redes en la GPU y hasta 4 en la CPU, como
+  en TalleCNN. Se aparta de la especificación, que pide dos siempre (§2). Cabe
+  bajo el límite de D81 en todo lo medido de la suma con el redondeo: en la GPU
+  ocho redes con T=200 son 2.1 minutos, y en la CPU cuatro redes con T=200 van
+  de 9.4 a 19.1 minutos según la red. No se implementa aquí; entra con el
+  rediseño de los módulos.
