@@ -40,7 +40,7 @@ memoria.py        la matriz de memoria: qué entrada sigue presente en cada esta
 inspeccion.py     el estado y las compuertas de una muestra, paso a paso
 espectro.py       eigenvalores y mayor valor singular de la matriz recurrente
 datos.py          los cuatro problemas como tensores, con sus líneas base
-modelos.py        RNN simple, LSTM, IRNN, salida, incrustación, conteo
+modelos.py        RNN simple, LSTM, IRNN, GRU, salida, incrustación, conteo
 entrenamiento.py  bucle del par, divergencia, norma del gradiente, copia de pesos
 sonda.py          gradiente paso a paso respecto a h_t y c_t
 experimentos/     arneses de medición (par.py y los de la Etapa 2)
@@ -124,6 +124,22 @@ Verificadas en TalleRNN, con un arnés desechable:
   como una interrogación, que es lo que el panel de resumen enseñaba donde
   todavía no hay número, y la flecha tampoco está.
 
+- `nn.GRU` escribe el paso con la compuerta de actualización pesando el estado
+  ANTERIOR y no lo nuevo: `h_t = (1 - z_t) · n_t + z_t · h_{t-1}`. El artículo que
+  define la GRU lo escribe al revés, con z pesando el candidato, así que la
+  misma frase —"el sesgo de z en uno"— significa lo contrario en los dos sitios:
+  en PyTorch deja la compuerta conservando el estado, como la de olvido de la
+  LSTM abierta. Medido: con el sesgo en uno la media de z sale 0.73 y con la
+  inicialización por omisión 0.50.
+- `nn.GRU` aplica la compuerta de reinicio a la suma completa del estado, el
+  sesgo `b_hn` incluido, y no solo al producto por la matriz:
+  `n_t = tanh(W_in x_t + b_in + r_t · (W_hn h_{t-1} + b_hn))`. Escribir el paso
+  con `b_hn` fuera del reinicio, que es la lectura natural de la fórmula del
+  artículo, da otro estado: en una muestra de la suma con T=200 la diferencia
+  máxima fue 0.058, mientras que la versión correcta reproduce la capa con un
+  error de 3e-8. Lo comprueban las comprobaciones de construcción de
+  `experimentos/celdas_suma.py`, con esa versión equivocada como control.
+
 Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 - Un gancho sobre la salida de la capa recurrente completa da exactamente
@@ -161,23 +177,26 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: la receta IRNN está medida desarmada en la suma. El arnés
-  `experimentos/receta_irnn.py` entrena una sola red por corrida en nueve
-  configuraciones —las combinaciones de activación, matriz recurrente y sesgos
-  con entrada pequeña— por T de 10, 100 y 200 y cinco semillas, todas copias de
-  la base fija de D85, y reporta en qué época aprendió cada una, su pérdida
-  final, si divergió, su factor por paso en la época cero y en la última época
-  válida, y la fracción del estado saturada al arrancar. Las 135 corridas
-  terminaron en 20.5 minutos en la GPU y las tablas están en
-  `experimentos/resultados/receta_irnn.txt`; la interpretación la hacen Miguel y
+- Dónde estamos: medidas las celdas del módulo Celda en la suma.
+  `experimentos/celdas_suma.py` entrena una red por corrida en seis
+  configuraciones —la RNN simple de la base, la GRU y la LSTM con la
+  inicialización de PyTorch y con el sesgo de su compuerta de conservación en
+  uno, y la receta IRNN con recorte— por T de 10, 100 y 200 y cinco semillas,
+  todas de 64 unidades (D87) y con la capa de salida de la base (D88). Para
+  medirlas, `modelos.py` construye GRU, `inspeccion.py` calcula sus compuertas
+  de reinicio y de actualización y `espectro.py` ya no da por hecho que todo lo
+  que no es LSTM tiene una sola matriz recurrente. Las 90 corridas terminaron en
+  17.6 minutos en la GPU y las tablas están en
+  `experimentos/resultados/celdas_suma.txt`; la interpretación la hacen Miguel y
   Claude web.
 - Lo siguiente: la especificación nueva del rediseño de los módulos, donde entra
-  el enjambre de hasta ocho redes en la GPU y cuatro en la CPU (D83) y donde se
-  decide si la receta IRNN se queda como excepción declarada. Después, seguir el
-  paso 7 de la ruta de D24, el recorrido por los tres módulos con T pequeña y
-  grande (D63), y luego los otros tres problemas uno por uno, cada uno con sus
-  mediciones (§2.2 y §2.4) y sus paneles; el primero pide decidir con qué
-  empezar.
+  el enjambre de hasta ocho redes en la GPU y cuatro en la CPU (D83), se decide
+  con qué celdas y con qué inicialización queda el módulo Celda, y se resuelve
+  qué ocupa el lugar del módulo Inicialización, que D86 deja sin efecto.
+  Después, seguir el paso 7 de la ruta de D24, el recorrido por los módulos con
+  T pequeña y grande (D63), y luego los otros tres problemas uno por uno, cada
+  uno con sus mediciones (§2.2 y §2.4) y sus paneles; el primero pide decidir
+  con qué empezar.
 - Abierto: el tiempo por época de una RNN tanh con T=200 no es constante a lo
   largo del entrenamiento —sin redondeo, en la de 128 unidades caía de unos 20 s
   a unos 4 entre las épocas 25 y 27—, así que las proyecciones de
@@ -187,11 +206,12 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   con las tres tasas medidas no explota en ningún T porque en la suma el
   gradiente se desvanece al crecer T en lugar de crecer. Las épocas de los otros
   tres problemas, su tasa del descenso de gradiente y el umbral de recorte de
-  ese módulo siguen provisionales en `config.py`. La medición 4 del barrido dejó
-  medido que el control de Inicialización, la RNN por defecto con recorte, no
-  aprende la suma con T=100 en ninguna de las diez semillas. Ninguna de las
-  nueve configuraciones de `experimentos/receta_irnn.py` aprende la suma con
-  T=200 en sesenta épocas, y con ReLU y matriz identidad sin entrada pequeña la
-  red diverge en la primera época en las cinco semillas tanto con T=100 como con
-  T=200, así que con esos valores el extremo de la perilla no lo resuelve
-  ninguna RNN simple medida.
+  ese módulo siguen provisionales en `config.py`. Ninguna RNN simple medida
+  resuelve la suma con T=200: ni las nueve configuraciones de
+  `experimentos/receta_irnn.py` sin recorte ni la receta IRNN con recorte, que
+  con T=200 aprende en dos semillas de cinco y diverge en dos. La GRU sí, en las
+  cinco semillas y con las dos inicializaciones. `config.UNIDADES_LSTM` sigue con
+  los tamaños de D6 aunque D87 pida 64 unidades en todas las celdas: el cambio
+  entra con el rediseño, y mientras tanto el arnés las fuerza al construir.
+  `verificar_modelos.py` no tiene fila para la GRU, porque su tabla sale de la
+  especificación y la especificación no la tiene.

@@ -1,7 +1,8 @@
 """
 inspeccion.py — TalleRNN
 Lo que se ve por dentro de una red al pasarle una muestra: el estado de cada
-unidad en cada paso y, en la LSTM, las compuertas de entrada y de olvido.
+unidad en cada paso, en la LSTM las compuertas de entrada y de olvido, y en la
+GRU las de reinicio y de actualización.
 
 Para qué sirve cada cosa. El estado dice qué tiene la red en la cabeza en cada
 paso: en la suma, lo que hay que buscar es si alguna unidad sostiene un valor
@@ -43,6 +44,10 @@ def estados_por_paso(red: modelos.RedRecurrente,
     porque la capa completa devuelve la secuencia de estados ocultos pero no la
     de celdas, y la celda es la mitad de lo que hay que ver. Que el paso escrito
     calcula lo mismo que la capa lo comprueba el arnés de la sonda.
+
+    La GRU va por la capa llamada de una vez, como la RNN simple y la IRNN: su
+    único estado es el oculto, así que la secuencia que la capa devuelve es todo
+    lo que hay que ver.
 
     `entrada` es la secuencia de una muestra, (T, canales), tal como la red la
     recibe; la incrustación del texto se aplica aquí dentro, igual que en el
@@ -104,6 +109,63 @@ def compuertas_lstm(red: modelos.RedRecurrente,
             olvidos.append(f[0])
     return {"entrada": torch.stack(entradas).cpu(),
             "olvido": torch.stack(olvidos).cpu()}
+
+
+def compuertas_gru(red: modelos.RedRecurrente,
+                   entrada: torch.Tensor) -> dict:
+    """Las compuertas de reinicio y de actualización de una GRU en cada paso de
+    una muestra, por unidad.
+
+    Devuelve {"reinicio": tensor (T, unidades), "actualizacion": tensor (T,
+    unidades)}, en la CPU, con valores entre cero y uno porque son sigmoides. No
+    deriva nada.
+
+    Cuál de las dos conserva el estado, que es lo que hay que tener claro antes
+    de leer el número. PyTorch escribe el paso así:
+
+        r_t = σ(W_ir x_t + b_ir + W_hr h_{t-1} + b_hr)
+        z_t = σ(W_iz x_t + b_iz + W_hz h_{t-1} + b_hz)
+        n_t = tanh(W_in x_t + b_in + r_t · (W_hn h_{t-1} + b_hn))
+        h_t = (1 - z_t) · n_t + z_t · h_{t-1}
+
+    así que es z la que conserva: con z en uno el estado pasa intacto y lo nuevo
+    no entra, como la compuerta de olvido de la LSTM abierta. El artículo que
+    define la GRU la escribe al revés, con z pesando lo nuevo, y con esa
+    convención un sesgo en uno significaría lo contrario; aquí vale la de
+    PyTorch, que es la que la capa calcula. La de reinicio, r, decide cuánto del
+    estado anterior entra en el candidato n.
+
+    El reinicio multiplica la suma completa del estado, `b_hn` incluido, y no
+    solo el producto por la matriz: así lo hace la capa, y escribirlo de la otra
+    forma da otro número. El orden de las tres compuertas en los pesos de
+    PyTorch es reinicio, actualización y candidato.
+
+    Se calcula con la misma fórmula y los mismos pesos de la capa, no con una
+    copia, por lo mismo que `compuertas_lstm`: la capa completa devuelve la
+    secuencia de estados ocultos pero no las compuertas, y las compuertas son lo
+    que se quiere ver."""
+    if red.tipo != modelos.TIPO_GRU:
+        raise ValueError(f"las compuertas de reinicio y actualización son de "
+                         f"una GRU; esta red es {red.tipo!r}")
+    capa = red.recurrente
+    unidades = capa.hidden_size
+    with torch.no_grad():
+        x = red.entrada_recurrente(entrada.unsqueeze(0))
+        h = torch.zeros(1, unidades, dtype=x.dtype, device=x.device)
+        reinicios, actualizaciones = [], []
+        for paso in range(x.shape[1]):
+            desde_x = x[:, paso, :] @ capa.weight_ih_l0.T + capa.bias_ih_l0
+            desde_h = h @ capa.weight_hh_l0.T + capa.bias_hh_l0
+            r = torch.sigmoid(desde_x[:, :unidades] + desde_h[:, :unidades])
+            z = torch.sigmoid(desde_x[:, unidades:2 * unidades]
+                              + desde_h[:, unidades:2 * unidades])
+            n = torch.tanh(desde_x[:, 2 * unidades:]
+                           + r * desde_h[:, 2 * unidades:])
+            h = (1.0 - z) * n + z * h
+            reinicios.append(r[0])
+            actualizaciones.append(z[0])
+    return {"reinicio": torch.stack(reinicios).cpu(),
+            "actualizacion": torch.stack(actualizaciones).cpu()}
 
 
 def prediccion(red: modelos.RedRecurrente, entrada: torch.Tensor) -> float:

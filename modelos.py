@@ -1,8 +1,8 @@
 """
 modelos.py — TalleRNN
-Las tres redes del proyecto —la RNN simple con tanh, la LSTM y la IRNN— con su
-capa de salida y, en el texto, su capa de incrustación. No entrena, no dibuja y
-no conoce la interfaz: construye y ejecuta.
+Las redes del proyecto —la RNN simple con tanh, la LSTM, la IRNN y la GRU— con
+su capa de salida y, en el texto, su capa de incrustación. No entrena, no dibuja
+y no conoce la interfaz: construye y ejecuta.
 
 Por qué las tres piezas están separadas y a la vista. El entrenamiento (§1.3)
 usa la red completa, pero la sonda del gradiente (§1.4) tiene que llamar a la
@@ -14,9 +14,12 @@ el gradiente respecto a los estados intermedios es exactamente cero (spec
 públicos y que haya un método para ejecutar un solo paso.
 
 Tamaños. Salen de `config`: la RNN simple lleva 64 unidades siempre y la LSTM
-las que hagan falta para igualar el total de parámetros. El conteo exacto lo
-comprueba `experimentos/verificar_modelos.py` contra la tabla de la
-especificación.
+las que hagan falta para igualar el total de parámetros. La GRU lleva las
+unidades de la RNN simple, porque su tamaño no se eligió para igualar nada: las
+celdas del módulo Celda llevan todas 64 unidades y el número de parámetros es
+consecuencia de la celda (D87). El conteo exacto lo comprueba
+`experimentos/verificar_modelos.py` contra la tabla de la especificación, que no
+tiene fila para la GRU.
 
 Semillas. Construir una red consume números aleatorios del estado global de
 PyTorch, así que la reproducibilidad se consigue sembrando `torch.manual_seed`
@@ -31,12 +34,20 @@ from torch import nn
 
 import config
 
-# Los tres tipos de celda. La IRNN no es un tipo de capa aparte: es la misma
-# capa recurrente con ReLU en lugar de tanh y con otra inicialización.
+# Los tipos de celda. La IRNN no es un tipo de capa aparte: es la misma capa
+# recurrente con ReLU en lugar de tanh y con otra inicialización.
+#
+# La GRU se construye con la inicialización por omisión de PyTorch, y en eso se
+# aparta de la LSTM, que pone el sesgo de su compuerta de olvido en uno (D48).
+# No es una omisión: si su compuerta de actualización debe arrancar sesgada es
+# justo lo que mide `experimentos/celdas_suma.py`, y hasta que eso se decida la
+# variante sesgada vive en ese arnés, como la LSTM con el sesgo de olvido en uno
+# vivió en `experimentos/barrido_suma.py` antes de D48.
 TIPO_RNN = "rnn"
 TIPO_LSTM = "lstm"
 TIPO_IRNN = "irnn"
-TIPOS = (TIPO_RNN, TIPO_LSTM, TIPO_IRNN)
+TIPO_GRU = "gru"
+TIPOS = (TIPO_RNN, TIPO_LSTM, TIPO_IRNN, TIPO_GRU)
 
 
 class RedRecurrente(nn.Module):
@@ -73,6 +84,8 @@ class RedRecurrente(nn.Module):
 
         if tipo == TIPO_LSTM:
             self.recurrente = nn.LSTM(dim_entrada, unidades, batch_first=True)
+        elif tipo == TIPO_GRU:
+            self.recurrente = nn.GRU(dim_entrada, unidades, batch_first=True)
         else:
             activacion = "relu" if tipo == TIPO_IRNN else "tanh"
             self.recurrente = nn.RNN(dim_entrada, unidades, batch_first=True,

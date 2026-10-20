@@ -45,11 +45,17 @@ def tiene_espectro(tipo: str) -> bool:
 
     Es lo que decide si la vista de los eigenvalores existe: en los módulos
     Inicialización y Recorte las dos redes son RNN simples o IRNN y la tienen;
-    en Celda una es LSTM y no."""
+    en Celda una es LSTM y no.
+
+    Se pregunta por los tipos que la tienen y no por los que no, que es lo que
+    hacía antes de que existiera la GRU. En la GRU, igual que en la LSTM,
+    `weight_hh_l0` guarda varias matrices apiladas —tres, una por compuerta—, y
+    pedirle los eigenvalores a ese bloque de 3·unidades por unidades no es
+    siquiera una matriz cuadrada."""
     if tipo not in modelos.TIPOS:
         raise ValueError(f"tipo de celda desconocido: {tipo!r}; los que hay "
                          f"son {modelos.TIPOS}")
-    return tipo != modelos.TIPO_LSTM
+    return tipo in (modelos.TIPO_RNN, modelos.TIPO_IRNN)
 
 
 def matriz_recurrente(red: modelos.RedRecurrente) -> torch.Tensor:

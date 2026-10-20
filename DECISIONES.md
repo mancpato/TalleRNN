@@ -564,3 +564,25 @@ poda.
   inicialización que ese tipo traiga, y solo entonces aplica su fila. Que la
   base es la RNN simple que el módulo Celda construye con la misma semilla lo
   comprueba ese arnés bit a bit, con otra semilla como control negativo.
+
+## Pausa de diseño — las celdas del módulo Celda
+
+- **D86** — La receta IRNN no entra a TalleRNN, ni como módulo ni como
+  excepción declarada. Sin recorte, ni la receta completa ni ninguna de sus
+  partes aprende la suma con T=100 en más de una semilla de cinco, medido en
+  `experimentos/receta_irnn.py` con las nueve combinaciones de activación,
+  matriz recurrente y sesgos con entrada pequeña (fcaa747). Deja sin efecto el
+  módulo Inicialización tal como lo describe la especificación (§3.2), que
+  comparaba la RNN por defecto con la IRNN.
+- **D87** — Todas las celdas del módulo Celda llevan 64 unidades. El número de
+  parámetros y el tamaño de lo que pasa de un paso al siguiente son consecuencia
+  de la celda: se muestran, pero no cuentan como segunda diferencia. Reemplaza
+  los tamaños de D6, donde la LSTM llevaba 32 en la suma, los paréntesis y las
+  manchas y 36 en el texto para que el conteo de parámetros de las dos casi
+  coincidiera. `config.UNIDADES_LSTM` sigue con los tamaños de D6 hasta que el
+  rediseño de los módulos los cambie; mientras tanto,
+  `experimentos/celdas_suma.py` fuerza las 64 unidades al construir.
+- **D88** — Lo que el tipo de celda no toca —la capa de salida, y en el texto la
+  incrustación— se copia de la base, para que empiece igual en todas las redes
+  del módulo. Generaliza a todas las celdas lo que D10 pedía solo para la IRNN
+  del módulo Inicialización.

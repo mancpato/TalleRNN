@@ -86,7 +86,8 @@ class Recorrido:
     """Lo que queda de recorrer la secuencia paso a paso. Cada lista tiene un
     tensor por paso, de la forma (muestras, unidades).
 
-    `celda` queda vacía en todo lo que no es una LSTM, y `compuerta_salida`
+    `celda` queda vacía en todo lo que no es una LSTM —la GRU incluida, que no
+    tiene celda—, y `compuerta_salida`
     guarda o_t, que es lo que hace falta para rehacer h_t a partir de un c_t
     cambiado: el arnés lo necesita para que sus diferencias finitas midan la
     derivada total y no la parcial."""
@@ -134,9 +135,11 @@ def recorrer(red: modelos.RedRecurrente, entrada: torch.Tensor) -> Recorrido:
     al paso siguiente, así que el gradiente que se le pida es el que llega desde
     todos los pasos posteriores, no solo el directo (spec §5).
 
-    La RNN simple y la IRNN van por la capa de PyTorch, llamada con secuencias
-    de longitud uno. La LSTM va por `paso_lstm`, por lo que explica esa
-    función."""
+    La RNN simple, la IRNN y la GRU van por la capa de PyTorch, llamada con
+    secuencias de longitud uno. La LSTM va por `paso_lstm`, por lo que explica
+    esa función: lo que obliga a escribir el paso es la celda, y la GRU no
+    tiene, así que el estado que la capa devuelve es el único y la
+    autodiferenciación ya da su derivada total."""
     x = red.entrada_recurrente(entrada)
     pasos = x.shape[1]
     if pasos < 1:
