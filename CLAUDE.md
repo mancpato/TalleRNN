@@ -161,19 +161,21 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: el programa redondea a cero los subnormales de float32 en todo
-  el proceso, pedido en `main` antes de la primera operación con tensores y de
-  levantar ningún hilo (D82); y la gráfica de la señal de error ya no corre
-  pegada a su piso, sino que marca con un triángulo en el borde inferior cada
-  paso que cae por debajo, en el rosa del mapa donde g_t vale cero exacto (D84).
-  Además, todo eje logarítmico lleva siempre al menos dos marcas rotuladas sin
-  encimarse. Lo comprueban `experimentos/verificar_redondeo.py`, con un proceso
-  sin redondeo como control negativo, y `experimentos/verificar_ejes.py`, con la
-  función anterior como control.
-- Lo siguiente: el rediseño de los módulos, que es donde entra el enjambre de
-  hasta ocho redes en la GPU y cuatro en la CPU (D83). Después, seguir el paso 7
-  de la ruta de D24, el recorrido por los tres módulos con T pequeña y grande
-  (D63), y luego los otros tres problemas uno por uno, cada uno con sus
+- Dónde estamos: la receta IRNN está medida desarmada en la suma. El arnés
+  `experimentos/receta_irnn.py` entrena una sola red por corrida en nueve
+  configuraciones —las combinaciones de activación, matriz recurrente y sesgos
+  con entrada pequeña— por T de 10, 100 y 200 y cinco semillas, todas copias de
+  la base fija de D85, y reporta en qué época aprendió cada una, su pérdida
+  final, si divergió, su factor por paso en la época cero y en la última época
+  válida, y la fracción del estado saturada al arrancar. Las 135 corridas
+  terminaron en 20.5 minutos en la GPU y las tablas están en
+  `experimentos/resultados/receta_irnn.txt`; la interpretación la hacen Miguel y
+  Claude web.
+- Lo siguiente: la especificación nueva del rediseño de los módulos, donde entra
+  el enjambre de hasta ocho redes en la GPU y cuatro en la CPU (D83) y donde se
+  decide si la receta IRNN se queda como excepción declarada. Después, seguir el
+  paso 7 de la ruta de D24, el recorrido por los tres módulos con T pequeña y
+  grande (D63), y luego los otros tres problemas uno por uno, cada uno con sus
   mediciones (§2.2 y §2.4) y sus paneles; el primero pide decidir con qué
   empezar.
 - Abierto: el tiempo por época de una RNN tanh con T=200 no es constante a lo
@@ -187,4 +189,9 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   tres problemas, su tasa del descenso de gradiente y el umbral de recorte de
   ese módulo siguen provisionales en `config.py`. La medición 4 del barrido dejó
   medido que el control de Inicialización, la RNN por defecto con recorte, no
-  aprende la suma con T=100 en ninguna de las diez semillas.
+  aprende la suma con T=100 en ninguna de las diez semillas. Ninguna de las
+  nueve configuraciones de `experimentos/receta_irnn.py` aprende la suma con
+  T=200 en sesenta épocas, y con ReLU y matriz identidad sin entrada pequeña la
+  red diverge en la primera época en las cinco semillas tanto con T=100 como con
+  T=200, así que con esos valores el extremo de la perilla no lo resuelve
+  ninguna RNN simple medida.

@@ -554,3 +554,13 @@ poda.
   lleva su propia fila de marcas, la primera pegada al borde y la segunda
   encima, porque las dos se salen por abajo en los mismos pasos muy a menudo y
   la que se dibujaba después tapaba entera a la otra.
+- **D85** — Las mediciones del rediseño parten de una base fija: RNN simple tanh
+  de 64 unidades, una capa, pesos por omisión de PyTorch, Adam con tasa 1e-3,
+  sin recorte. Cada variante es una copia de esa base construida con la semilla
+  y cambiada solo en sus factores, así que la diferencia entre dos filas de una
+  tabla es la diferencia entre sus factores y no entre dos inicializaciones. Es
+  lo que `experimentos/receta_irnn.py` monta: construye la red del tipo que
+  pide su activación, le carga encima el estado de la base para borrar la
+  inicialización que ese tipo traiga, y solo entonces aplica su fila. Que la
+  base es la RNN simple que el módulo Celda construye con la misma semilla lo
+  comprueba ese arnés bit a bit, con otra semilla como control negativo.
