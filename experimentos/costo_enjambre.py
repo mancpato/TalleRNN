@@ -142,25 +142,23 @@ class tamanio_de_red:
     Hace falta porque `modelos.construir` lee las unidades de `config` y porque
     `sonda.reconstruir` vuelve a construir la red desde cero para el hilo
     visual: si la constante no acompañara, el hilo visual no sabría reconstruir
-    la red que se está midiendo. Es la misma clase de forzado que el barrido de
-    la suma hace con la variante de la LSTM (D47)."""
+    la red que se está midiendo. Es la misma clase de forzado que el arnés de
+    las celdas hace con el tamaño de la LSTM.
+
+    Desde la especificación 1.0 todas las celdas llevan las unidades de la base
+    (D87), así que la constante que se cambia es una sola y el tipo de celda no
+    entra en la cuenta."""
 
     def __init__(self, tipo: str, unidades: int):
         self.tipo, self.unidades = tipo, unidades
 
     def __enter__(self):
-        self.antes_rnn = config.UNIDADES_RNN
-        self.antes_lstm = dict(config.UNIDADES_LSTM)
-        if self.tipo == modelos.TIPO_LSTM:
-            config.UNIDADES_LSTM[PROBLEMA] = self.unidades
-        else:
-            config.UNIDADES_RNN = self.unidades
+        self.antes = config.UNIDADES_BASE
+        config.UNIDADES_BASE = self.unidades
         return self
 
     def __exit__(self, *_):
-        config.UNIDADES_RNN = self.antes_rnn
-        config.UNIDADES_LSTM.clear()
-        config.UNIDADES_LSTM.update(self.antes_lstm)
+        config.UNIDADES_BASE = self.antes
 
 
 def poner_segunda_capa(red, unidades: int, dispositivo: str):
@@ -184,25 +182,27 @@ def construir_red(tipo: str, unidades: int, capas: int, dispositivo: str):
     return red
 
 
-def estado_de(red, etiqueta: str) -> entrenamiento.EstadoRed:
-    """Un `EstadoRed` como el que arma `crear_par` para el módulo Celda:
-    optimizador Adam y sin recorte."""
+def estado_de(red, etiqueta: str,
+              indice: int = 0) -> entrenamiento.EstadoRed:
+    """Un `EstadoRed` como el que arma `crear_enjambre` para el módulo Celda:
+    optimizador Adam, y con la copia de la época cero ya guardada."""
     return entrenamiento.EstadoRed(
-        etiqueta=etiqueta, red=red,
+        indice=indice, variante=indice, etiqueta=etiqueta,
+        color=config.COLOR_BASE, red=red,
         optimizador=torch.optim.Adam(red.parameters(), lr=config.TASA_ADAM),
-        recorta=False, umbral=config.UMBRAL_RECORTE)
+        copias=[entrenamiento.copiar_pesos(red)])
 
 
-def par_de(perilla: int, dispositivo: str, redes, epocas: int = 10_000):
-    """El par de la aplicación con las redes que se le digan en lugar de las
-    dos del módulo. Los datos, la línea base y el orden por época siguen siendo
-    los de `crear_par`, así que cada época mueve exactamente los mismos datos
-    que movería en el programa."""
-    par = entrenamiento.crear_par(PROBLEMA, perilla, config.MODULO_CELDA,
-                                  SEMILLA, epocas=epocas,
-                                  dispositivo=dispositivo)
-    par.redes = tuple(redes)
-    return par
+def enjambre_de(perilla: int, dispositivo: str, redes, epocas: int = 10_000):
+    """El enjambre de la aplicación con las redes que se le digan en lugar de
+    las del módulo. Los datos, la línea base y el orden por época siguen siendo
+    los de `crear_enjambre`, así que cada época mueve exactamente los mismos
+    datos que movería en el programa."""
+    enj = entrenamiento.crear_enjambre(PROBLEMA, perilla, config.MODULO_CELDA,
+                                       SEMILLA, epocas=epocas,
+                                       dispositivo=dispositivo)
+    enj.redes = tuple(redes)
+    return enj
 
 
 def sincronizar(dispositivo: str) -> None:
@@ -229,11 +229,12 @@ def mediana_de(medir, veces: int = EPOCAS_MEDIDAS) -> float:
 def punto1(crudo: dict) -> None:
     """Tiempo de una época de UNA red, con el bucle de la aplicación.
 
-    Se mide con `entrenamiento.avanzar_epoca` sobre un par de una sola red, que
-    es el mismo camino que recorre el programa: los mismos lotes, la misma
-    evaluación de prueba al final de la época y la misma copia de los pesos.
-    El par entrena sus redes una tras otra dentro de la época (D71), así que el
-    tiempo de N redes es N veces esto y por eso se mide de una en una."""
+    Se mide con `entrenamiento.avanzar_epoca` sobre un enjambre de una sola
+    red, que es el mismo camino que recorre el programa: los mismos lotes, la
+    misma evaluación de prueba al final de la época y la misma copia de los
+    pesos. El bucle entrena sus redes una tras otra dentro de la época, así que
+    el tiempo de N redes es la suma de los suyos y por eso se mide de una en
+    una."""
     for dispositivo in dispositivos():
         for nombre, tipo, unidades, capas in TIPOS:
             for perilla in PERILLAS:
@@ -241,11 +242,12 @@ def punto1(crudo: dict) -> None:
                 if clave in crudo:
                     continue
                 red = construir_red(tipo, unidades, capas, dispositivo)
-                par = par_de(perilla, dispositivo, [estado_de(red, nombre)])
+                enj = enjambre_de(perilla, dispositivo,
+                                  [estado_de(red, nombre)])
 
                 def una_epoca():
-                    par.redes[0].estado = config.ESTADO_ACTIVA
-                    entrenamiento.avanzar_epoca(par)
+                    enj.redes[0].estado = config.ESTADO_ACTIVA
+                    entrenamiento.avanzar_epoca(enj)
                     sincronizar(dispositivo)
 
                 crudo[clave] = {
@@ -278,20 +280,23 @@ def punto2(crudo: dict) -> None:
             if clave in crudo:
                 continue
             red = construir_red(tipo, unidades, capas, dispositivo)
-            par = par_de(perilla, dispositivo, [estado_de(red, nombre)])
-            entrada, objetivo = sonda.lote_de_sonda(par.datos_problema,
+            enj = enjambre_de(perilla, dispositivo,
+                              [estado_de(red, nombre)])
+            entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema,
                                                     PROBLEMA)
-            copia = entrenamiento._copiar_pesos(red)
+            copia = entrenamiento.copiar_pesos(red)
+            entrada_red = visualizador.EntradaRed(0, nombre, tipo, copia, 1,
+                                                  copia_cero=copia)
             peticion = visualizador.PeticionVisual(
-                epoca=1, problema=PROBLEMA,
-                redes=(visualizador.EntradaRed(0, nombre, tipo, copia, 1),),
-                entrada=entrada, objetivo=objetivo, muestra=0)
+                epoca=1, problema=PROBLEMA, redes=(entrada_red,),
+                detalle=entrada_red, entrada=entrada, objetivo=objetivo,
+                muestra=0, seleccionada=0)
 
             # El paquete entero, con el tamaño de red puesto en config para que
             # `sonda.reconstruir` sepa rehacer esta red.
             with tamanio_de_red(tipo, unidades):
                 paquete = visualizador.calcular_paquete(peticion)
-                error = paquete.resultados[0].error
+                error = paquete.sondas[0].error
                 completo = (None if error else
                             mediana_de(lambda: visualizador.calcular_paquete(
                                 peticion)))
@@ -304,8 +309,8 @@ def punto2(crudo: dict) -> None:
             piezas["estado"] = _intentar(lambda: inspeccion.estados_por_paso(
                 red, muestra))
             piezas["compuertas"] = (
-                _intentar(lambda: inspeccion.compuertas_lstm(red, muestra))
-                if tipo == modelos.TIPO_LSTM else 0.0)
+                _intentar(lambda: inspeccion.compuertas_de(red, muestra))
+                if tipo != modelos.TIPO_RNN else 0.0)
             piezas["eigenvalores"] = _intentar(
                 lambda: espectro.espectro_de_la_red(red))
             with tamanio_de_red(tipo, unidades):
@@ -347,17 +352,18 @@ def punto3(crudo: dict) -> None:
             if clave in crudo:
                 continue
             red = construir_red(tipo, unidades, capas, dispositivo)
-            par = par_de(perilla, dispositivo, [estado_de(red, nombre)])
-            entrada, _ = sonda.lote_de_sonda(par.datos_problema, PROBLEMA)
+            enj = enjambre_de(perilla, dispositivo,
+                              [estado_de(red, nombre)])
+            entrada, _ = sonda.lote_de_sonda(enj.datos_problema, PROBLEMA)
             peticion = visualizador.PeticionMatriz(
-                epoca=1, muestra=0, problema=PROBLEMA,
-                redes=(visualizador.EntradaRed(
-                    0, nombre, tipo, entrenamiento._copiar_pesos(red), 1),),
+                epoca=1, muestra=0, seleccionada=0, problema=PROBLEMA,
+                red=visualizador.EntradaRed(
+                    0, nombre, tipo, entrenamiento.copiar_pesos(red), 1),
                 entrada=entrada[0],
                 canales=memoria.canales_del_problema(PROBLEMA))
             with tamanio_de_red(tipo, unidades):
                 paquete = visualizador.calcular_matrices(peticion)
-                error = paquete.resultados[0].error
+                error = paquete.resultado.error
                 segundos = (None if error else mediana_de(
                     lambda: visualizador.calcular_matrices(peticion), veces=3))
             crudo[clave] = {"segundos": segundos, "error": error}
@@ -400,17 +406,18 @@ def _un_enjambre(dispositivo: str, n_redes: int, perilla: int,
     hilos de la aplicación trabajando a la vez."""
     with tamanio_de_red(modelos.TIPO_LSTM, 64):
         redes = [estado_de(modelos.construir(PROBLEMA, modelos.TIPO_LSTM)
-                           .to(dispositivo), f"red {i}")
+                           .to(dispositivo), f"red {i}", indice=i)
                  for i in range(n_redes)]
-        par = par_de(perilla, dispositivo, redes, epocas=epocas)
+        enj = enjambre_de(perilla, dispositivo, redes, epocas=epocas)
 
-        # El motor de la aplicación apuntando a este par: es lo que
+        # El motor de la aplicación apuntando a este enjambre: es lo que
         # `_bucle_entrenamiento` y `_peticion` leen.
-        orq.motor.par = par
+        orq.motor.enjambre = enj
         orq.motor.problema = PROBLEMA
         orq.motor.perilla = perilla
         orq.motor.muestra = 0
-        entrada, objetivo = sonda.lote_de_sonda(par.datos_problema, PROBLEMA)
+        orq.motor.seleccionada = 0
+        entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema, PROBLEMA)
         orq.motor.lote_sonda = (entrada.to(visualizador.DISPOSITIVO_VISUAL),
                                 objetivo.to(visualizador.DISPOSITIVO_VISUAL))
         orq._ultima_clave_publicada = None
@@ -427,6 +434,13 @@ def _un_enjambre(dispositivo: str, n_redes: int, perilla: int,
             paquetes += _drenar_paquetes()
             evento = _siguiente_evento()
             if evento is None:
+                # Un respiro antes de volver a mirar las colas. Sin él este
+                # hilo gira a toda velocidad y le roba el intérprete al hilo
+                # visual, que es el que se está midiendo: medido, un paquete
+                # que tarda un segundo tardaba más de cien. El bucle de dibujo
+                # de la aplicación hace lo mismo sin pedirlo, porque entre dos
+                # drenajes pinta un fotograma.
+                time.sleep(0.005)
                 continue
             if evento[0] == "epoca_fin":
                 ahora = time.perf_counter()
@@ -441,11 +455,12 @@ def _un_enjambre(dispositivo: str, n_redes: int, perilla: int,
         t0 = time.perf_counter()
         while paquetes < epocas and time.perf_counter() - t0 < 600:
             paquetes += _drenar_paquetes()
+            time.sleep(0.005)
         al_dia = time.perf_counter() - t0
 
         parada.set()
         hilo.join(10)
-        orq.motor.par = None
+        orq.motor.enjambre = None
         return {
             "por_epoca": statistics.median(tiempos),
             "total_entrenamiento": t_entrenamiento,
@@ -552,17 +567,17 @@ def _epocas_y_perdida(nombre: str, tipo: str, unidades: int, capas: int,
     dispositivo = config.DISPOSITIVO_CPU
     torch.manual_seed(SEMILLA)
     red = construir_red(tipo, unidades, capas, dispositivo)
-    par = par_de(perilla, dispositivo, [estado_de(red, nombre)])
+    enj = enjambre_de(perilla, dispositivo, [estado_de(red, nombre)])
 
     def una_epoca():
-        # El par marca la red como terminada al llegar a su tope de épocas y
+        # El bucle marca la red como terminada al llegar a su tope de épocas y
         # como divergente si la pérdida se va; aquí se la devuelve a activa
         # porque lo que se mide es el tiempo de la época, no la corrida.
-        par.redes[0].estado = config.ESTADO_ACTIVA
-        entrenamiento.avanzar_epoca(par)
+        enj.redes[0].estado = config.ESTADO_ACTIVA
+        entrenamiento.avanzar_epoca(enj)
 
     segundos = mediana_de(una_epoca)
-    historial = par.redes[0].historial
+    historial = enj.redes[0].historial
     return {
         "segundos": segundos,
         "perdida": historial[-1]["perdida_entrenamiento"],
@@ -643,20 +658,20 @@ def punto6(crudo: dict) -> None:
     dispositivo = config.DISPOSITIVO_CPU
     torch.manual_seed(SEMILLA)
     red = construir_red(tipo, unidades, capas, dispositivo)
-    par = par_de(perilla, dispositivo, [estado_de(red, nombre)],
-                 epocas=config.EPOCAS[PROBLEMA])
+    enj = enjambre_de(perilla, dispositivo, [estado_de(red, nombre)],
+                      epocas=config.EPOCAS[PROBLEMA])
 
     tiempos = []
-    while not entrenamiento.terminado(par):
+    while not entrenamiento.terminado(enj):
         t0 = time.perf_counter()
-        entrenamiento.avanzar_epoca(par)
+        entrenamiento.avanzar_epoca(enj)
         tiempos.append(time.perf_counter() - t0)
-        cifras = par.redes[0].historial[-1]
-        print(f"    época {par.epoca:>3}: {tiempos[-1]:7.2f} s  "
+        cifras = enj.redes[0].historial[-1]
+        print(f"    época {enj.epoca:>3}: {tiempos[-1]:7.2f} s  "
               f"pérdida {cifras['perdida_entrenamiento']:.6g}  "
               f"|g| {cifras['norma_gradiente']:.3g}")
 
-    estado = par.redes[0]
+    estado = enj.redes[0]
     crudo[clave] = {
         "tiempos": tiempos,
         "perdidas": [c["perdida_entrenamiento"] for c in estado.historial],

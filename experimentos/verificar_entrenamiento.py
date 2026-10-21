@@ -1,20 +1,23 @@
 """
 experimentos/verificar_entrenamiento.py — TalleRNN
-Arnés de la subtarea §1.3: comprueba que el par entrena de forma reproducible,
-que en el módulo Recorte lo único que difiere entre las dos redes es el recorte,
-que una red que diverge deja de entrenar sin arrastrar a la otra, y que la copia
-de los pesos de una época no se mueve cuando la red sigue entrenando.
+Arnés del bucle del enjambre: comprueba que la corrida se repite con la misma
+semilla, que una red que diverge deja de entrenar sin arrastrar a las demás, que
+su fila queda marcada y sin copia de pesos, y que la copia de los pesos de una
+época no se mueve cuando la red sigue entrenando.
+
+Lo de la generación del enjambre —que cada red es la base cambiada solo en lo
+que su valor cambia, y las reglas de las casillas— lo comprueba
+`experimentos/verificar_enjambre.py`.
 
 Se corre desde la raíz del repositorio, con el entorno activado:
 
     PYTHONPATH=. python experimentos/verificar_entrenamiento.py
 
-Las cuatro son de fallo silencioso: una corrida que no se repite, dos redes que
-difieren en más de una cosa, una divergencia que contamina a la otra red o una
-copia que comparte memoria con la red viva corren limpio y dan números
-plausibles. Cada una lleva su control negativo, y el control es siempre un caso
-que tiene que fallar: otra semilla, un umbral que sí actúa, una tasa que no
-revienta, o los pesos vivos que sí cambian.
+Las tres son de fallo silencioso: una corrida que no se repite, una divergencia
+que contamina a las demás redes o una copia que comparte memoria con la red viva
+corren limpio y dan números plausibles. Cada una lleva su control negativo, y el
+control es siempre un caso que tiene que fallar: otra semilla, la tasa de
+`config` que no revienta, o los pesos vivos que sí cambian.
 """
 
 import sys
@@ -32,10 +35,12 @@ SEMILLA_B = 9876
 EPOCAS = 2
 PERILLA_SUMA = 10
 
-# Criterios, fijados antes de correr.
-UMBRAL_INOFENSIVO = 1e9     # tan alto que el recorte no puede actuar
-UMBRAL_QUE_ACTUA = 0.01     # por debajo de las normas que se ven en la suma
-TASA_ABSURDA = 1e6          # revienta la red A en la primera época
+# Criterio, fijado antes de correr: una tasa con la que la red revienta en la
+# primera época. El programa no ofrece cambiar la tasa —Adam con 1e-3 es el
+# entorno y no una variable (spec §2)—, así que el arnés la fuerza cambiando el
+# optimizador de una red después de construir el enjambre.
+TASA_ABSURDA = 1e6
+RED_QUE_REVIENTA = 0
 
 
 def _linea(etiqueta: str, veredicto: bool, detalle: str = "") -> bool:
@@ -44,14 +49,15 @@ def _linea(etiqueta: str, veredicto: bool, detalle: str = "") -> bool:
     return veredicto
 
 
-def _corrida(semilla: int, modulo: str, **extra) -> list:
-    """Entrena un par completo y devuelve la pérdida de entrenamiento de cada
-    red en cada época."""
-    par = ent.crear_par("suma", PERILLA_SUMA, modulo, semilla,
-                        epocas=EPOCAS, **extra)
+def _corrida(semilla: int) -> list:
+    """Entrena un enjambre completo y devuelve la pérdida de entrenamiento de
+    cada red en cada época."""
+    enj = ent.crear_enjambre("suma", PERILLA_SUMA, config.MODULO_CELDA, semilla,
+                             epocas=EPOCAS, dispositivo=config.DISPOSITIVO_CPU)
     historia = []
-    while not ent.terminado(par):
-        historia.append([c["perdida_entrenamiento"] for c in ent.avanzar_epoca(par)])
+    while not ent.terminado(enj):
+        historia.append([c["perdida_entrenamiento"]
+                         for c in ent.avanzar_epoca(enj)])
     return historia
 
 
@@ -65,9 +71,9 @@ def _pesos_iguales(uno: dict, otro: dict) -> bool:
 
 def verificar_reproducibilidad() -> bool:
     print("\nReproducibilidad: suma T=10, módulo Celda, dos épocas")
-    una = _corrida(SEMILLA_A, config.MODULO_CELDA)
-    dos = _corrida(SEMILLA_A, config.MODULO_CELDA)
-    otra = _corrida(SEMILLA_B, config.MODULO_CELDA)
+    una = _corrida(SEMILLA_A)
+    dos = _corrida(SEMILLA_A)
+    otra = _corrida(SEMILLA_B)
 
     bien = _linea("misma semilla, pérdidas idénticas época a época",
                   una == dos,
@@ -78,88 +84,77 @@ def verificar_reproducibilidad() -> bool:
     return bien
 
 
-# ── 2. En Recorte, lo único que difiere es el recorte ────────────────────────
+# ── 2. Una red diverge y las demás siguen ────────────────────────────────────
 
-def verificar_solo_el_recorte() -> bool:
-    print("\nMódulo Recorte: las dos redes difieren solo en el recorte")
-    bien = True
-    for umbral, debe_coincidir in ((UMBRAL_INOFENSIVO, True),
-                                   (UMBRAL_QUE_ACTUA, False)):
-        par = ent.crear_par("suma", PERILLA_SUMA, config.MODULO_RECORTE,
-                            SEMILLA_A, epocas=EPOCAS, umbral_recorte=umbral)
-        partida = _pesos_iguales(par.redes[0].copias[0], par.redes[1].copias[0])
-        while not ent.terminado(par):
-            ent.avanzar_epoca(par)
-        final = _pesos_iguales(par.redes[0].red.state_dict(),
-                               par.redes[1].red.state_dict())
+def _correr(tasa_de_una=None):
+    """Un enjambre entrenado hasta el final; con `tasa_de_una` se le cambia el
+    optimizador a una sola red para que reviente.
 
-        if debe_coincidir:
-            bien &= _linea("parten de pesos idénticos", partida)
-            bien &= _linea(
-                f"con umbral {umbral:g}, que nunca actúa, acaban con pesos "
-                f"idénticos", final)
-        else:
-            bien &= _linea(
-                f"control negativo: con umbral {umbral:g}, que sí actúa, acaban "
-                f"distintas", not final)
-            if final:
-                print("    la prueba no distingue: el recorte no cambió nada")
-    return bien
-
-
-# ── 3. Una red diverge y la otra sigue ───────────────────────────────────────
-
-def _correr_con_tasas(tasas) -> tuple:
-    par = ent.crear_par("suma", PERILLA_SUMA, config.MODULO_RECORTE, SEMILLA_A,
-                        epocas=EPOCAS, tasas_sgd=tasas)
-    while not ent.terminado(par):
-        ent.avanzar_epoca(par)
-    return par
+    Cambiar el optimizador y no el valor de `config` es a propósito: lo que se
+    quiere probar es que UNA red divergente no arrastra a las otras, y para eso
+    las otras tienen que entrenar con la tasa de verdad."""
+    enj = ent.crear_enjambre("suma", PERILLA_SUMA, config.MODULO_CELDA,
+                             SEMILLA_A, epocas=EPOCAS,
+                             dispositivo=config.DISPOSITIVO_CPU)
+    if tasa_de_una is not None:
+        estado = enj.redes[RED_QUE_REVIENTA]
+        estado.optimizador = torch.optim.Adam(estado.red.parameters(),
+                                              lr=tasa_de_una)
+    while not ent.terminado(enj):
+        ent.avanzar_epoca(enj)
+    return enj
 
 
 def verificar_divergencia() -> bool:
-    print("\nDivergencia: la red que revienta no arrastra a la otra")
-    par = _correr_con_tasas((TASA_ABSURDA, config.TASA_SGD_RECORTE))
-    a, b = par.redes
+    print("\nDivergencia: la red que revienta no arrastra a las demás")
+    enj = _correr(TASA_ABSURDA)
+    reventada = enj.redes[RED_QUE_REVIENTA]
+    demas = [e for e in enj.redes if e.indice != RED_QUE_REVIENTA]
+
     bien = _linea(
-        f"con tasa {TASA_ABSURDA:g} en la red A, A queda divergente",
-        a.estado == config.ESTADO_DIVERGENTE,
-        f"estado {a.estado!r}, motivo {a.motivo!r}, {len(a.historial)} época(s)")
+        f"con tasa {TASA_ABSURDA:g} en {reventada.etiqueta}, queda divergente",
+        reventada.estado == config.ESTADO_DIVERGENTE,
+        f"estado {reventada.estado!r}, motivo {reventada.motivo!r}, "
+        f"{len(reventada.historial)} época(s)")
     bien &= _linea(
-        "la red B termina sus épocas",
-        b.estado == config.ESTADO_TERMINADA and len(b.historial) == EPOCAS,
-        f"estado {b.estado!r}, {len(b.historial)} época(s) de {EPOCAS}")
+        "las demás terminan sus épocas",
+        all(e.estado == config.ESTADO_TERMINADA and len(e.historial) == EPOCAS
+            for e in demas),
+        ", ".join(f"{e.etiqueta}: {e.estado}, {len(e.historial)} época(s)"
+                  for e in demas))
     bien &= _linea(
         "de la época divergente no queda copia de pesos",
-        len(a.copias) == len(a.historial),
-        f"{len(a.copias)} copias y {len(a.historial)} épocas: la de antes de "
-        f"entrenar más las válidas")
+        len(reventada.copias) == len(reventada.historial),
+        f"{len(reventada.copias)} copias y {len(reventada.historial)} épocas: "
+        f"la de antes de entrenar más las válidas")
 
-    sana = _correr_con_tasas(config.TASA_SGD_RECORTE)
+    sana = _correr()
     bien &= _linea(
-        f"control negativo: con la tasa provisional {config.TASA_SGD_RECORTE:g}, "
+        f"control negativo: con la tasa de config, {config.TASA_ADAM:g}, "
         f"ninguna diverge",
         all(e.estado == config.ESTADO_TERMINADA for e in sana.redes),
         ", ".join(f"{e.etiqueta}: {e.estado}" for e in sana.redes))
     return bien
 
 
-# ── 4. La copia de pesos no se mueve ─────────────────────────────────────────
+# ── 3. La copia de pesos no se mueve ─────────────────────────────────────────
 
 def verificar_copias() -> bool:
     print("\nCopia de pesos: la de una época no cambia al entrenar la siguiente")
-    par = ent.crear_par("suma", PERILLA_SUMA, config.MODULO_CELDA, SEMILLA_A,
-                        epocas=EPOCAS)
-    ent.avanzar_epoca(par)
+    enj = ent.crear_enjambre("suma", PERILLA_SUMA, config.MODULO_CELDA,
+                             SEMILLA_A, epocas=EPOCAS,
+                             dispositivo=config.DISPOSITIVO_CPU)
+    ent.avanzar_epoca(enj)
 
-    estado = par.redes[0]
+    estado = enj.redes[0]
     copia_epoca_1 = estado.copias[1]
     # Referencia propia, clonada aparte: si se comparara la copia contra sí
     # misma, la prueba no podría fallar.
     referencia = {n: t.clone() for n, t in copia_epoca_1.items()}
-    vivos_antes = {n: t.detach().clone() for n, t in estado.red.state_dict().items()}
+    vivos_antes = {n: t.detach().clone()
+                   for n, t in estado.red.state_dict().items()}
 
-    ent.avanzar_epoca(par)
+    ent.avanzar_epoca(enj)
 
     bien = _linea("la copia de la época 1 sigue igual elemento a elemento",
                   _pesos_iguales(copia_epoca_1, referencia),
@@ -174,10 +169,9 @@ def verificar_copias() -> bool:
 
 def main() -> int:
     print("=" * 72)
-    print("verificar_entrenamiento.py — el par de §1.3")
+    print("verificar_entrenamiento.py — el bucle del enjambre")
     print("=" * 72)
     bien = verificar_reproducibilidad()
-    bien &= verificar_solo_el_recorte()
     bien &= verificar_divergencia()
     bien &= verificar_copias()
     print("\n" + "=" * 72)

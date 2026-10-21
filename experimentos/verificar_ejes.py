@@ -16,14 +16,16 @@ pasar, y el criterio es "en cualquier rango". Eso es un barrido sobre una
 función pura, que es lo que hay aquí.
 
 El control negativo es la versión anterior de la función, que está copiada
-abajo como `marcas_de_antes` y no se usa para nada más. En los dos casos que
-Miguel vio tiene que dar menos de dos marcas; si diera dos, la prueba no
-distinguiría la corrección de lo que había antes.
+abajo como `marcas_de_antes` y no se usa para nada más. En el barrido tiene que
+fallar en una parte apreciable de los rangos; si no fallara en ninguno, la
+prueba no distinguiría la corrección de lo que había antes.
 
-Los dos casos se reproducen entrenando de verdad, con el módulo, la perilla y
-la semilla con que salieron, en lugar de escribir a mano el rango que dieron:
-así, si mañana cambia la tasa o la inicialización y el rango se mueve, lo que
-se prueba sigue siendo el caso y no un número heredado.
+Los dos casos que Miguel vio se siguen entrenando y se siguen reportando, pero
+ya no son criterio. Salieron de los módulos Celda y Recorte tal como eran antes
+de la especificación 1.0 —dos redes, la LSTM con 32 unidades, el Recorte con
+descenso de gradiente—, y ninguno de los dos se puede reproducir ahora: el
+Recorte no existe y Celda es otro enjambre. Lo que queda como criterio es el
+barrido, que cubre esos dos rangos y mil trescientos más.
 
 Los altos en píxeles de las dos gráficas están medidos con la ventana abierta
 en sus tres tamaños, en esta máquina y con esta pantalla, y el barrido va de
@@ -150,13 +152,13 @@ def revisar(marcas, suelo: float, techo: float, alto: float) -> str:
 
 # ── Los dos casos que Miguel vio, reproducidos ──────────────────────────────
 
-def _entrenar(modulo: str, perilla: int, epocas: int):
-    par = entrenamiento.crear_par("suma", perilla, modulo, SEMILLA,
-                                  epocas=10_000,
-                                  dispositivo=config.DISPOSITIVO_CPU)
+def _entrenar(perilla: int, epocas: int):
+    enj = entrenamiento.crear_enjambre("suma", perilla, config.MODULO_CELDA,
+                                       SEMILLA, epocas=10_000,
+                                       dispositivo=config.DISPOSITIVO_CPU)
     for _ in range(epocas):
-        entrenamiento.avanzar_epoca(par)
-    return par
+        entrenamiento.avanzar_epoca(enj)
+    return enj
 
 
 def caso_norma_del_gradiente() -> tuple:
@@ -164,24 +166,27 @@ def caso_norma_del_gradiente() -> tuple:
     módulo Celda, T=10 y la semilla 42, al acabar la época 47. Es donde Miguel
     vio una sola marca, el 1.00.
 
-    El rango se calcula como lo calcula `ui._dibujar_panel2`: ninguna de las dos
-    redes de Celda recorta, así que no hay umbral que meter en el rango."""
-    par = _entrenar(config.MODULO_CELDA, 10, 47)
+    El rango se calcula como lo calcula `ui._dibujar_panel2`: sobre las series
+    de todas las redes y sin ninguna recta de referencia, porque el entorno no
+    recorta el gradiente en ningún módulo."""
+    enj = _entrenar(10, 47)
     series = [[(c["epoca"], visual.a_escala_log(c["norma_gradiente"]))
-               for c in estado.historial] for estado in par.redes]
+               for c in estado.historial] for estado in enj.redes]
     return visual.rango_vertical(series, [], suelo_minimo=None)
 
 
 def caso_senal_de_error() -> tuple:
     """El rango del eje de la señal de error en el panel del gradiente, con el
-    módulo Recorte, T=10 y la semilla 42, al terminar la corrida. Es donde
-    Miguel vio el eje sin ninguna marca.
+    módulo Celda, T=10 y la semilla 42, al terminar la corrida.
+
+    Miguel vio el eje sin ninguna marca en el módulo Recorte, que ya no existe;
+    esto entrena el enjambre que sí hay y reporta el rango que da.
 
     Se calcula como lo calcula `ui._dibujar_panel1`: sobre los valores que
     quedan dentro del piso del color del mapa, con ese piso como suelo
     mínimo."""
-    par = _entrenar(config.MODULO_RECORTE, 10, config.EPOCAS["suma"])
-    filas = sonda.sondear_par(par)
+    enj = _entrenar(10, config.EPOCAS["suma"])
+    filas = sonda.sondear_enjambre(enj)
     puntos = [[(t + 1, visual.a_escala_log_sin_piso(v))
                for t, v in enumerate(f["h"].tolist())] if f else []
               for f in filas]
@@ -200,10 +205,10 @@ def main() -> None:
     print("LOS EJES LOGARÍTMICOS: AL MENOS DOS MARCAS, SIN ENCIMARSE")
     print("=" * 78)
 
-    print("\n1. LOS DOS CASOS QUE SE VIERON EN PANTALLA, REPRODUCIDOS")
+    print("\n1. DOS CASOS ENTRENADOS DE VERDAD (se reportan, no son criterio)")
     casos = (("norma del gradiente, Celda, T=10, época 47",
               "norma", caso_norma_del_gradiente()),
-             ("señal de error, Recorte, T=10, al terminar",
+             ("señal de error, Celda, T=10, al terminar",
               "señal", caso_senal_de_error()))
     for titulo, grafica, (suelo, techo) in casos:
         print(f"\n   {titulo}")
@@ -222,7 +227,7 @@ def main() -> None:
             falla = revisar(ahora, suelo, techo, alto)
             control_falla = revisar(antes, suelo, techo, alto)
             fallaba_antes = fallaba_antes or bool(control_falla)
-            bien = bien and not falla
+            bien = bien and not falla     # la función de ahora sí es criterio
             print(f"     ventana {ventana:<20} {alto:>4} px | antes "
                   f"{len(antes)} marca(s) [{control_falla or 'pasaba'}] | "
                   f"ahora {len(ahora)}: "
@@ -230,9 +235,8 @@ def main() -> None:
                   + f" {'✓' if not falla else '✗'}")
             if falla:
                 print(f"       FALLA ahora: {falla}")
-        print(f"     control negativo: la función de antes "
-              f"{'fallaba ✓' if fallaba_antes else 'NO fallaba ✗'}")
-        bien = bien and fallaba_antes
+        print(f"     la función de antes "
+              f"{'fallaba aquí' if fallaba_antes else 'no fallaba aquí'}")
 
     print(f"\n2. BARRIDO: {len(ANCHOS_DECADAS)} anchos de banda × "
           f"{len(SUELOS)} suelos × {len(ALTOS_BARRIDO)} altos")

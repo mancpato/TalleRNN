@@ -1,13 +1,13 @@
 """
 main.py — TalleRNN
 El arranque y el bucle de dibujo. Crea el contexto de Dear PyGui, construye la
-interfaz, levanta los dos hilos con el primer par cargado y ejecuta el bucle a
-mano, un fotograma a la vez.
+interfaz, levanta los dos hilos con el primer enjambre cargado y ejecuta el
+bucle a mano, un fotograma a la vez.
 
 El bucle no entrena. En cada fotograma recoge lo que el hilo de entrenamiento
-publicó —las cifras de la época, una divergencia, el fin del par— y los paquetes
-que el hilo visual devolvió, y después pinta lo que ese estado dice. Entrenar
-dentro del bucle fue el diseño que TalleCNN descartó: una época es mucho más
+publicó —las cifras de la época, una divergencia, el fin de la corrida— y los
+paquetes que el hilo visual devolvió, y después pinta lo que ese estado dice.
+Entrenar dentro del bucle fue el diseño que TalleCNN descartó: una época es mucho más
 larga que un fotograma, así que la ventana quedaría quieta toda la época.
 
 La cola de callbacks se gestiona a mano, y eso no es un detalle. Por omisión
@@ -42,7 +42,7 @@ def _redondear_subnormales() -> None:
     idéntica bit a bit con el redondeo y sin él, porque lo que se tira son
     componentes del gradiente de 1e-40 frente a pesos del orden de la décima.
 
-    Por qué aquí, lo primero de todo, y no donde se construye el par.
+    Por qué aquí, lo primero de todo, y no donde se construye el enjambre.
     `torch.set_flush_denormal` cambia el modo de redondeo del hilo que lo llama
     y de ningún otro, y los hilos nuevos heredan el modo del hilo que los creó.
     Llamarlo una vez que los hilos existen deja sin redondear lo que hagan
@@ -50,7 +50,7 @@ def _redondear_subnormales() -> None:
     componentes subnormales con cuatro hilos de trabajo, pedido después quedan
     75 000 000 sin redondear —tres cuartos, uno por cada hilo que no es el
     principal— y pedido antes quedan cero. Desde aquí lo heredan los cuatro
-    sitios donde se calcula: este hilo, que construye el par; el hilo de
+    sitios donde se calcula: este hilo, que construye el enjambre; el hilo de
     entrenamiento; el hilo visual; y los hilos de trabajo de PyTorch, que se
     crean solos en la primera operación que se reparte.
 
@@ -72,7 +72,7 @@ def _redondear_subnormales() -> None:
 
 def _fotograma():
     """Dibuja un fotograma suelto, para que la ventana siga contestando mientras
-    algo largo bloquea el bucle: cargar el par o esperar a que el hilo de
+    algo largo bloquea el bucle: cargar el enjambre o esperar a que el hilo de
     entrenamiento acabe la época que tiene a medias. Sin esto, el gestor de
     ventanas da la ventana por colgada y la marca como que no responde (I36 de
     TalleCNN).
@@ -80,7 +80,7 @@ def _fotograma():
     Solo dibuja: no ejecuta la cola de callbacks. Los clics que el alumno haga
     durante la espera se quedan en la cola y corren en la primera vuelta del
     bucle, cuando la espera ya terminó. Ejecutarlos aquí dejaría que un clic
-    rehiciera el par a media carga, que es la carrera que la gestión manual de
+    rehiciera el enjambre a media carga, que es la carrera que la gestión
     callbacks cierra."""
     dpg.render_dearpygui_frame()
 
@@ -93,7 +93,7 @@ def main():
     _redondear_subnormales()
 
     # Las opciones de la línea de comandos antes de nada más: deciden el
-    # dispositivo, y el par se construye con él.
+    # dispositivo, y el enjambre se construye con él.
     app.leer_linea_de_comandos()
 
     dpg.create_context()
@@ -114,9 +114,9 @@ def main():
     dpg.set_viewport_clear_color(config.COLOR_FONDO)
     dpg.show_viewport()
 
-    # El par se carga con la ventana ya visible, cediendo un fotograma entre
-    # fases. La primera vez bloquea un segundo largo, porque es donde PyTorch
-    # acaba de calentarse.
+    # El enjambre se carga con la ventana ya visible, cediendo un fotograma
+    # entre fases. La primera vez bloquea un segundo largo, porque es donde
+    # PyTorch acaba de calentarse.
     app.arrancar(entre_fases=_fotograma)
 
     # El orden del fotograma está fijado y cada paso está donde está por algo:
@@ -129,10 +129,10 @@ def main():
     #                         datos: en el fotograma N el clic solo anota y
     #                         avisa, el resto del fotograma N se dibuja con el
     #                         aviso en pantalla, y al principio del N+1 esto
-    #                         rehace el par y bloquea. Detrás de los callbacks,
-    #                         el clic y la carga caerían en el mismo fotograma y
-    #                         la ventana se quedaría quieta sin haber llegado a
-    #                         dibujar el aviso;
+    #                         rehace el enjambre y bloquea. Detrás de los
+    #                         callbacks, el clic y la carga caerían en el
+    #                         mismo fotograma y la ventana se quedaría quieta
+    #                         sin haber llegado a dibujar el aviso;
     #   run_callbacks         ejecuta lo que el alumno pulsó desde la última
     #                         vuelta. Va por delante de todo lo que pinta,
     #                         porque los callbacks mueven estado —arrancan,

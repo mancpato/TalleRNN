@@ -586,3 +586,74 @@ poda.
   incrustación— se copia de la base, para que empiece igual en todas las redes
   del módulo. Generaliza a todas las celdas lo que D10 pedía solo para la IRNN
   del módulo Inicialización.
+
+## Etapa A, §A.1 — el motor del enjambre
+
+- **D89** — El sesgo de la compuerta de olvido de la LSTM en uno (D48) deja de
+  regir. La LSTM va como la construye PyTorch (spec §4.1): con 64 unidades el
+  sesgo en uno no cambia lo que aprende en la suma, medido en
+  `experimentos/celdas_suma.py`, y así la regla de inicialización es la misma en
+  las tres celdas. Con él, el programa tenía una celda inicializada a mano y dos
+  por omisión, y esa diferencia habría que explicarla en clase sin que enseñe
+  nada. Lo comprueba `experimentos/verificar_modelos.py`, que ahora pide que ese
+  sesgo NO sea uno, con el sesgo puesto a mano como control.
+- **D90** — Dejan de regir las decisiones de los módulos que la especificación
+  1.0 descarta: las dos redes del Recorte con pesos idénticos (D9), la capa de
+  salida de la IRNN copiada de la RNN simple (D10), el espectro del módulo
+  Inicialización comparando la RNN por defecto con la IRNN (D66) y su umbral de
+  recorte propio (D73). Eran del módulo Recorte, que la especificación descarta
+  (§4.6), y del módulo Inicialización con la receta IRNN, que D86 deja sin
+  efecto. Lo general lo cubren D85 y D88. Con ellas salen del programa el tipo
+  de celda IRNN, el recorte del gradiente y el descenso de gradiente
+  estocástico.
+- **D91** — El azul de la red A y el naranja de la red B (D35) dejan de regir.
+  Los colores van por módulo y por valor, con la base en el azul `#378ADD` en
+  todos los módulos (spec §8.7): la base es la red de referencia y está en todos,
+  así que su color tiene que ser el mismo para no volver a aprenderlo al cambiar
+  de módulo. Celda es un módulo de categorías y sus tres valores llevan colores
+  distintos, de las paletas de §11 de TalleCNN.
+- **D92** — El panel 3 como panel de una muestra (D51) y el espectro en el panel
+  de resumen (D64) dejan de regir. El panel 3 vuelve a ser de controles y las
+  vistas de la red seleccionada, el espectro incluido, van en el panel 1 debajo
+  de los mapas (spec §7, §8.1). El cambio de disposición entra en §A.2 y §A.3
+  del plan; §A.1 deja las vistas donde están para no mezclar el motor con la
+  pantalla en el mismo paso.
+- **D93** — El tiempo por época escrito una vez para el par (D71) deja de regir:
+  se mide por red. El panel 4 lo da por red (spec §8.6) y es consecuencia del
+  valor de cada una, igual que el número de parámetros; el bucle cronometra
+  cada red por dentro de la época en lugar de cronometrar la época entera. Lo
+  comprueba `experimentos/verificar_enjambre.py` contra el tiempo de cada red
+  entrenada sola, con el reparto en partes iguales como control.
+- **D94** — Lo decidido para el par vale para el enjambre. Los mapas apilados
+  (D39) son los de todas las redes, en el orden de las casillas. El selector de
+  vistas (D57) es de la red seleccionada, con las compuertas si su celda las
+  tiene. El espectro (D65) existe si la seleccionada tiene una sola matriz
+  recurrente; lo que D65 decía del módulo Recorte deja de regir. Las demás
+  decisiones que dicen "las dos redes" o "el par" valen para todas las redes,
+  salvo las que D89 a D93 dejan sin efecto.
+- **D95** — La matriz de memoria a mano (D53) es de la red seleccionada, y
+  cambiar de red en reposo la recalcula, como cambiar de muestra. Cuesta
+  segundos por red, así que calcular las de todas sería pagar por lo que no se
+  mira: el panel dibuja una sola.
+- **D96** — La ruta de D24 y sus pasos 6 y 7 (D63) los reemplazan las etapas de
+  `RNN_Plan.md`, versión 1.0.
+- **D97** — Cada red del enjambre se construye tras sembrar la semilla otra vez,
+  y no todas tras una sola siembra. Se aparta de `generar_enjambre` de TalleCNN,
+  que siembra una vez antes de construir el enjambre entero. Así los pesos de
+  una red dependen solo de la semilla y de su valor, y no de cuántas casillas
+  hay marcadas ni del orden en que se construyeron: con una siembra única,
+  desmarcar la GRU cambiaría los pesos iniciales de la LSTM y el alumno vería
+  moverse una red que no tocó. Lo comprueba `experimentos/verificar_enjambre.py`
+  comparando la LSTM con la GRU marcada y sin ella.
+- **D98** — El detalle de la red seleccionada —su estado, sus compuertas, lo que
+  predice y su espectro— viaja en el paquete de la época aparte de la sonda, y
+  con la época de su propia red. La sonda de una época es de esa época y de
+  todas las redes; el detalle es de una sola y de la última época en que esa red
+  tuvo pesos válidos, que no es la misma cuando esa red divergió (D12, D78).
+  Mezclarlos obligaría a dibujar el detalle de una época en la fila de otra, o a
+  dejar el panel vacío para siempre en cuanto la red seleccionada divergiera. La
+  red seleccionada y la muestra van en la clave de la petición, para que
+  cambiarlas vuelva a pedir la época actual, pero no en el token de vigencia:
+  cambiarlas no invalida el enjambre ni tira ninguna fila ya calculada (spec
+  §10). Los pesos de la época cero de esa red viajan en la misma petición,
+  porque la vista del espectro dibuja dos planos (spec §7.4).

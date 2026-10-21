@@ -8,14 +8,12 @@ Se corre desde la raíz del repositorio, con el entorno activado:
 
     PYTHONPATH=. python experimentos/verificar_espectro.py
 
-Las tres comprobaciones son de fallo silencioso. Unos eigenvalores mal
+Las dos comprobaciones son de fallo silencioso. Unos eigenvalores mal
 calculados salen igual de plausibles: 64 números complejos dentro de un disco
 no se distinguen a ojo de otros 64. Un espectro leído de la copia de pesos
-equivocada —la de otra época o la de la otra red— dibuja una nube igual de
+equivocada —la de otra época o la de otra red— dibuja una nube igual de
 razonable, y el único síntoma sería que la vista y la realidad discrepan en el
-tercer decimal. Y en el módulo Recorte las dos redes parten de pesos idénticos
-(D9), así que sus dos planos tienen que salir idénticos: si difieren, la vista
-está leyendo pesos que no son.
+tercer decimal.
 
 Las dos rutas de cada comprobación son distintas de verdad:
 
@@ -109,7 +107,7 @@ def verificar_el_calculo() -> bool:
     los de esa matriz, por dos rutas distintas."""
     print("\nEl cálculo: eigenvalores y mayor valor singular de la matriz")
     bien = True
-    for tipo in (modelos.TIPO_RNN, modelos.TIPO_IRNN):
+    for tipo in (modelos.TIPO_RNN,):
         torch.manual_seed(SEMILLA)
         red = modelos.construir("suma", tipo)
         matriz = espectro.matriz_recurrente(red)
@@ -156,52 +154,67 @@ def verificar_el_calculo() -> bool:
             and modulos[0] == max(modulos),
             f"{resultado['mayor_modulo']:.6f}")
 
-    # La IRNN arranca con la identidad, así que sus 64 eigenvalores valen uno y
-    # su mayor valor singular también. Es el caso con respuesta conocida de
-    # antemano, y el que la pantalla tiene que escribir como 1.000.
-    torch.manual_seed(SEMILLA)
-    irnn = modelos.construir("suma", modelos.TIPO_IRNN)
-    suyo = espectro.espectro_de_la_red(irnn)
+    # El caso con respuesta conocida de antemano: la identidad tiene sus 64
+    # eigenvalores en el uno y su mayor valor singular también, así que si el
+    # cálculo estuviera mal aquí no habría nada que interpretar.
+    suyo = espectro.espectro_de_la_matriz(torch.eye(config.UNIDADES_BASE))
     bien &= _linea(
-        "la IRNN recién construida tiene todos sus eigenvalores en el uno",
+        "la identidad tiene todos sus eigenvalores en el uno",
         all(abs(re - 1.0) < 1e-12 and abs(im) < 1e-12
             for re, im in suyo["eigenvalores"])
         and abs(suyo["mayor_singular"] - 1.0) < 1e-12,
         f"{len(suyo['eigenvalores'])} eigenvalores, mayor valor singular "
         f"{suyo['mayor_singular']:.6f}")
 
-    # La LSTM no tiene una sola matriz recurrente y eso no es un error.
-    torch.manual_seed(SEMILLA)
-    lstm = modelos.construir("suma", modelos.TIPO_LSTM)
-    bien &= _linea("la LSTM no da espectro, y no lanza al pedirlo",
-                   espectro.espectro_de_la_red(lstm) is None)
+    # La GRU y la LSTM no tienen una sola matriz recurrente, y eso no es un
+    # error: es que la vista no existe para ellas (D65).
+    for tipo in (modelos.TIPO_GRU, modelos.TIPO_LSTM):
+        torch.manual_seed(SEMILLA)
+        red = modelos.construir("suma", tipo)
+        bien &= _linea(f"la {tipo} no da espectro, y no lanza al pedirlo",
+                       espectro.espectro_de_la_red(red) is None)
     return bien
 
 
 def verificar_lo_que_llega_a_la_pantalla() -> bool:
     """El espectro que el paquete del hilo visual trae es el de la copia de
-    pesos de esa época y esa red, a los tres decimales que la pantalla
-    escribe."""
-    print("\nEl camino hasta la pantalla: el espectro es el de su época")
-    par = ent.crear_par("suma", PERILLA, config.MODULO_INICIALIZACION,
-                        SEMILLA, epocas=EPOCAS)
-    while not ent.terminado(par):
-        ent.avanzar_epoca(par)
+    pesos de esa época y esa red, a los tres decimales que la pantalla escribe,
+    y lo mismo el de la época cero que va en el otro plano.
 
-    entrada, objetivo = sonda.lote_de_sonda(par.datos_problema, "suma")
+    Se pide una vez por red, cambiando cuál es la seleccionada, porque el
+    detalle que el paquete trae es el de una sola: así se comprueba también que
+    el espectro que llega es el de la red que se pidió y no el de otra."""
+    print("\nEl camino hasta la pantalla: el espectro es el de su época y su red")
+    enj = ent.crear_enjambre("suma", PERILLA, config.MODULO_CELDA, SEMILLA,
+                             epocas=EPOCAS,
+                             dispositivo=config.DISPOSITIVO_CPU)
+    while not ent.terminado(enj):
+        ent.avanzar_epoca(enj)
+
+    entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema, "suma")
     bien = True
-    for epoca in (0, EPOCAS):
+    for estado in enj.redes:
+        detalle = visualizador.EntradaRed(
+            indice=estado.indice, etiqueta=estado.etiqueta,
+            tipo=estado.red.tipo,
+            copia={n: t.to("cpu") for n, t in estado.copias[EPOCAS].items()},
+            epoca=EPOCAS,
+            copia_cero={n: t.to("cpu")
+                        for n, t in estado.copias[0].items()})
         peticion = visualizador.PeticionVisual(
-            epoca=epoca, problema="suma",
-            redes=tuple(visualizador.EntradaRed(
-                indice=i, etiqueta=e.etiqueta, tipo=e.red.tipo,
-                copia={n: t.to("cpu") for n, t in e.copias[epoca].items()})
-                for i, e in enumerate(par.redes)),
-            entrada=entrada.to("cpu"), objetivo=objetivo.to("cpu"))
-        paquete = visualizador.calcular_paquete(peticion)
+            epoca=EPOCAS, problema="suma", redes=(), detalle=detalle,
+            entrada=entrada.to("cpu"), objetivo=objetivo.to("cpu"),
+            seleccionada=estado.indice)
+        llegado = visualizador.calcular_paquete(peticion).detalle
 
-        for resultado in paquete.resultados:
-            estado = par.redes[resultado.indice]
+        if not espectro.tiene_espectro(estado.red.tipo):
+            bien &= _linea(
+                f"{estado.etiqueta}: llega sin espectro, como debe",
+                llegado.espectro is None and llegado.espectro_cero is None)
+            continue
+
+        for epoca, traido in ((EPOCAS, llegado.espectro),
+                              (0, llegado.espectro_cero)):
             # La otra ruta: el espectro calculado aquí, directamente de la copia
             # de pesos de esa época, sin pasar por el hilo visual.
             matriz = estado.copias[epoca]["recurrente.weight_hh_l0"].cpu()
@@ -209,10 +222,8 @@ def verificar_lo_que_llega_a_la_pantalla() -> bool:
             for clave in ("mayor_modulo", "mayor_singular"):
                 bien &= _linea(
                     f"época {epoca}, {estado.etiqueta}: {clave}",
-                    abs(resultado.espectro[clave] - aparte[clave])
-                    < TOLERANCIA_PANTALLA,
-                    f"{resultado.espectro[clave]:.6f} contra "
-                    f"{aparte[clave]:.6f}")
+                    abs(traido[clave] - aparte[clave]) < TOLERANCIA_PANTALLA,
+                    f"{traido[clave]:.6f} contra {aparte[clave]:.6f}")
 
             # Control negativo: la copia de otra época tiene que discrepar. Si
             # no discrepara, esta comprobación no distinguiría una época de
@@ -223,34 +234,10 @@ def verificar_lo_que_llega_a_la_pantalla() -> bool:
             bien &= _linea(
                 f"época {epoca}, {estado.etiqueta}: control negativo, la "
                 f"época {otra} da otra cifra",
-                abs(resultado.espectro["mayor_singular"]
-                    - de_otra["mayor_singular"]) > TOLERANCIA_PANTALLA,
-                f"{resultado.espectro['mayor_singular']:.6f} contra "
+                abs(traido["mayor_singular"] - de_otra["mayor_singular"])
+                > TOLERANCIA_PANTALLA,
+                f"{traido['mayor_singular']:.6f} contra "
                 f"{de_otra['mayor_singular']:.6f}")
-    return bien
-
-
-def verificar_recorte_parte_igual() -> bool:
-    """En el módulo Recorte las dos redes parten de pesos idénticos (D9), así
-    que en la época cero sus dos espectros son el mismo. El control negativo es
-    Inicialización, donde las dos redes son distintas por construcción."""
-    print("\nRecorte: los dos planos de la época cero son el mismo")
-    bien = True
-    for modulo, iguales_esperado in ((config.MODULO_RECORTE, True),
-                                     (config.MODULO_INICIALIZACION, False)):
-        par = ent.crear_par("suma", PERILLA, modulo, SEMILLA, epocas=EPOCAS)
-        espectros = [espectro.espectro_de_la_matriz(
-            e.copias[0]["recurrente.weight_hh_l0"].cpu()) for e in par.redes]
-        iguales = all(
-            abs(espectros[0][clave] - espectros[1][clave]) < TOLERANCIA_PANTALLA
-            for clave in ("mayor_modulo", "mayor_singular"))
-        etiqueta = ("las dos redes de Recorte dan las mismas cifras"
-                    if iguales_esperado
-                    else "control negativo: en Inicialización no coinciden")
-        bien &= _linea(
-            etiqueta, iguales == iguales_esperado,
-            f"mayor módulo {espectros[0]['mayor_modulo']:.6f} y "
-            f"{espectros[1]['mayor_modulo']:.6f}")
     return bien
 
 
@@ -260,7 +247,6 @@ def main() -> int:
     print("=" * 72)
     bien = verificar_el_calculo()
     bien &= verificar_lo_que_llega_a_la_pantalla()
-    bien &= verificar_recorte_parte_igual()
     print("\n" + "=" * 72)
     print("ESPECTRO: " + ("todo pasa" if bien else "HAY FALLAS"))
     print("=" * 72)

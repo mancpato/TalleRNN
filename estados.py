@@ -5,13 +5,13 @@ pintan en pantalla. Es la única fuente de verdad sobre en qué situación está
 programa: `ui.py` y `main.py` lo consultan, y solo las funciones de transición
 de aquí lo cambian.
 
-Cuatro estados y por qué esos cuatro. En reposo no hay par entrenando y todo lo
-que regenera los datos —problema, perilla, módulo y semilla— se puede tocar.
-Entrenando hay un hilo avanzando épocas. Detenido es la pausa: el hilo murió
-pero la corrida sigue a medias y se puede reanudar. Terminado es que ninguna de
-las dos redes sigue activa, porque agotaron las épocas o porque divergieron. No
-hay estado de convergido: las dos redes corren las épocas fijadas y una red
-atascada en la línea base termina normal (spec §7).
+Cuatro estados y por qué esos cuatro. En reposo no hay enjambre entrenando y
+todo lo que lo regenera —problema, perilla, módulo, semilla y casillas— se puede
+tocar. Entrenando hay un hilo avanzando épocas. Detenido es la pausa: el hilo
+murió pero la corrida sigue a medias y se puede reanudar. Terminado es que
+ninguna red sigue activa, porque agotaron las épocas o porque divergieron. No
+hay estado de convergido: todas corren las épocas fijadas y una red atascada en
+la línea base termina normal (spec §8.8).
 
 Este archivo no importa `torch` ni `dearpygui`, y esa frontera cierra un modo de
 fallo concreto: tocar Dear PyGui sin `create_context()` aborta el proceso con
@@ -34,17 +34,18 @@ TERMINADO  = "TERMINADO"
 # decide a qué transición despacha el clic, así que el botón no necesita saber
 # nada más que el estado.
 ETIQUETA_BOTON = {
-    REPOSO:     "Entrenar",
+    REPOSO:     "Entrenar enjambre",
     ENTRENANDO: "Detener",
-    DETENIDO:   "Reanudar",
+    DETENIDO:   "Continuar",
     TERMINADO:  "Reiniciar",
 }
 
 
 class EstadoApp:
-    """El estado global de la aplicación. No duplica nada del motor: el par de
-    redes, los datos y la configuración de la corrida viven en `app.motor`, y
-    aquí solo está en qué situación está el programa y qué época lleva."""
+    """El estado global de la aplicación. No duplica nada del motor: las redes
+    del enjambre, los datos y la configuración de la corrida viven en
+    `app.motor`, y aquí solo está en qué situación está el programa y qué época
+    lleva."""
 
     def __init__(self):
         self.estado = REPOSO
@@ -53,11 +54,12 @@ class EstadoApp:
         self.aviso_hasta = 0.0   # instante en que el aviso debe desaparecer
 
         # Vigencia del canal visual. Entero que crece y que viaja dentro de la
-        # clave de cada petición al hilo visual. Cuando el par deja de ser el
-        # que lo originó —al reiniciar o al cambiar perilla, módulo, semilla o
-        # problema—, este número cambia y los paquetes que venían en camino
-        # dejan de coincidir con la clave vigente, así que se descartan sin
-        # mirarlos. Se compara solo por igualdad: no hay orden que interpretar
+        # clave de cada petición al hilo visual. Cuando el enjambre deja de ser
+        # el que lo originó —al reiniciar o al cambiar perilla, módulo, semilla,
+        # problema o casillas—, este número cambia y los paquetes que venían en
+        # camino dejan de coincidir con la clave vigente, así que se descartan
+        # sin mirarlos. La red seleccionada NO entra aquí: cambiarla no
+        # invalida el enjambre, solo pide una cosa más (spec §10). Se compara solo por igualdad: no hay orden que interpretar
         # ni aritmética que pueda desbordar.
         self.token_visual = 0
 
@@ -86,13 +88,14 @@ def en_estado(*cuales) -> bool:
 
 
 def en_reposo() -> bool:
-    """¿Se pueden tocar el problema, la perilla, el módulo y la semilla?
+    """¿Se pueden tocar el problema, la perilla, el módulo, la semilla y las
+    casillas?
 
-    Solo en reposo, y esa es la frontera del proyecto: los cuatro regeneran los
-    datos o el par, y hacerlo a media corrida tiraría lo que el alumno está
-    mirando. Terminado no cuenta como reposo aunque no haya hilo vivo: el par
-    terminado conserva sus números en pantalla, y para cambiar de corrida se
-    pulsa Reiniciar, que es lo que el botón principal ofrece ahí."""
+    Solo en reposo, y esa es la frontera del proyecto: todos regeneran los datos
+    o el enjambre, y hacerlo a media corrida tiraría lo que el alumno está
+    mirando. Terminado no cuenta como reposo aunque no haya hilo vivo: el
+    enjambre terminado conserva sus números en pantalla, y para cambiar de
+    corrida se pulsa Reiniciar, que es lo que el botón principal ofrece ahí."""
     return app.estado == REPOSO
 
 
@@ -116,8 +119,8 @@ def reanudar():
 
 def terminar():
     """Entrenando → terminado. Lo dispara el hilo de entrenamiento cuando
-    ninguna de las dos redes sigue activa, y el camino es el evento que el hilo
-    publica en su cola: el hilo no cambia estado por sí mismo."""
+    ninguna red sigue activa, y el camino es el evento que el hilo publica en su
+    cola: el hilo no cambia estado por sí mismo."""
     if en_estado(ENTRENANDO):
         transicionar(TERMINADO)
 
@@ -126,9 +129,9 @@ def reiniciar():
     """Cualquier estado → reposo, con la época a cero.
 
     Pone el canal visual en una vigencia nueva, porque todo lo que viajara por
-    él pertenece a un par que ya no es el que hay: un paquete de la época siete
-    aplicado después de reiniciar dibujaría un gradiente de una corrida que ya
-    no existe."""
+    él pertenece a un enjambre que ya no es el que hay: un paquete de la época
+    siete aplicado después de reiniciar dibujaría un gradiente de una corrida
+    que ya no existe."""
     app.epoca = 0
     app.token_visual += 1
     transicionar(REPOSO)
@@ -167,7 +170,11 @@ MSG_HILO_OCUPADO    = "El hilo de entrenamiento sigue activo"
 MSG_ERROR_HILO      = "Error en el entrenamiento · ver consola"
 MSG_VISUAL_DETENIDA = "El hilo visual no está vivo · ver consola"
 MSG_DIVERGIO        = "{etiqueta}: {motivo}"
-MSG_LAS_DOS_DIVERGEN = "Las dos redes divergieron"
+MSG_TODAS_DIVERGEN  = "Todas las redes divergieron"
 MSG_EPOCAS_AGOTADAS  = "Épocas agotadas"
-MSG_MATRIZ_ENTRENANDO = "La matriz se calcula con el par detenido"
+MSG_MATRIZ_ENTRENANDO = "La matriz se calcula con el enjambre detenido"
 MSG_CALCULANDO_MATRIZ = "Calculando la matriz de memoria..."
+# Los dos rechazos de las casillas. El mínimo es dos redes, porque con una no
+# hay nada que comparar; el máximo es lo que cabe en el dispositivo (D83).
+MSG_MINIMO_REDES    = "Mínimo dos redes marcadas"
+MSG_MAXIMO_REDES    = "Máximo {tope} redes en {dispositivo}"

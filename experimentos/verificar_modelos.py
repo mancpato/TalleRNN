@@ -1,24 +1,31 @@
 """
 experimentos/verificar_modelos.py — TalleRNN
-Arnés de la subtarea §1.2: comprueba que las redes tienen el número de
-parámetros que la especificación les asigna, que la IRNN nace con la
-inicialización que la define, y que una RNN con ReLU de dos unidades resuelve
-la suma exactamente con los pesos que la especificación deriva a mano.
+Arnés de los modelos: comprueba que las tres celdas tienen el número de
+parámetros que su forma obliga, que la LSTM nace como la construye PyTorch y no
+con el sesgo de su compuerta de olvido en uno, y que una RNN con ReLU de dos
+unidades resuelve la suma exactamente con los pesos que se derivan a mano.
 
 Se corre desde la raíz del repositorio, con el entorno activado:
 
     PYTHONPATH=. python experimentos/verificar_modelos.py
 
-Las tres verificaciones son de fallo silencioso —un conteo equivocado, una
-matriz que no es la identidad o una red que calcula algo plausible pero falso
-corren limpio y no se ven en pantalla— y cada una lleva su control negativo:
+Las tres verificaciones son de fallo silencioso —un conteo equivocado, un sesgo
+que no es el que se cree o una red que calcula algo plausible pero falso corren
+limpio y no se ven en pantalla— y cada una lleva su control negativo:
 
-1. Los conteos. El control negativo es la misma red con una unidad más en la
-   capa recurrente: tiene que dar un número distinto del esperado. Sin él, un
-   `contar_parametros` que devolviera una constante pasaría la prueba.
-2. La IRNN recién construida. El control negativo es la RNN simple del mismo
-   problema: su matriz recurrente no es la identidad ni sus sesgos son cero, así
-   que no debe pasar la prueba que la IRNN pasa.
+1. Los conteos. Son dos rutas independientes: `modelos.contar_parametros`
+   recorre la red construida, y aquí se escribe la fórmula de la forma de cada
+   celda —una matriz por compuerta, una, tres o cuatro— sin mirar la red. El
+   control negativo es la misma red con una unidad más: tiene que dar un número
+   distinto. Sin él, un `contar_parametros` que devolviera una constante pasaría
+   la prueba.
+2. La LSTM recién construida. Lo que se comprueba es que el sesgo total de su
+   compuerta de olvido NO es uno en todas las unidades, porque desde la
+   especificación 1.0 la LSTM va como PyTorch la construye: con 64 unidades el
+   sesgo en uno no cambia lo que aprende en la suma, medido en
+   `experimentos/celdas_suma.py`, y así la regla es la misma para las tres
+   celdas. El control negativo es poner ese sesgo en uno a mano: entonces la
+   prueba tiene que fallar, y si no fallara no distinguiría nada.
 3. La prueba funcional. El control negativo es el mismo cálculo con la matriz
    recurrente igual a la identidad, que rompe la acumulación y tiene que fallar
    por un margen grande.
@@ -28,6 +35,7 @@ import sys
 from pathlib import Path
 
 import torch
+from torch import nn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -37,27 +45,20 @@ import modelos
 
 SEMILLA = 1234
 
-# Parámetros totales de cada red, capa de salida e incrustación incluidas. Son
-# los de la tabla de la especificación (§3.1), recalculados con el vocabulario
-# real del corpus y con la LSTM del texto en 36 unidades.
-CONTEOS = {
-    ("suma", modelos.TIPO_RNN): 4417,
-    ("suma", modelos.TIPO_LSTM): 4641,
-    ("suma", modelos.TIPO_IRNN): 4417,
-    ("parentesis", modelos.TIPO_RNN): 4417,
-    ("parentesis", modelos.TIPO_LSTM): 4641,
-    ("parentesis", modelos.TIPO_IRNN): 4417,
-    ("manchas", modelos.TIPO_RNN): 4353,
-    ("manchas", modelos.TIPO_LSTM): 4513,
-    ("manchas", modelos.TIPO_IRNN): 4353,
-    ("texto", modelos.TIPO_RNN): 12700,
-    ("texto", modelos.TIPO_LSTM): 12652,
-    ("texto", modelos.TIPO_IRNN): 12700,
+# Cuántas matrices recurrentes apila cada celda: una la RNN simple, tres la GRU
+# —reinicio, actualización y candidato— y cuatro la LSTM —entrada, olvido,
+# candidato y salida—. Es la ruta independiente del conteo: de aquí sale el
+# número esperado, sin preguntarle nada a la red construida.
+PUERTAS = {
+    modelos.TIPO_RNN: 1,
+    modelos.TIPO_GRU: 3,
+    modelos.TIPO_LSTM: 4,
 }
 
 # Criterios, fijados antes de correr.
 TOLERANCIA_FUNCIONAL = 1e-4
 MARGEN_CONTROL_NEGATIVO = 0.1
+SESGO_DE_CONTROL = 1.0
 
 
 def _linea(etiqueta: str, veredicto: bool, detalle: str = "") -> bool:
@@ -68,78 +69,125 @@ def _linea(etiqueta: str, veredicto: bool, detalle: str = "") -> bool:
 
 # ── 1. Parámetros totales ────────────────────────────────────────────────────
 
+def _parametros_esperados(problema: str, tipo: str, unidades: int,
+                          vocabulario: int) -> int:
+    """El conteo escrito a mano desde la forma de la red, sin mirarla.
+
+    Por cada compuerta de la celda: una matriz de entrada (unidades × dimensión
+    de entrada), una recurrente (unidades × unidades) y dos sesgos de
+    `unidades`, porque PyTorch guarda uno para la entrada y otro para el estado.
+    Más la capa de salida, y en el texto la incrustación."""
+    if problema == "texto":
+        dim_entrada = config.DIM_INCRUSTACION
+        dim_salida = vocabulario
+        incrustacion = vocabulario * config.DIM_INCRUSTACION
+    else:
+        dim_entrada = config.DIM_ENTRADA[problema]
+        dim_salida = config.DIM_SALIDA[problema]
+        incrustacion = 0
+    puertas = PUERTAS[tipo]
+    recurrente = puertas * (unidades * dim_entrada + unidades * unidades
+                            + 2 * unidades)
+    salida = dim_salida * unidades + dim_salida
+    return recurrente + salida + incrustacion
+
+
 def verificar_conteos(vocabulario: int) -> bool:
     print("\nParámetros totales, con capa de salida e incrustación")
     bien = True
-    for (problema, tipo), esperado in CONTEOS.items():
-        torch.manual_seed(SEMILLA)
-        vocab = vocabulario if problema == "texto" else 0
-        red = modelos.construir(problema, tipo, vocab)
-        obtenido = modelos.contar_parametros(red)
-        bien &= _linea(f"{problema}, {tipo}: {esperado}",
-                       obtenido == esperado,
-                       f"salieron {obtenido}")
+    for problema in ("suma", "parentesis", "manchas", "texto"):
+        for tipo in modelos.TIPOS:
+            torch.manual_seed(SEMILLA)
+            vocab = vocabulario if problema == "texto" else 0
+            red = modelos.construir(problema, tipo, vocab)
+            esperado = _parametros_esperados(problema, tipo, red.unidades,
+                                             vocabulario)
+            obtenido = modelos.contar_parametros(red)
+            bien &= _linea(f"{problema}, {tipo}: {esperado}",
+                           obtenido == esperado,
+                           f"salieron {obtenido}")
 
-        # Control negativo: una unidad más tiene que cambiar el número.
-        unidades = red.unidades + 1
-        dim_entrada = (config.DIM_INCRUSTACION if problema == "texto"
-                       else config.DIM_ENTRADA[problema])
-        dim_salida = (vocabulario if problema == "texto"
-                      else config.DIM_SALIDA[problema])
-        otra = modelos.RedRecurrente(
-            tipo, dim_entrada, unidades, dim_salida,
-            problema in config.PROBLEMAS_TODOS_LOS_PASOS, vocab)
-        conteo_otra = modelos.contar_parametros(otra)
-        bien &= _linea(
-            f"{problema}, {tipo}: control negativo, con {unidades} unidades no "
-            f"da {esperado}",
-            conteo_otra != esperado,
-            f"con una unidad más salen {conteo_otra}")
+            # Control negativo: una unidad más tiene que cambiar el número.
+            unidades = red.unidades + 1
+            dim_entrada = (config.DIM_INCRUSTACION if problema == "texto"
+                           else config.DIM_ENTRADA[problema])
+            dim_salida = (vocabulario if problema == "texto"
+                          else config.DIM_SALIDA[problema])
+            otra = modelos.RedRecurrente(
+                tipo, dim_entrada, unidades, dim_salida,
+                problema in config.PROBLEMAS_TODOS_LOS_PASOS, vocab)
+            conteo_otra = modelos.contar_parametros(otra)
+            bien &= _linea(
+                f"{problema}, {tipo}: control negativo, con {unidades} unidades "
+                f"no da {esperado}",
+                conteo_otra != esperado,
+                f"con una unidad más salen {conteo_otra}")
     return bien
 
 
-# ── 2. La IRNN recién construida ─────────────────────────────────────────────
+# ── 2. La LSTM recién construida ─────────────────────────────────────────────
 
-def _es_identidad(matriz: torch.Tensor) -> bool:
-    return bool(torch.equal(matriz, torch.eye(matriz.shape[0], dtype=matriz.dtype)))
+def _sesgo_de_olvido(red: modelos.RedRecurrente) -> torch.Tensor:
+    """El sesgo TOTAL de la compuerta de olvido, que es la suma de los dos que
+    PyTorch guarda: el de la entrada y el del estado se suman antes de pasar por
+    la sigmoide, así que mirar uno solo no dice lo que la compuerta ve.
+
+    El orden de las cuatro compuertas en los pesos de PyTorch es entrada,
+    olvido, candidato y salida."""
+    unidades = red.unidades
+    capa = red.recurrente
+    return (capa.bias_ih_l0[unidades:2 * unidades]
+            + capa.bias_hh_l0[unidades:2 * unidades])
 
 
-def _sesgos_en_cero(capa) -> bool:
-    return (bool(torch.equal(capa.bias_ih_l0, torch.zeros_like(capa.bias_ih_l0)))
-            and bool(torch.equal(capa.bias_hh_l0, torch.zeros_like(capa.bias_hh_l0))))
+def verificar_olvido() -> bool:
+    """La LSTM va con la inicialización de PyTorch: el sesgo de su compuerta de
+    olvido no está puesto en uno.
 
+    Reemplaza a la comprobación de D48, que exigía justo lo contrario. Con 64
+    unidades el sesgo en uno no cambia lo que la LSTM aprende en la suma, así
+    que la regla pasa a ser la misma para las tres celdas (spec §4.1).
 
-def verificar_irnn() -> bool:
-    print("\nIRNN recién construida: identidad y sesgos en cero")
+    Qué distingue esta prueba, que es lo que importa de ella. Con la
+    inicialización por omisión los dos sesgos salen de una uniforme entre
+    −1/√H y 1/√H, así que su suma cae en un intervalo alrededor del cero y es
+    distinta en cada unidad. El control negativo pone el sesgo en uno a mano
+    sobre la misma red: ahí la prueba tiene que fallar."""
+    print("\nLa compuerta de olvido de la LSTM, sin tocar")
     bien = True
     for problema in ("suma", "parentesis", "manchas"):
         torch.manual_seed(SEMILLA)
-        irnn = modelos.construir(problema, modelos.TIPO_IRNN)
-        matriz = irnn.recurrente.weight_hh_l0
+        red = modelos.construir(problema, modelos.TIPO_LSTM)
+        total = _sesgo_de_olvido(red)
+        constante = bool(torch.allclose(
+            total, torch.full_like(total, SESGO_DE_CONTROL)))
         bien &= _linea(
-            f"{problema}: la matriz recurrente es exactamente la identidad",
-            _es_identidad(matriz),
-            f"{tuple(matriz.shape)}, traza {float(matriz.trace()):.1f} de "
-            f"{matriz.shape[0]}")
-        bien &= _linea(f"{problema}: los dos sesgos son exactamente cero",
-                       _sesgos_en_cero(irnn.recurrente))
+            f"{problema}: el sesgo total del olvido NO está en "
+            f"{SESGO_DE_CONTROL}",
+            not constante,
+            f"de {float(total.min()):.4f} a {float(total.max()):.4f} en las "
+            f"{red.unidades} unidades")
 
-        # Control negativo: la RNN simple del mismo problema no puede pasarlas.
-        torch.manual_seed(SEMILLA)
-        rnn = modelos.construir(problema, modelos.TIPO_RNN)
+        # Control negativo: puesto a mano en uno, la prueba de arriba falla.
+        with torch.no_grad():
+            unidades = red.unidades
+            red.recurrente.bias_ih_l0[unidades:2 * unidades] = SESGO_DE_CONTROL
+            red.recurrente.bias_hh_l0[unidades:2 * unidades] = 0.0
+        forzado = _sesgo_de_olvido(red)
         bien &= _linea(
-            f"{problema}: control negativo, la RNN simple no cumple ninguna de "
-            f"las dos",
-            not _es_identidad(rnn.recurrente.weight_hh_l0)
-            and not _sesgos_en_cero(rnn.recurrente))
+            f"{problema}: control negativo, con el sesgo puesto en "
+            f"{SESGO_DE_CONTROL} la prueba distingue",
+            bool(torch.allclose(forzado, torch.full_like(
+                forzado, SESGO_DE_CONTROL))),
+            f"de {float(forzado.min()):.4f} a {float(forzado.max()):.4f}")
     return bien
 
 
 # ── 3. La solución exacta de la suma con dos unidades ReLU ───────────────────
 
 def _red_a_mano(recurrente_identidad: bool) -> modelos.RedRecurrente:
-    """La red de dos unidades ReLU que resuelve la suma, con los pesos de la
-    especificación (§3.2) escritos a mano:
+    """La red de dos unidades ReLU que resuelve la suma, con los pesos escritos
+    a mano:
 
         a_t = ReLU(x_t + m_t - 1)        la primera unidad, sin recurrencia:
                                          vale x_t donde hay marca y 0 donde no
@@ -148,11 +196,17 @@ def _red_a_mano(recurrente_identidad: bool) -> modelos.RedRecurrente:
         y   = a_T + s_T                  la salida suma las dos, para incluir
                                          el último paso
 
+    La capa recurrente se cambia por una con ReLU después de construir la red,
+    porque el programa solo construye capas con tangente hiperbólica: la ReLU
+    entra con el módulo Activación, y esta comprobación es de aritmética y no
+    del programa. Es lo que un arnés puede forzar y la interfaz no ofrece.
+
     Con `recurrente_identidad` se pone la identidad en lugar de la matriz
     correcta: la segunda unidad deja de recibir a la primera y la acumulación se
     rompe. Es el control negativo."""
-    red = modelos.RedRecurrente(modelos.TIPO_IRNN, dim_entrada=2, unidades=2,
+    red = modelos.RedRecurrente(modelos.TIPO_RNN, dim_entrada=2, unidades=2,
                                 dim_salida=1)
+    red.recurrente = nn.RNN(2, 2, batch_first=True, nonlinearity="relu")
     recurrente = (torch.eye(2) if recurrente_identidad
                   else torch.tensor([[0.0, 0.0], [1.0, 1.0]]))
     with torch.no_grad():
@@ -189,61 +243,9 @@ def verificar_funcional() -> bool:
     return bien
 
 
-def verificar_olvido() -> bool:
-    """El sesgo total de la compuerta de olvido de la LSTM, que D48 pone en uno.
-
-    Lo que se comprueba es la SUMA de los dos sesgos que PyTorch guarda para esa
-    compuerta, porque es la que la compuerta ve: el de la entrada y el del
-    estado se suman antes de pasar por la sigmoide. Comprobar solo uno de los dos
-    dejaría pasar una inicialización que puso uno en uno y dejó el otro con el
-    valor que la inicialización por omisión le diera.
-
-    El control negativo son las otras tres compuertas: entrada, candidato y
-    salida tienen que seguir con la inicialización de PyTorch, que reparte los
-    sesgos en un intervalo alrededor del cero. Si salieran también en uno, esta
-    comprobación no distinguiría entre tocar la compuerta de olvido y tocarlas
-    todas, y lo segundo cambiaría la red entera sin que nada avise."""
-    print("\nLa compuerta de olvido de la LSTM")
-    bien = True
-    for problema in ("suma", "parentesis", "manchas"):
-        red = modelos.construir(problema, modelos.TIPO_LSTM)
-        unidades = red.unidades
-        capa = red.recurrente
-        total = (capa.bias_ih_l0[unidades:2 * unidades]
-                 + capa.bias_hh_l0[unidades:2 * unidades])
-        bien &= _linea(
-            f"{problema}: el sesgo total del olvido es "
-            f"{config.SESGO_OLVIDO_LSTM} en las {unidades} unidades",
-            bool(torch.allclose(total, torch.full_like(
-                total, config.SESGO_OLVIDO_LSTM))),
-            f"de {float(total.min()):.4f} a {float(total.max()):.4f}")
-
-        # El control negativo: las otras tres compuertas, sin tocar.
-        otras = torch.cat([
-            capa.bias_ih_l0[:unidades] + capa.bias_hh_l0[:unidades],
-            capa.bias_ih_l0[2 * unidades:] + capa.bias_hh_l0[2 * unidades:]])
-        bien &= _linea(
-            f"{problema}: control negativo, las otras tres compuertas NO están "
-            f"en {config.SESGO_OLVIDO_LSTM}",
-            not bool(torch.allclose(otras, torch.full_like(
-                otras, config.SESGO_OLVIDO_LSTM))),
-            f"de {float(otras.min()):.4f} a {float(otras.max()):.4f}")
-
-    # Y que la RNN simple no tiene compuerta que tocar.
-    red = modelos.construir("suma", modelos.TIPO_RNN)
-    try:
-        red.inicializar_olvido()
-        bien &= _linea("la RNN simple rechaza la inicialización del olvido",
-                       False, "no lanzó")
-    except RuntimeError:
-        bien &= _linea("la RNN simple rechaza la inicialización del olvido",
-                       True)
-    return bien
-
-
 def main() -> int:
     print("=" * 72)
-    print("verificar_modelos.py — los modelos de §1.2")
+    print("verificar_modelos.py — las tres celdas")
     print("=" * 72)
 
     corpus = datos.cargar_texto(SEMILLA, config.PERILLAS["texto"][0])
@@ -252,7 +254,6 @@ def main() -> int:
           f"entra\nen el conteo del texto, no una constante escrita a mano.")
 
     bien = verificar_conteos(vocabulario)
-    bien &= verificar_irnn()
     bien &= verificar_olvido()
     bien &= verificar_funcional()
 

@@ -1,32 +1,38 @@
 """
 modelos.py — TalleRNN
-Las redes del proyecto —la RNN simple con tanh, la LSTM, la IRNN y la GRU— con
-su capa de salida y, en el texto, su capa de incrustación. No entrena, no dibuja
-y no conoce la interfaz: construye y ejecuta.
+Las redes del proyecto —la RNN simple con tanh, la GRU y la LSTM— con su capa de
+salida y, en el texto, su capa de incrustación. No entrena, no dibuja y no
+conoce la interfaz: construye y ejecuta.
 
-Por qué las tres piezas están separadas y a la vista. El entrenamiento (§1.3)
-usa la red completa, pero la sonda del gradiente (§1.4) tiene que llamar a la
-capa recurrente un paso a la vez, pasándole el estado anterior, para que cada
-estado intermedio sea un tensor propio en el grafo de derivación. Con la capa
-recurrente completa, la autodiferenciación la trata como una sola operación y
-el gradiente respecto a los estados intermedios es exactamente cero (spec
-§5.1). De ahí que `recurrente`, `salida` e `incrustacion` sean atributos
-públicos y que haya un método para ejecutar un solo paso.
+Por qué las tres piezas están separadas y a la vista. El entrenamiento usa la
+red completa, pero la sonda del gradiente tiene que llamar a la capa recurrente
+un paso a la vez, pasándole el estado anterior, para que cada estado intermedio
+sea un tensor propio en el grafo de derivación. Con la capa recurrente completa,
+la autodiferenciación la trata como una sola operación y el gradiente respecto a
+los estados intermedios es exactamente cero (spec §6.1). De ahí que
+`recurrente`, `salida` e `incrustacion` sean atributos públicos y que haya un
+método para ejecutar un solo paso.
 
-Tamaños. Salen de `config`: la RNN simple lleva 64 unidades siempre y la LSTM
-las que hagan falta para igualar el total de parámetros. La GRU lleva las
-unidades de la RNN simple, porque su tamaño no se eligió para igualar nada: las
-celdas del módulo Celda llevan todas 64 unidades y el número de parámetros es
-consecuencia de la celda (D87). El conteo exacto lo comprueba
-`experimentos/verificar_modelos.py` contra la tabla de la especificación, que no
-tiene fila para la GRU.
+Tamaños. Todas las celdas llevan las unidades de la base, `config.UNIDADES_BASE`
+(D87). El número de parámetros es distinto en las tres y es consecuencia de la
+celda: se muestra en el panel de resumen, pero no cuenta como segunda
+diferencia, y la objeción de que una celda gana por tener más parámetros la
+responde el módulo Unidades (spec §4.1). El conteo exacto lo comprueba
+`experimentos/verificar_modelos.py`.
+
+Inicialización. Las tres celdas se inician como las construye PyTorch (spec
+§4.1). La LSTM no lleva el sesgo de su compuerta de olvido en uno, que es lo que
+el proyecto hacía hasta aquí (D48): con 64 unidades no cambia lo que aprende en
+la suma, medido en `experimentos/celdas_suma.py`, y así la regla es la misma
+para las tres. Lo que el tipo de celda no toca —la capa de salida, y en el texto
+la incrustación— se copia de la base, y eso lo hace `enjambre.py` (D88).
 
 Semillas. Construir una red consume números aleatorios del estado global de
 PyTorch, así que la reproducibilidad se consigue sembrando `torch.manual_seed`
-antes de construir; eso lo hace quien arma el par, no este módulo. Dos redes de
-tipos distintos consumen el azar a su manera y sus pesos iniciales no se
-corresponden: lo que la semilla garantiza es que la corrida completa se repite
-(spec §3).
+antes de construir; eso lo hace quien arma el enjambre, no este módulo. Dos
+redes de tipos distintos consumen el azar a su manera y sus pesos iniciales no
+se corresponden: lo que la semilla garantiza es que la corrida completa se
+repite (spec §9.1).
 """
 
 import torch
@@ -34,20 +40,19 @@ from torch import nn
 
 import config
 
-# Los tipos de celda. La IRNN no es un tipo de capa aparte: es la misma capa
-# recurrente con ReLU en lugar de tanh y con otra inicialización.
+# Los tipos de celda, en el orden en que el módulo Celda los numera: la RNN
+# simple, que es la base, la GRU y la LSTM. Las tres se construyen con la
+# inicialización por omisión de PyTorch.
 #
-# La GRU se construye con la inicialización por omisión de PyTorch, y en eso se
-# aparta de la LSTM, que pone el sesgo de su compuerta de olvido en uno (D48).
-# No es una omisión: si su compuerta de actualización debe arrancar sesgada es
-# justo lo que mide `experimentos/celdas_suma.py`, y hasta que eso se decida la
-# variante sesgada vive en ese arnés, como la LSTM con el sesgo de olvido en uno
-# vivió en `experimentos/barrido_suma.py` antes de D48.
+# La receta IRNN —ReLU, matriz recurrente igual a la identidad, sesgos en cero
+# y pesos de entrada de una gaussiana estrecha— no está: sin recorte no aprende
+# la suma con T=100 en más de una semilla de cinco, medido en
+# `experimentos/receta_irnn.py` (D86). La ReLU a secas, que es otra cosa, entra
+# con el módulo Activación.
 TIPO_RNN = "rnn"
-TIPO_LSTM = "lstm"
-TIPO_IRNN = "irnn"
 TIPO_GRU = "gru"
-TIPOS = (TIPO_RNN, TIPO_LSTM, TIPO_IRNN, TIPO_GRU)
+TIPO_LSTM = "lstm"
+TIPOS = (TIPO_RNN, TIPO_GRU, TIPO_LSTM)
 
 
 class RedRecurrente(nn.Module):
@@ -87,72 +92,9 @@ class RedRecurrente(nn.Module):
         elif tipo == TIPO_GRU:
             self.recurrente = nn.GRU(dim_entrada, unidades, batch_first=True)
         else:
-            activacion = "relu" if tipo == TIPO_IRNN else "tanh"
             self.recurrente = nn.RNN(dim_entrada, unidades, batch_first=True,
-                                     nonlinearity=activacion)
+                                     nonlinearity="tanh")
         self.salida = nn.Linear(unidades, dim_salida)
-
-        if tipo == TIPO_IRNN:
-            self.inicializar_irnn()
-        if tipo == TIPO_LSTM:
-            self.inicializar_olvido()
-
-    def inicializar_irnn(self) -> None:
-        """Pone la inicialización de la IRNN: matriz recurrente igual a la
-        identidad, sesgos en cero y pesos de entrada de una gaussiana estrecha
-        (Le, Jaitly y Hinton, 2015).
-
-        La identidad hace que, en la parte lineal de la red, el gradiente se
-        mantenga constante al retroceder paso a paso en lugar de encogerse, que
-        es lo que la RNN con tanh no consigue. Con ReLU la derivada de la
-        activación es uno donde la unidad está activa, así que la cadena de
-        derivadas no se apaga por la activación.
-
-        El artículo habla de los pesos "no recurrentes", que en su red incluyen
-        también los de la capa de salida; aquí solo se tocan los de entrada, y
-        la capa de salida se queda con la inicialización por defecto de
-        PyTorch."""
-        with torch.no_grad():
-            self.recurrente.weight_hh_l0.copy_(
-                torch.eye(self.unidades, dtype=self.recurrente.weight_hh_l0.dtype))
-            self.recurrente.bias_ih_l0.zero_()
-            self.recurrente.bias_hh_l0.zero_()
-            self.recurrente.weight_ih_l0.normal_(
-                mean=0.0, std=config.DESVIACION_ENTRADA_IRNN)
-
-    def inicializar_olvido(self) -> None:
-        """Pone el sesgo total de la compuerta de olvido de la LSTM en el valor
-        de `config.SESGO_OLVIDO_LSTM`, el mismo en todas las unidades.
-
-        Por qué no se deja la inicialización por omisión de PyTorch, que era lo
-        que el proyecto hacía hasta aquí (D8). Con el sesgo de olvido en cero la
-        compuerta arranca medio abierta, así que la celda pierde la mitad de lo
-        que guarda en cada paso y la red tiene que aprender a cerrarla antes de
-        poder aprender a sumar. Con el sesgo en uno arranca abierta en un 73 %, y
-        eso está medido en el barrido de la suma: con T=100 aprenden antes de la
-        época 40 las diez semillas, contra cuatro de diez con la inicialización
-        por omisión, y con T=200 las diez en 120 épocas contra seis (D48).
-
-        Cómo se pone, que es lo que hay que mirar al leerlo. PyTorch guarda los
-        cuatro sesgos de la capa en un solo vector de cuatro veces las unidades,
-        en el orden entrada, olvido, candidato, salida, y lo hace dos veces: uno
-        para la entrada y otro para el estado. El sesgo que la compuerta ve es la
-        SUMA de los dos, así que para que esa suma sea exactamente el valor
-        pedido se pone uno al valor y el otro a cero. Tocar solo uno dejaría la
-        suma en el valor más lo que la inicialización por omisión hubiera puesto
-        en el otro, que es un número distinto en cada unidad.
-
-        Las otras tres compuertas se quedan como PyTorch las dejó: lo único que
-        esta inicialización cambia es el olvido."""
-        if self.tipo != TIPO_LSTM:
-            raise RuntimeError(
-                f"la compuerta de olvido solo existe en una LSTM; esta red es "
-                f"de tipo {self.tipo!r}")
-        unidades = self.unidades
-        with torch.no_grad():
-            self.recurrente.bias_ih_l0[unidades:2 * unidades] = \
-                config.SESGO_OLVIDO_LSTM
-            self.recurrente.bias_hh_l0[unidades:2 * unidades] = 0.0
 
     def entrada_recurrente(self, x: torch.Tensor) -> torch.Tensor:
         """Lo que recibe la capa recurrente: la incrustación de los índices
@@ -192,8 +134,7 @@ def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0) -> RedRecu
     if problema not in config.PERILLAS:
         raise ValueError(f"problema desconocido: {problema!r}")
 
-    unidades = (config.UNIDADES_LSTM[problema] if tipo == TIPO_LSTM
-                else config.UNIDADES_RNN)
+    unidades = config.UNIDADES_BASE
     todos_los_pasos = problema in config.PROBLEMAS_TODOS_LOS_PASOS
 
     if problema == "texto":
@@ -216,6 +157,6 @@ def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0) -> RedRecu
 
 def contar_parametros(modelo: nn.Module) -> int:
     """Parámetros totales de la red, capa de salida e incrustación incluidas.
-    Es la cifra que el panel de resumen muestra, y la que iguala a las dos
-    redes del módulo Celda."""
+    Es la cifra que el panel de resumen muestra de cada red, como consecuencia
+    del valor de su módulo y no como segunda diferencia (D87)."""
     return sum(p.numel() for p in modelo.parameters())

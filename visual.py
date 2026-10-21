@@ -48,7 +48,7 @@ def dos_areas(ancho: int, alto: int) -> tuple:
 
     Los dos márgenes superiores son distintos, y no es un descuido. Encima de
     cada área va una banda con su título y sus leyendas, y la de arriba lleva
-    dos filas —el título con la leyenda de las dos redes, y debajo las dos
+    dos filas —el título con la leyenda de las redes, y debajo las dos
     rectas de referencia con su valor y su nombre— mientras la de abajo lleva
     una sola. Las leyendas están fuera del área porque dentro las tapaban las
     curvas: con T=100 la curva de la RNN simple corre pegada a la línea base de
@@ -260,7 +260,7 @@ def recortar_por_banda(puntos, suelo: float, techo: float) -> tuple:
 
     Un valor que no es finito también parte la curva, y sin punto de cruce. No
     es un caso teórico: la época en que una red diverge llega al historial con
-    la pérdida en NaN o en infinito, porque el bucle del par anota las cifras
+    la pérdida en NaN o en infinito, porque el bucle anota las cifras
     antes de mirar si divergió. Interpolar contra un NaN daría un cruce con una
     coordenada que no es un número, y esa coordenada llegaría a la lista de
     dibujo.
@@ -353,7 +353,7 @@ def techo_perdida(linea_base: float) -> float:
 
     El eje de la pérdida es fijo en toda la corrida y no sigue a las curvas, al
     revés que el de la norma del gradiente. La razón se vio en pantalla: con la
-    semilla 6226 y T=100 ninguna de las dos redes baja de la línea base, y un
+    semilla 6226 y T=100 ninguna red baja de la línea base, y un
     eje que sigue a las curvas se ajustaba al intervalo de 0.1628 a 0.1700, con
     lo que el ruido de la pérdida llenaba la gráfica y se leía como si las redes
     oscilaran. Con el eje fijo, esa corrida se ve como lo que es: dos curvas
@@ -682,45 +682,71 @@ def mapa_a_rgba(filas, piso: float, techo: float, ancho: int, alto: int):
     return celdas[renglones[:, None], columnas[None, :]]
 
 
-def tres_areas_panel1(ancho: int, alto: int) -> tuple:
-    """Las tres áreas del panel del gradiente: el mapa de la red A, el de la red
-    B y, debajo, la gráfica de g_t de la época actual.
+def areas_panel1(ancho: int, alto: int, redes: int) -> tuple:
+    """Las áreas del panel del gradiente: un mapa por red, uno encima de otro, y
+    debajo la gráfica de g_t de la época actual.
 
-    Devuelve (mapa A, mapa B, gráfica). Los dos mapas miden lo mismo y empiezan
-    y acaban en la misma x, que es lo que hace que el mismo paso de las dos
-    redes caiga en la misma columna; esa alineación es la razón de ser de la
-    disposición (D39).
+    Devuelve (tupla de mapas en el orden de las redes, gráfica). Todos los mapas
+    miden lo mismo y empiezan y acaban en la misma x, que es lo que hace que el
+    mismo paso de dos redes caiga en la misma columna; esa alineación es la
+    razón de ser de la disposición (D39).
 
-    Encima de cada mapa cabe una fila de texto con el nombre de su red, y encima
-    del primero dos: el título con el estado que se mira y la leyenda de la
-    escala de color. Lanza RuntimeError si alguna de las tres no cabe, como la
-    geometría del panel de curvas."""
-    separacion = config.SEPARACION_MAPAS
-    alto_mapas = int((alto - separacion) * config.PROP_MAPAS_PANEL1)
-    alto_mapa = (alto_mapas - separacion) // 2
+    El alto de cada mapa sale de repartir el alto de los mapas entre las redes
+    que hay, así que con tres redes cada mapa mide dos tercios de lo que medía
+    con dos. Encima de cada mapa cabe una fila de texto con el nombre de su red,
+    y encima del primero dos: el título con el estado que se mira y la leyenda
+    de la escala de color.
+
+    Lanza RuntimeError si alguna no cabe, como la geometría del panel de
+    curvas: un área de alto cero o negativo no da ningún error al dibujar,
+    simplemente sale una gráfica al revés o aplastada contra el borde."""
+    if redes < 1:
+        raise RuntimeError(f"el panel del gradiente necesita al menos una red; "
+                           f"llegaron {redes}")
+    # Lo que no se puede encoger, de arriba abajo: la banda de títulos del
+    # panel, una separación por hueco entre mapas —ahí va el nombre de la red
+    # de abajo—, la separación antes de la gráfica de g_t, las filas de texto
+    # que van sobre ella y el margen de abajo.
+    #
+    # Las filas de texto son el título y el factor por paso de cada red, uno
+    # por renglón. En la misma fila no caben con la ventana en su tamaño
+    # mínimo, y dos factores juntos se leían como una sola cadena.
+    entre = config.SEPARACION_ENTRE_MAPAS
+    filas_texto = 1 + min(redes, config.FILAS_FACTOR_PANEL1)
+    fijo = (config.MARGEN_SUP_PANEL1 + (redes - 1) * entre
+            + config.SEPARACION_MAPAS
+            + filas_texto * config.ALTO_LINEA_ROTULO
+            + config.MARGEN_INF_PANEL1)
+    disponible = alto - fijo
+
+    # Lo que queda se reparte entre los mapas y la gráfica, y la gráfica no baja
+    # de su mínimo aunque la proporción se lo quite: con muchas redes los mapas
+    # se la comerían entera.
+    alto_mapas = int(disponible * config.PROP_MAPAS_PANEL1)
+    alto_gt = disponible - alto_mapas
+    if alto_gt < config.ALTO_MINIMO_GRAFICA_GT:
+        alto_gt = min(config.ALTO_MINIMO_GRAFICA_GT, disponible)
+        alto_mapas = disponible - alto_gt
+    alto_util = alto_mapas // redes
 
     x0 = config.MARGEN_IZQ_PANEL1
     x1 = ancho - config.MARGEN_DER_PANEL1
-    a_y0 = config.MARGEN_SUP_PANEL1
-    a_y1 = a_y0 + alto_mapa - config.MARGEN_SUP_PANEL1
-    b_y0 = a_y1 + separacion
-    b_y1 = b_y0 + (a_y1 - a_y0)
-    # Tres filas de texto sobre la gráfica de g_t: su título y el factor por
-    # paso de cada red, uno por renglón. En la misma fila no caben con la
-    # ventana en su tamaño mínimo, y los dos factores juntos se leían como una
-    # sola cadena.
-    gt_y0 = b_y1 + separacion + 3 * config.ALTO_LINEA_ROTULO
-    gt_y1 = alto - config.MARGEN_INF_PANEL1
-
-    if x1 <= x0 or a_y1 <= a_y0 or gt_y1 <= gt_y0:
+    if (x1 <= x0 or alto_util < config.ALTO_MINIMO_MAPA
+            or alto_gt < config.ALTO_MINIMO_GRAFICA_GT):
         raise RuntimeError(
-            f"las tres gráficas del panel del gradiente no caben en una lista "
-            f"de {ancho}×{alto} px: quedarían de {x1 - x0:.0f} px de ancho, "
-            f"los mapas de {a_y1 - a_y0:.0f} px de alto y la gráfica de "
-            f"{gt_y1 - gt_y0:.0f} px")
-    return (AreaGrafica(x0, a_y0, x1, a_y1),
-            AreaGrafica(x0, b_y0, x1, b_y1),
-            AreaGrafica(x0, gt_y0, x1, gt_y1))
+            f"las gráficas del panel del gradiente no caben en una lista de "
+            f"{ancho}×{alto} px con {redes} redes: quedarían de {x1 - x0:.0f} "
+            f"px de ancho, los mapas de {alto_util} px de alto y la gráfica de "
+            f"{alto_gt} px")
+
+    primero_y0 = config.MARGEN_SUP_PANEL1
+    mapas = [AreaGrafica(x0, primero_y0 + i * (alto_util + entre), x1,
+                         primero_y0 + i * (alto_util + entre) + alto_util)
+             for i in range(redes)]
+    gt_y0 = mapas[-1].y1 + config.SEPARACION_MAPAS + \
+        filas_texto * config.ALTO_LINEA_ROTULO
+    gt_y1 = gt_y0 + alto_gt
+    return tuple(mapas), AreaGrafica(x0, gt_y0, x1, gt_y1)
 
 
 def y_de_fila(area: AreaGrafica, epoca: int, filas: int) -> float:
@@ -903,9 +929,38 @@ def mapa_valores_a_rgba(filas, minimo: float, maximo: float, ancho: int,
     return celdas[renglones[:, None], columnas[None, :]]
 
 
+def un_area_de_vista(ancho: int, alto: int, proporcion=None) -> AreaGrafica:
+    """El área de una vista del panel de una muestra que dibuja una sola cosa:
+    la matriz de memoria de la red seleccionada, o su estado.
+
+    `proporcion` es el ancho dividido entre el alto que se quiere; con `None`,
+    el área se queda con todo lo disponible. La matriz de memoria pide 1.5, que
+    es más ancha que alta: con el área cuadrada los números del eje de los pasos
+    no caben y el dibujo queda pequeño, y la diagonal se lee igual de bien un
+    poco tumbada (D61).
+
+    El área se centra a lo ancho cuando la proporción la deja más estrecha que
+    el panel: pegada a la izquierda, la mitad derecha quedaba vacía sin que nada
+    lo explicara. Lanza RuntimeError si no cabe."""
+    disponible_ancho = (ancho - config.MARGEN_IZQ_PANEL3
+                        - config.MARGEN_DER_PANEL3)
+    disponible_alto = alto - config.MARGEN_SUP_PANEL3 - config.MARGEN_INF_PANEL3
+    lado_x, lado_y = disponible_ancho, disponible_alto
+    if proporcion is not None:
+        lado_x = min(lado_x, int(disponible_alto * proporcion))
+        lado_y = int(lado_x / proporcion)
+    if lado_x <= 0 or lado_y <= 0:
+        raise RuntimeError(
+            f"la vista no cabe en una lista de {ancho}×{alto} px: quedaría de "
+            f"{lado_x}×{lado_y} px")
+    x0 = config.MARGEN_IZQ_PANEL3 + (disponible_ancho - lado_x) // 2
+    y0 = config.MARGEN_SUP_PANEL3
+    return AreaGrafica(x0, y0, x0 + lado_x, y0 + lado_y)
+
+
 def dos_areas_lado_a_lado(ancho: int, alto: int, proporcion=None) -> tuple:
-    """Las dos áreas de una vista del panel de una muestra, lado a lado y del
-    mismo tamaño.
+    """Las dos áreas de la vista de las compuertas: las dos que la celda de la
+    red seleccionada tiene, lado a lado y del mismo tamaño.
 
     `proporcion` es el ancho dividido entre el alto que se quiere para cada una;
     con `None`, cada una se queda con todo el alto disponible. La matriz de

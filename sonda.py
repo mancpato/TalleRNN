@@ -9,7 +9,7 @@ capa recurrente de PyTorch completa es una sola operación: recibe la secuencia 
 devuelve todas las salidas, y la recurrencia ocurre dentro. Si la pérdida
 depende solo de la última salida, el gradiente respecto a las salidas
 intermedias es exactamente cero, porque esas salidas no están en el camino por
-donde la pérdida llegó (spec §5.1). La sonda llama a la misma capa T veces con
+donde la pérdida llegó (spec §6.1). La sonda llama a la misma capa T veces con
 secuencias de longitud uno, pasándole el estado del paso anterior, y así cada
 estado intermedio es un tensor propio del grafo al que se le puede pedir su
 gradiente.
@@ -19,7 +19,7 @@ se aplica al estado del último paso y la pérdida se calcula ahí. En la suma, 
 paréntesis y las manchas eso es la pérdida del entrenamiento. En el texto no: el
 entrenamiento usa la pérdida en todos los pasos, y la sonda se queda solo con la
 del último carácter, para que el mapa sea comparable con el de los otros tres
-problemas (spec §4.4). La pantalla lo dice junto al mapa.
+problemas (spec §5.4). La pantalla lo dice junto al mapa.
 
 Un detalle que decide si la sonda mide algo o no: la capa de salida se aplica al
 estado del último paso y no a la salida que devuelve la capa. Con una sola capa
@@ -29,7 +29,7 @@ del último paso saldría cero. Las diferencias finitas del arnés lo detectan.
 
 Sin optimizador y sin tocar la red que entrena: la sonda recibe una red
 reconstruida a partir de una copia de los pesos, corre en el hilo visual y no da
-ningún paso de optimización (D1 del proyecto).
+ningún paso de optimización (D19).
 """
 
 from dataclasses import dataclass
@@ -44,11 +44,11 @@ import modelos
 def lote_de_sonda(d, problema: str, n: int = 64) -> tuple:
     """Las primeras `n` muestras del conjunto de prueba del problema.
 
-    El lote es fijo y el mismo en todas las épocas y en las dos redes: si
+    El lote es fijo y el mismo en todas las épocas y en todas las redes: si
     cambiara, la fila del mapa de una época no sería comparable con la de la
     anterior y el apagado hacia los primeros pasos quedaría mezclado con el
     ruido de haber cambiado de muestras. Son 64 porque con una sola muestra la
-    norma es demasiado ruidosa (spec §5.1)."""
+    norma es demasiado ruidosa (D14)."""
     if n < 1:
         raise ValueError(f"el lote de sonda necesita al menos una muestra; se "
                          f"pidió {n}")
@@ -75,7 +75,7 @@ def perdida_por_muestra(problema: str, prediccion: torch.Tensor,
             prediccion.squeeze(-1), objetivo.to(prediccion.dtype),
             reduction="none")
     if problema == "texto":
-        # Solo el último carácter de la ventana (spec §4.4).
+        # Solo el último carácter de la ventana (spec §5.4).
         return nn.functional.cross_entropy(prediccion, objetivo[:, -1],
                                            reduction="none")
     raise ValueError(f"problema desconocido: {problema!r}")
@@ -87,8 +87,7 @@ class Recorrido:
     tensor por paso, de la forma (muestras, unidades).
 
     `celda` queda vacía en todo lo que no es una LSTM —la GRU incluida, que no
-    tiene celda—, y `compuerta_salida`
-    guarda o_t, que es lo que hace falta para rehacer h_t a partir de un c_t
+    tiene celda—, y `compuerta_salida` guarda o_t, que es lo que hace falta para rehacer h_t a partir de un c_t
     cambiado: el arnés lo necesita para que sus diferencias finitas midan la
     derivada total y no la parcial."""
     oculto:           list
@@ -133,9 +132,9 @@ def paso_lstm(capa: nn.LSTM, x_t: torch.Tensor, h_previo: torch.Tensor,
 def recorrer(red: modelos.RedRecurrente, entrada: torch.Tensor) -> Recorrido:
     """Recorre la secuencia un paso a la vez. Cada estado es el tensor que entró
     al paso siguiente, así que el gradiente que se le pida es el que llega desde
-    todos los pasos posteriores, no solo el directo (spec §5).
+    todos los pasos posteriores, no solo el directo (spec §6).
 
-    La RNN simple, la IRNN y la GRU van por la capa de PyTorch, llamada con
+    La RNN simple y la GRU van por la capa de PyTorch, llamada con
     secuencias de longitud uno. La LSTM va por `paso_lstm`, por lo que explica
     esa función: lo que obliga a escribir el paso es la celda, y la GRU no
     tiene, así que el estado que la capa devuelve es el único y la
@@ -242,8 +241,8 @@ def reconstruir(problema: str, tipo: str, copia: dict,
                 tamanio_vocabulario: int = 0) -> modelos.RedRecurrente:
     """Arma una red del problema y le carga una copia de los pesos.
 
-    Es lo que hará el hilo visual en cada época: recibe la copia que el hilo de
-    entrenamiento mandó y reconstruye las dos redes con ella, sin tocar las que
+    Es lo que el hilo visual hace en cada época: recibe la copia que el hilo de
+    entrenamiento mandó y reconstruye cada red con ella, sin tocar las que
     siguen entrenando.
 
     La red queda en modo de entrenamiento y no de evaluación, aunque la sonda no
@@ -263,21 +262,22 @@ def reconstruir(problema: str, tipo: str, copia: dict,
     return red
 
 
-def sondear_par(par, indice_copia: int = -1) -> list:
-    """La sonda de las dos redes de un par, sobre el lote de sonda del problema
-    y con la copia de pesos que se le pida; por defecto la última.
+def sondear_enjambre(enj, indice_copia: int = -1) -> list:
+    """La sonda de todas las redes de un enjambre, sobre el lote de sonda del
+    problema y con la copia de pesos que se le pida; por defecto la última.
 
-    Devuelve una lista con un diccionario por red, en el orden del par, o `None`
-    en el hueco de una red que no tiene esa copia porque divergió antes."""
-    entrada, objetivo = lote_de_sonda(par.datos_problema, par.problema)
-    vocabulario = (len(par.datos_problema.vocabulario)
-                   if par.problema == "texto" else 0)
+    Devuelve una lista con un diccionario por red, en el orden del enjambre, o
+    `None` en el hueco de una red que no tiene esa copia porque divergió
+    antes."""
+    entrada, objetivo = lote_de_sonda(enj.datos_problema, enj.problema)
+    vocabulario = (len(enj.datos_problema.vocabulario)
+                   if enj.problema == "texto" else 0)
     resultado = []
-    for estado in par.redes:
+    for estado in enj.redes:
         if not estado.copias or abs(indice_copia) > len(estado.copias):
             resultado.append(None)
             continue
-        red = reconstruir(par.problema, estado.red.tipo,
+        red = reconstruir(enj.problema, estado.red.tipo,
                           estado.copias[indice_copia], vocabulario)
-        resultado.append(calcular(red, entrada, objetivo, par.problema))
+        resultado.append(calcular(red, entrada, objetivo, enj.problema))
     return resultado

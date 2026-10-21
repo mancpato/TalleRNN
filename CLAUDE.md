@@ -6,12 +6,13 @@ explican los comentarios del código no se repite aquí.
 
 ## Qué es
 
-Dos redes recurrentes entrenan en paralelo y difieren en una sola cosa:
-el tipo de celda, la inicialización o el recorte del gradiente. Cuatro
-problemas (suma, paréntesis, manchas solares, texto), cada uno con una
-perilla de longitud de la dependencia. Para los cursos de IA del DASC.
-El alumno debe ver cómo el gradiente se desvanece hacia los primeros
-pasos en la RNN simple y no en la LSTM, y cuándo eso importa y cuándo no.
+Un enjambre de hasta ocho redes recurrentes entrena en paralelo y las redes
+difieren en el valor de un solo hiperparámetro: el tipo de celda, el número de
+unidades, la inicialización de la matriz recurrente o la activación. Cuatro
+problemas (suma, paréntesis, manchas solares, texto), cada uno con una perilla
+de longitud de la dependencia. Para los cursos de IA del DASC. El alumno debe
+ver cómo el gradiente se desvanece hacia los primeros pasos en la RNN simple y
+no en las redes con compuerta, y cuándo eso importa y cuándo no.
 
 ## Pila y cómo se ejecuta
 
@@ -21,8 +22,10 @@ pasos en la RNN simple y no en la LSTM, y cuándo eso importa y cuándo no.
 - Ejecutar: `python main.py` con el entorno activado, sin `-u`. Usa la GPU si
   hay y calcula; `--cpu` la fuerza a la CPU. Nunca `conda run` sin
   `--no-capture-output`.
-- Arneses: `python experimentos/par.py`, desde la raíz del repositorio.
-- GPU si existe y calcula, CPU si no; `--cpu` fuerza la CPU (D50).
+- Arneses: `PYTHONPATH=. python experimentos/<arnés>.py`, desde la raíz del
+  repositorio.
+- GPU si existe y calcula, CPU si no; `--cpu` fuerza la CPU (D50). El tope del
+  enjambre es ocho redes en la GPU y cuatro en la CPU (D83).
 
 ## Archivos
 
@@ -30,7 +33,7 @@ Los que aún no existen se crean en su etapa del plan.
 
 ```
 main.py           arranque, contexto dpg y bucle de dibujo manual
-config.py         constantes: tamaños, perillas, épocas, tasas, umbrales
+config.py         constantes: tamaños, perillas, épocas, tasas, colores, topes
 estados.py        estado de la aplicación; no importa torch
 app.py            orquestación entre interfaz y estados; lanza los hilos
 ui.py             construcción de la interfaz y respuesta a controles
@@ -40,10 +43,11 @@ memoria.py        la matriz de memoria: qué entrada sigue presente en cada esta
 inspeccion.py     el estado y las compuertas de una muestra, paso a paso
 espectro.py       eigenvalores y mayor valor singular de la matriz recurrente
 datos.py          los cuatro problemas como tensores, con sus líneas base
-modelos.py        RNN simple, LSTM, IRNN, GRU, salida, incrustación, conteo
-entrenamiento.py  bucle del par, divergencia, norma del gradiente, copia de pesos
+modelos.py        RNN simple, GRU, LSTM, salida, incrustación, conteo
+enjambre.py       tablas de los módulos, reglas de las casillas, generación
+entrenamiento.py  bucle del enjambre, divergencia, norma del gradiente, copias
 sonda.py          gradiente paso a paso respecto a h_t y c_t
-experimentos/     arneses de medición (par.py y los de la Etapa 2)
+experimentos/     arneses de medición y de verificación
 datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
 ```
 
@@ -52,8 +56,8 @@ datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
 - `ui` → `app` → `estados`, nunca al revés.
 - `estados.py` nunca importa torch.
 - El hilo de entrenamiento nunca toca `dpg` ni el estado de la aplicación.
-- Los paquetes visuales se filtran por la clave completa (token y época),
-  no solo por el token.
+- Los paquetes visuales se descartan por el token de vigencia; la muestra y la
+  red seleccionada van en la clave pero no invalidan nada (D98).
 - Sin DataLoader con procesos: los datos son tensores en memoria.
 - La sonda llama la capa paso a paso; nunca un hook sobre la salida de la
   capa completa.
@@ -61,12 +65,17 @@ datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
   estado y las compuertas en `inspeccion.py`, y el de los eigenvalores y el
   mayor valor singular en `espectro.py`; el arnés de `experimentos/` los
   importa (D52).
-- El estado, las compuertas y el espectro de la matriz recurrente viajan en el
-  paquete de cada época; solo la matriz de memoria se pide a mano y en reposo
-  (D58).
-- Problema, perilla, módulo y semilla solo cambian en reposo.
-- Las dos redes comparten datos, permutación por época y semilla; un
-  módulo cambia una sola cosa entre ellas.
+- Las tablas de los módulos y las reglas de las casillas viven en
+  `enjambre.py`, no en la interfaz.
+- La sonda se calcula de todas las redes en cada época; el estado, las
+  compuertas, la predicción y el espectro, solo de la seleccionada, y viajan
+  aparte en el mismo paquete (D58, D98). Solo la matriz de memoria se pide a
+  mano y en reposo (D53).
+- Problema, perilla, módulo, semilla y casillas solo cambian en reposo; la red
+  seleccionada y la muestra, en cualquier momento.
+- Todas las redes comparten datos, permutación por época y semilla; un módulo
+  cambia una sola cosa entre ellas, y lo que su valor no toca se copia de la
+  base (D85, D88).
 - El hilo visual trabaja solo con la copia de los pesos; nunca toca las
   redes que entrenan.
 - Una red termina divergente o terminada; no hay parada por
@@ -125,20 +134,27 @@ Verificadas en TalleRNN, con un arnés desechable:
   todavía no hay número, y la flecha tampoco está.
 
 - `nn.GRU` escribe el paso con la compuerta de actualización pesando el estado
-  ANTERIOR y no lo nuevo: `h_t = (1 - z_t) · n_t + z_t · h_{t-1}`. El artículo que
-  define la GRU lo escribe al revés, con z pesando el candidato, así que la
-  misma frase —"el sesgo de z en uno"— significa lo contrario en los dos sitios:
-  en PyTorch deja la compuerta conservando el estado, como la de olvido de la
-  LSTM abierta. Medido: con el sesgo en uno la media de z sale 0.73 y con la
-  inicialización por omisión 0.50.
+  ANTERIOR y no lo nuevo: `h_t = (1 - z_t) · n_t + z_t · h_{t-1}`. Así lo escribe
+  también el artículo que define la GRU, el de Cho y otros (2014,
+  arXiv:1406.1078), en su ecuación (7); el que lo escribe al revés, con z
+  pesando el candidato, es el de Chung y otros (2014, arXiv:1412.3555), en su
+  ecuación (5). La misma frase —"el sesgo de z en uno"— significa lo contrario
+  en los dos sitios: con la orientación de PyTorch y la de Cho deja la compuerta
+  conservando el estado, como la de olvido de la LSTM abierta. Medido: con el
+  sesgo en uno la media de z sale 0.73 y con la inicialización por omisión 0.50.
+  Comprobado en los dos artículos, que antes se atribuían al revés.
 - `nn.GRU` aplica la compuerta de reinicio a la suma completa del estado, el
   sesgo `b_hn` incluido, y no solo al producto por la matriz:
-  `n_t = tanh(W_in x_t + b_in + r_t · (W_hn h_{t-1} + b_hn))`. Escribir el paso
-  con `b_hn` fuera del reinicio, que es la lectura natural de la fórmula del
-  artículo, da otro estado: en una muestra de la suma con T=200 la diferencia
-  máxima fue 0.058, mientras que la versión correcta reproduce la capa con un
-  error de 3e-8. Lo comprueban las comprobaciones de construcción de
-  `experimentos/celdas_suma.py`, con esa versión equivocada como control.
+  `n_t = tanh(W_in x_t + b_in + r_t · (W_hn h_{t-1} + b_hn))`. Los artículos la
+  aplican al estado ANTES de la matriz —`U (r · h_{t-1})` en la ecuación (8) de
+  Cho y otros y en la fórmula sin numerar de Chung y otros—, y de ahí sale la
+  lectura natural con los pesos de PyTorch, que deja `b_hn` fuera del reinicio.
+  Escribir el paso así da otro estado: en una muestra de la suma con T=200 la
+  diferencia máxima fue 0.058, mientras que la versión correcta reproduce la
+  capa con un error de 3e-8. Lo comprueban las comprobaciones de construcción de
+  `experimentos/celdas_suma.py`, con esa versión equivocada como control. La
+  primera versión del artículo de Cho y otros (arXiv:1406.1078v1) sí la aplicaba
+  después de la matriz, que es lo que hace PyTorch; la tercera la cambió.
 
 Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
@@ -173,45 +189,42 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 - `DECISIONES.md` — una línea por decisión; no se poda.
 - `PROGRESO.md` — una entrada por hito.
-- `RNN_Spec.md` y `RNN_Plan.md` — de arranque, no se mantienen al día.
+- `RNN_Spec.md` y `RNN_Plan.md` — versión 1.0, de arranque; no se mantienen al
+  día. Las decisiones D1 a D84 se refieren a la especificación 0.3, que está en
+  el commit `6ef2eb9`.
 
 ## Dónde estamos
 
-- Dónde estamos: medidas las celdas del módulo Celda en la suma.
-  `experimentos/celdas_suma.py` entrena una red por corrida en seis
-  configuraciones —la RNN simple de la base, la GRU y la LSTM con la
-  inicialización de PyTorch y con el sesgo de su compuerta de conservación en
-  uno, y la receta IRNN con recorte— por T de 10, 100 y 200 y cinco semillas,
-  todas de 64 unidades (D87) y con la capa de salida de la base (D88). Para
-  medirlas, `modelos.py` construye GRU, `inspeccion.py` calcula sus compuertas
-  de reinicio y de actualización y `espectro.py` ya no da por hecho que todo lo
-  que no es LSTM tiene una sola matriz recurrente. Las 90 corridas terminaron en
-  17.6 minutos en la GPU y las tablas están en
-  `experimentos/resultados/celdas_suma.txt`; la interpretación la hacen Miguel y
-  Claude web.
-- Lo siguiente: la especificación nueva del rediseño de los módulos, donde entra
-  el enjambre de hasta ocho redes en la GPU y cuatro en la CPU (D83), se decide
-  con qué celdas y con qué inicialización queda el módulo Celda, y se resuelve
-  qué ocupa el lugar del módulo Inicialización, que D86 deja sin efecto.
-  Después, seguir el paso 7 de la ruta de D24, el recorrido por los módulos con
-  T pequeña y grande (D63), y luego los otros tres problemas uno por uno, cada
-  uno con sus mediciones (§2.2 y §2.4) y sus paneles; el primero pide decidir
-  con qué empezar.
-- Abierto: el tiempo por época de una RNN tanh con T=200 no es constante a lo
-  largo del entrenamiento —sin redondeo, en la de 128 unidades caía de unos 20 s
-  a unos 4 entre las épocas 25 y 27—, así que las proyecciones de
-  `experimentos/costo_enjambre.py` hechas con la mediana de seis épocas son un
-  techo donde no hay corrida completa. El hilo visual no admite la RNN de dos
-  capas: `sonda.reconstruir` no acepta su copia de pesos. El módulo Recorte, que
-  con las tres tasas medidas no explota en ningún T porque en la suma el
-  gradiente se desvanece al crecer T en lugar de crecer. Las épocas de los otros
-  tres problemas, su tasa del descenso de gradiente y el umbral de recorte de
-  ese módulo siguen provisionales en `config.py`. Ninguna RNN simple medida
-  resuelve la suma con T=200: ni las nueve configuraciones de
-  `experimentos/receta_irnn.py` sin recorte ni la receta IRNN con recorte, que
-  con T=200 aprende en dos semillas de cinco y diverge en dos. La GRU sí, en las
-  cinco semillas y con las dos inicializaciones. `config.UNIDADES_LSTM` sigue con
-  los tamaños de D6 aunque D87 pida 64 unidades en todas las celdas: el cambio
-  entra con el rediseño, y mientras tanto el arnés las fuerza al construir.
-  `verificar_modelos.py` no tiene fila para la GRU, porque su tabla sale de la
-  especificación y la especificación no la tiene.
+- Dónde estamos: el par de redes es ahora un enjambre. En la suma y con el
+  módulo Celda entrenan a la vez la RNN simple, la GRU y la LSTM, las tres de 64
+  unidades, cada una copia de la base cambiada solo en su celda y con la capa de
+  salida de la base (D85, D88). Las casillas y sus reglas —mínimo dos redes,
+  máximo el tope del dispositivo— viven en `enjambre.py`; el entrenamiento
+  cronometra cada red por dentro de la época; el hilo visual sondea todas las
+  redes y calcula el detalle de la seleccionada, que al abrir es la base. Los
+  cuatro paneles dibujan las tres redes donde dibujaban dos, y lo que es de una
+  red es de la seleccionada, con la disposición de antes. Salieron del programa
+  el módulo Recorte, el módulo Inicialización de la versión 0.3, la receta IRNN
+  y el recorte del gradiente.
+- Lo siguiente: §A.2 del plan, el panel 1 con los mapas de todas las redes, la
+  señal de error y, debajo, las vistas de la red seleccionada con su selector de
+  cuatro vistas, con el espectro bajando del panel 4. Después §A.3: los paneles
+  2, 3 y 4 con la disposición nueva, las casillas en pantalla, la selección con
+  un clic y la barra global con la notación de la base.
+- Abierto: la red seleccionada solo se cambia desde el motor, porque el clic es
+  de §A.3; mientras tanto el alumno ve siempre la base. En el panel del
+  gradiente caben cuatro factores por paso y con más redes los demás se quedan
+  fuera. El panel 1 con ocho redes no cabe en la ventana mínima. El hilo visual
+  no admite la RNN de dos capas: `sonda.reconstruir` no acepta su copia de
+  pesos. Las épocas de los otros tres problemas y los valores de sus perillas
+  siguen provisionales en `config.py`.
+  El tiempo por época de una RNN tanh con T=200 no es constante a lo largo del
+  entrenamiento, así que las proyecciones de `experimentos/costo_enjambre.py`
+  hechas con la mediana de seis épocas son un techo donde no hay corrida
+  completa. Su punto 4 mide ahora de verdad los dos hilos a la vez —antes las
+  peticiones salían vacías y el hilo visual no trabajaba—, y lo que sale es que
+  en la CPU el trabajo del hilo visual sube el tiempo por época: con dos redes y
+  T=200 pasa de 8.9 a 15.0 segundos y con cuatro de 18.0 a 51.4. El hilo visual
+  no se queda atrás —se pone al día en poco más de un segundo en todos los
+  casos—, pero la tabla del límite de tiempo (D81) se calculó con el número de
+  antes y hay que rehacerla.

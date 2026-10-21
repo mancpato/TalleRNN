@@ -139,29 +139,31 @@ def comprobar_hilos() -> dict:
     }
 
 
-# ── 2. El tiempo por época del módulo Recorte ───────────────────────────────
+# ── 2. El tiempo por época ──────────────────────────────────────────────────
 
-def _par(modulo: str, perilla: int, epocas: int):
-    """Un par del módulo con la semilla fija, en la CPU, por el camino de la
-    aplicación."""
-    return entrenamiento.crear_par("suma", perilla, modulo, SEMILLA,
-                                   epocas=epocas,
-                                   dispositivo=config.DISPOSITIVO_CPU)
+def _enjambre(perilla: int, epocas: int):
+    """Un enjambre del módulo Celda con la semilla fija, en la CPU, por el
+    camino de la aplicación."""
+    return entrenamiento.crear_enjambre("suma", perilla, config.MODULO_CELDA,
+                                        SEMILLA, epocas=epocas,
+                                        dispositivo=config.DISPOSITIVO_CPU)
 
 
-def tiempo_por_epoca(modulo: str, perilla: int) -> float:
-    """La mediana del tiempo de una época del par, tras una de calentamiento.
-    Es la época de las DOS redes, que es como el programa la cronometra
-    (D71)."""
+def tiempo_por_epoca(perilla: int) -> float:
+    """La mediana del tiempo de una época de la RNN simple, tras una de
+    calentamiento.
+
+    De una sola red y no del enjambre, porque es lo que el redondeo cambia: la
+    RNN con tangente hiperbólica es la que desvanece su gradiente hasta los
+    subnormales, y mezclarla con la GRU y la LSTM diluiría la diferencia que se
+    quiere medir. El tiempo sale del campo que el bucle cronometra por red."""
     import statistics
-    import time
-    par = _par(modulo, perilla, 10_000)
-    entrenamiento.avanzar_epoca(par)          # calentamiento
+    enj = _enjambre(perilla, 10_000)
+    entrenamiento.avanzar_epoca(enj)          # calentamiento
     tiempos = []
     for _ in range(EPOCAS_TIEMPO):
-        t0 = time.perf_counter()
-        entrenamiento.avanzar_epoca(par)
-        tiempos.append(time.perf_counter() - t0)
+        entrenamiento.avanzar_epoca(enj)
+        tiempos.append(enj.redes[0].historial[-1]["segundos"])
     return statistics.median(tiempos)
 
 
@@ -171,10 +173,10 @@ def perdidas_de_control() -> list:
     """La pérdida de entrenamiento de las primeras épocas del módulo Celda con
     T=100, una por red y por época, para comparar bit a bit entre las dos
     condiciones."""
-    par = _par(config.MODULO_CELDA, 100, EPOCAS_CONTROL)
+    enj = _enjambre(100, EPOCAS_CONTROL)
     salida = []
     for _ in range(EPOCAS_CONTROL):
-        for cifras in entrenamiento.avanzar_epoca(par):
+        for cifras in entrenamiento.avanzar_epoca(enj):
             salida.append(cifras["perdida_entrenamiento"])
     return salida
 
@@ -189,10 +191,10 @@ def pasos_con_gt_cero() -> dict:
     ésta): el gradiente que llega a ese paso es cero en todas sus componentes y
     en las 64 muestras. Con el redondeo tiene que haber más, porque lo que antes
     era un subnormal diminuto ahora es cero; cuántos más es lo que se reporta."""
-    par = _par(config.MODULO_CELDA, 200, 10_000)
-    entrada, objetivo = sonda.lote_de_sonda(par.datos_problema, "suma")
+    enj = _enjambre(200, 10_000)
+    entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema, "suma")
     salida = {}
-    for estado in par.redes:
+    for estado in enj.redes:
         red = sonda.reconstruir("suma", estado.red.tipo, estado.copias[0])
         gt = sonda.calcular(red, entrada, objetivo, "suma")["h"].tolist()
         salida[estado.etiqueta] = {
@@ -210,8 +212,8 @@ def bateria() -> dict:
     return {
         "redondeo": REDONDEO,
         "hilos": comprobar_hilos(),
-        "t100": tiempo_por_epoca(config.MODULO_RECORTE, 100),
-        "t200": tiempo_por_epoca(config.MODULO_RECORTE, 200),
+        "t100": tiempo_por_epoca(100),
+        "t200": tiempo_por_epoca(200),
         "perdidas": perdidas_de_control(),
         "gt_cero": pasos_con_gt_cero(),
     }
@@ -283,7 +285,7 @@ def informe(con: dict, sin: dict) -> None:
           f"{sin['hilos']['aceleracion']:.2f}x con todos frente a uno, "
           f"con {torch.get_num_threads()} hilos")
 
-    print(f"\n2. TIEMPO POR ÉPOCA DEL MÓDULO RECORTE, CPU, SEMILLA {SEMILLA}")
+    print(f"\n2. TIEMPO POR ÉPOCA DE LA RNN SIMPLE, CPU, SEMILLA {SEMILLA}")
     factor = con["t200"] / con["t100"]
     ok_factor = factor <= FACTOR_MAXIMO
     bien = bien and ok_factor

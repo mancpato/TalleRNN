@@ -17,7 +17,7 @@ Por qué los módulos son botones y no pestañas. Es una limitación medida de D
 PyGui 2.3.1, no una preferencia: una pestaña no se puede deshabilitar
 —`configure_item(pestaña, enabled=False)` se rechaza con `SystemError` desde el
 binario, aunque la lectura de la configuración diga que la clave existe (I30 de
-TalleCNN)—, y aquí hace falta que los tres se vean apagados mientras el par
+TalleCNN)—, y aquí hace falta que se vean apagados mientras el enjambre
 entrena. Un botón deshabilitado cumple las dos cosas por construcción.
 
 Y por qué apagarlos no es la barrera. Dear PyGui no bloquea la interacción de un
@@ -46,6 +46,11 @@ _entre_fases = None
 # Lo último que se pintó en cada control. Todo esto es reconstruible desde el
 # motor: es memoria de lo pintado, no una segunda fuente de verdad.
 _pintado = {}
+
+# Cuántos píxeles de ancho tiene la línea que resume la corrida para repartirse
+# en renglones. Lo fija `al_redimensionar`, que es quien conoce el tamaño de la
+# ventana, y nace en cero porque esa función corre al construirla.
+_ancho_texto_estado = 0
 
 
 # ── Geometría ────────────────────────────────────────────────────────────────
@@ -179,7 +184,7 @@ def construir_tema_modulo_activo() -> int:
     deshabilitado, y las dos hacen falta. Dear PyGui aplica a cada control el
     componente declarado para su estado, y uno declarado para el estado
     equivocado no se aplica: el color simplemente no llega a la pantalla, sin
-    error y sin aviso. Estos botones se apagan mientras el par entrena, que es
+    error y sin aviso. Estos botones se apagan mientras el enjambre entrena,
     justo cuando el alumno está mirando, así que con un solo componente el
     módulo activo se distinguiría en reposo y dejaría de distinguirse al
     entrenar. En TalleCNN quedó una incidencia abierta por esto mismo (I29) con
@@ -210,7 +215,7 @@ def construir_tema_modulo_inactivo() -> int:
 
     Solo declara el estado habilitado. Para el deshabilitado no declara nada a
     propósito, y así el botón inactivo y apagado recibe el atenuado del tema
-    global, que es lo que tiene que verse mientras el par entrena."""
+    global, que es lo que tiene que verse mientras el enjambre entrena."""
     with dpg.theme() as tema:
         with dpg.theme_component(dpg.mvButton):
             dpg.add_theme_color(dpg.mvThemeCol_Button, config.COLOR_BOTON,
@@ -248,8 +253,9 @@ def cb_boton_principal(sender, app_data):
 
 def cb_boton_reiniciar(sender, app_data):
     """El botón de reiniciar, que solo se ve con la corrida detenida a medias:
-    vuelve al reposo con un par nuevo y la misma configuración, que es lo que
-    deja tocar otra vez la perilla, el módulo y la semilla."""
+    vuelve al reposo con un enjambre nuevo y la misma configuración, que es lo
+    que deja tocar otra vez la perilla, el módulo, la semilla y las
+    casillas."""
     orq.reiniciar(entre_fases=_entre_fases)
 
 
@@ -270,17 +276,17 @@ def _cb_combo_perilla(sender, app_data):
 
 
 def _cb_dado(sender, app_data):
-    """El dado de la semilla. Solo pide la semilla nueva; rehacer el par ocurre
-    al principio del fotograma siguiente, para que el aviso llegue a dibujarse
-    antes de que el bucle se bloquee."""
+    """El dado de la semilla. Solo pide la semilla nueva; rehacer el enjambre
+    ocurre al principio del fotograma siguiente, para que el aviso llegue a
+    dibujarse antes de que el bucle se bloquee."""
     orq.pedir_semilla()
 
 
 def _cb_boton_modulo(sender, app_data, user_data):
     """Un botón de módulo. La clave viaja en `user_data` y no en un cierre sobre
-    la variable del bucle que crea los tres botones: un cierre capturaría la
-    variable y no su valor, así que los tres acabarían pidiendo el último módulo
-    de la lista. Es un fallo mudo —los tres botones responden y todos hacen lo
+    la variable del bucle que crea los botones: un cierre capturaría la variable
+    y no su valor, así que todos acabarían pidiendo el último módulo de la
+    lista. Es un fallo mudo —todos los botones responden y todos hacen lo
     mismo—, así que se evita por construcción."""
     orq.pedir_modulo(user_data)
 
@@ -295,7 +301,7 @@ def _texto_semilla(semilla: int) -> str:
 
 def construir_barra_global(ancho: int) -> None:
     """La barra global: el selector de problema, la perilla, la semilla con su
-    dado y el texto de las dos arquitecturas.
+    dado y el texto de las arquitecturas del enjambre.
 
     Se construye una vez y vive toda la sesión; ni esta barra ni la fila de
     módulos se rehacen nunca. El motivo es un fallo mudo: un control reconstruido
@@ -340,9 +346,9 @@ def construir_barra_global(ancho: int) -> None:
                     dpg.add_button(tag="btn_dado", label="Dado", width=52,
                                    height=22, callback=_cb_dado)
                     dpg.add_spacer(width=16)
-                    # Nace vacío: las arquitecturas se leen del par, que todavía
-                    # no existe cuando se construye la ventana. Lo rellena la
-                    # sincronización en cuanto el par está cargado.
+                    # Nace vacío: las arquitecturas se leen del enjambre, que
+                    # todavía no existe cuando se construye la ventana. Lo
+                    # rellena la sincronización en cuanto está cargado.
                     dpg.add_text("", tag="txt_arquitecturas",
                                  color=config.COLOR_ATENUADO)
                     dpg.add_spacer(width=16)
@@ -355,11 +361,11 @@ def construir_barra_global(ancho: int) -> None:
 
 
 def construir_fila_modulos() -> None:
-    """La fila de los tres módulos y, a su derecha, el botón principal.
+    """La fila de los botones de módulo y, a su derecha, el botón principal.
 
-    El botón va aquí y no en un panel porque en TalleRNN el panel de abajo a la
-    izquierda es de inspección y no de controles (spec §2), así que los
-    controles de la corrida no tienen panel propio.
+    El botón va aquí y no en un panel porque mientras el panel de abajo a la
+    izquierda sea de inspección los controles de la corrida no tienen panel
+    propio; vuelven al panel 3 con la disposición nueva (spec §8.1).
 
     El tema del módulo activo no se enlaza aquí aunque se sepa cuál es: lo hace
     la sincronización en el primer fotograma, para que el resaltado tenga un solo
@@ -380,16 +386,17 @@ def construir_fila_modulos() -> None:
         dpg.add_spacer(width=24)
         dpg.add_button(tag="btn_principal",
                        label=estados.ETIQUETA_BOTON[estados.app.estado],
-                       width=120, height=config.ALTO_MODULOS - 4,
+                       width=config.ANCHO_BOTON_PRINCIPAL,
+                       height=config.ALTO_MODULOS - 4,
                        callback=cb_boton_principal)
         dpg.add_spacer(width=6)
         # Visible solo cuando la corrida está detenida a medias, y nace oculto.
-        # Sin él, detener encierra al alumno: la perilla, el módulo y la semilla
-        # solo se tocan en reposo, y desde detenido lo único que ofrece el botón
-        # principal es reanudar, así que para cambiar de corrida habría que
-        # esperar a que se agoten las épocas. Cuando el par termina no hace
-        # falta, porque ahí el botón principal ya es Reiniciar y hace esto
-        # mismo.
+        # Sin él, detener encierra al alumno: la perilla, el módulo, la semilla
+        # y las casillas solo se tocan en reposo, y desde detenido lo único que
+        # ofrece el botón principal es continuar, así que para cambiar de
+        # corrida habría que esperar a que se agoten las épocas. Cuando la
+        # corrida termina no hace falta, porque ahí el botón principal ya es
+        # Reiniciar y hace esto mismo (D31).
         dpg.add_button(tag="btn_reiniciar", label="Reiniciar", width=100,
                        height=config.ALTO_MODULOS - 4, show=False,
                        callback=cb_boton_reiniciar)
@@ -492,8 +499,8 @@ def _escribir(clave: str, valor, accion) -> None:
 
 
 def _sincronizar_barra() -> None:
-    """La barra global, desde el motor. Los cuatro controles se apagan mientras
-    el par no está en reposo, porque los cuatro rehacen el par.
+    """La barra global, desde el motor. Los controles se apagan mientras el
+    programa no está en reposo, porque todos rehacen el enjambre.
 
     El desplegable de la perilla se compara también contra lo que el widget
     tiene puesto, y no solo contra la caché: a este lo puede cambiar la mano del
@@ -526,7 +533,7 @@ def _sincronizar_barra() -> None:
 
 
 def _sincronizar_modulos() -> None:
-    """Los tres botones de módulo: apagados fuera del reposo, y el activo con su
+    """Los botones de módulo: apagados fuera del reposo, y el activo con su
     color propio."""
     en_reposo = estados.en_reposo()
     for clave in config.MODULOS:
@@ -538,7 +545,7 @@ def _sincronizar_modulos() -> None:
 
 def _pintar_modulo_activo(clave: str) -> None:
     """Enlaza a cada botón de módulo el tema que le toca: el del activo a uno y
-    el de aspecto normal a los otros dos. Es el único escritor del resaltado, y
+    el de aspecto normal a los demás. Es el único escritor del resaltado, y
     enlaza siempre un tema explícito en lugar de desenlazar el anterior; el
     porqué está en `construir_tema_modulo_inactivo`."""
     for otra in config.MODULOS:
@@ -555,18 +562,21 @@ def sincronizar_controles() -> None:
     _sincronizar_modulos()
     _escribir("btn_principal", estados.ETIQUETA_BOTON[estados.app.estado],
               lambda v: dpg.configure_item("btn_principal", label=v))
-    # El botón principal se apaga mientras no hay par cargado; con un par, los
-    # cuatro estados tienen una acción que ofrecer.
-    _escribir("enabled/btn_principal", orq.motor.par is not None,
+    # El botón principal se apaga mientras no hay enjambre cargado; con uno,
+    # los cuatro estados tienen una acción que ofrecer.
+    _escribir("enabled/btn_principal", orq.motor.enjambre is not None,
               lambda v: dpg.configure_item("btn_principal", enabled=v))
     _escribir("show/btn_reiniciar", estados.en_estado(estados.DETENIDO),
               lambda v: dpg.configure_item("btn_reiniciar", show=v))
 
 
 def sincronizar_estado() -> None:
-    """La línea de texto de los paneles: la época, la pérdida de prueba de cada
-    red y la línea base."""
-    _escribir("txt_estado", orq.texto_estado(),
+    """La línea de texto del panel de curvas: la época y la pérdida de prueba de
+    cada red, repartida en renglones que no parten ningún número."""
+    _escribir("txt_estado",
+              "\n".join(visual.partir_en_renglones(
+                  orq.partes_del_estado(), config.SEPARADOR_PARTES,
+                  _ancho_texto_estado, config.ANCHO_CHAR_ROTULO)),
               lambda v: dpg.set_value("txt_estado", v))
 
 
@@ -581,12 +591,12 @@ def sincronizar_aviso() -> None:
 
 
 # ── El panel de curvas ───────────────────────────────────────────────────────
-# Dos gráficas, una encima de otra: arriba la pérdida de prueba de las dos redes
-# con las rectas de referencia del problema, abajo la mediana por época de la
-# norma del gradiente respecto a todos los parámetros, en escala logarítmica
-# (spec §6).
+# Dos gráficas, una encima de otra: arriba la pérdida de prueba de todas las
+# redes con las rectas de referencia del problema, abajo la mediana por época de
+# la norma del gradiente respecto a todos los parámetros, en escala logarítmica
+# (spec §8.4). La curva de la red seleccionada va más gruesa.
 #
-# Todo lo que el dibujo lee sale del motor y nada del par: las series las
+# Todo lo que el dibujo lee sale del motor y nada del enjambre: las series las
 # acumula el hilo principal con lo que llega del hilo de entrenamiento, así que
 # aquí no hay ninguna lista creciendo por debajo mientras se recorre.
 #
@@ -621,10 +631,11 @@ def construir_panel2() -> None:
         # que estar en la disposición.
         with dpg.group(horizontal=True):
             dpg.add_spacer(width=8)
-            # `wrap` parte la línea en dos cuando no cabe de una. Sin él, con
-            # la ventana en su tamaño mínimo lo de la segunda red se cortaba
-            # por la derecha: "IRNN: prueba 0.00", "IRNN: divergió (p".
-            dpg.add_text("", tag="txt_estado", wrap=1,
+            # Sin `wrap`: la línea llega ya repartida en renglones por
+            # `visual.partir_en_renglones`, que solo corta entre dos partes.
+            # El ajuste de Dear PyGui cortaba por donde le tocaba el píxel y
+            # partía la pérdida de la última red en dos.
+            dpg.add_text("", tag="txt_estado", wrap=-1,
                          color=config.COLOR_TEXTO)
     dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL2,
                      parent=config.TAG_PANEL2)
@@ -668,19 +679,21 @@ def _medir_panel2():
 def _clave_de_panel2():
     """Lo que, si cambia, obliga a repintar. Cuatro campos y ninguno sobra:
 
-    - la vigencia del canal visual, que sube al rehacer el par y al reiniciar.
-      Es lo que borra las curvas al volver al reposo y lo que recoge un cambio
-      de perilla, de módulo, de semilla o de problema, porque los cuatro rehacen
-      el par y con él las rectas de referencia;
+    - la vigencia del canal visual, que sube al rehacer el enjambre y al
+      reiniciar. Es lo que borra las curvas al volver al reposo y lo que recoge
+      un cambio de perilla, de módulo, de semilla, de problema o de casillas,
+      porque todos rehacen el enjambre y con él las rectas de referencia;
     - cuántas épocas lleva cada red, que es lo que crece época a época. Con el
       número de puntos basta: una serie solo crece por el final;
     - qué red divergió y en qué época, que añade su marca vertical y pinta su
       nombre en rojo en la leyenda;
-    - el número de épocas de la corrida, que fija el eje horizontal."""
+    - el número de épocas de la corrida, que fija el eje horizontal;
+    - cuál es la red seleccionada, que va con la curva más gruesa."""
     return (estados.app.token_visual,
             tuple(len(s) for s in orq.motor.series),
             tuple(sorted((i, e) for i, (e, _) in orq.motor.divergencias.items())),
-            orq.motor.epocas_max)
+            orq.motor.epocas_max,
+            orq.motor.seleccionada)
 
 
 def sincronizar_panel2() -> None:
@@ -688,14 +701,14 @@ def sincronizar_panel2() -> None:
     cambió ni la medida ni la clave, no llama a Dear PyGui.
 
     Redibuja la lista entera cuando algo cambia, y no por partes: son dos
-    gráficas con dos curvas cada una y unos cientos de guiones, y solo cuando
-    hay una época nueva o la ventana cambia de tamaño. Es lo que evita tener que
+    gráficas con una curva por red y unos cientos de guiones, y solo cuando hay
+    una época nueva o la ventana cambia de tamaño. Es lo que evita tener que
     vigilar que los ejes y las curvas no se separen."""
     global _clave_panel2, _medida_panel2
 
     if not dpg.does_item_exist(TAG_DIBUJO_PANEL2):
         return
-    if orq.motor.par is None or orq.motor.epocas_max <= 0:
+    if orq.motor.enjambre is None or orq.motor.epocas_max <= 0:
         return
 
     medida = _medir_panel2()
@@ -725,7 +738,7 @@ def sincronizar_panel2() -> None:
 # El orden en que se crean las primitivas es el orden en que Dear PyGui las
 # pinta, de abajo arriba: el fondo, la rejilla, los ejes, las etiquetas, las
 # rectas de referencia, las marcas de divergencia y, encima de todo, las curvas
-# de las dos redes. Las leyendas y los títulos no van dentro del área sino en
+# de las redes. Las leyendas y los títulos no van dentro del área sino en
 # una banda encima: dentro, las curvas los tapaban.
 
 def _texto(x, y, texto, color, parent) -> None:
@@ -808,7 +821,7 @@ def _marca_divergencia(area, epoca: int, rango_x: int, suelo: float,
     """La marca de que una red divergió: una línea vertical punteada en rojo, de
     arriba abajo del área. Quién divergió lo dice la leyenda, que pinta su
     nombre en el mismo rojo; escribirlo también aquí dejaba dos rótulos encima
-    de las curvas cuando las dos redes divergían en la misma época."""
+    de las curvas cuando varias redes divergían en la misma época."""
     if not (0 <= epoca <= rango_x):
         return
     x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
@@ -820,7 +833,8 @@ def _marca_divergencia(area, epoca: int, rango_x: int, suelo: float,
 
 
 def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
-           parent, color_cero=None, fila_marca: int = 0) -> None:
+           parent, color_cero=None, fila_marca: int = 0,
+           grosor: float = None) -> None:
     """La curva de una red, recortada contra la banda visible, con una marca
     triangular en el borde en cada punto cuyo valor se sale: apuntando arriba
     los que se pasan del techo y abajo los que no llegan al suelo.
@@ -841,13 +855,16 @@ def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
     que se sale.
 
     `fila_marca` es en qué renglón del borde inferior van las marcas de esta
-    curva: el cero pegado al borde y el uno justo encima. Las dos redes se
+    curva: el cero pegado al borde, el uno justo encima, y así. Varias redes se
     salen por abajo en los mismos pasos muy a menudo —con T=200 en la época 3,
     la RNN simple en los pasos 1 a 153 y la LSTM en los 1 a 51— y la que se
-    dibuja después tapaba entera a la otra, rosa del cero exacto incluido. Un
-    renglón por red las deja las dos a la vista. Arriba no hace falta: ahí lo
-    que se sale es una pérdida que explota, que le pasa a una red y no a las
-    dos.
+    dibuja después tapaba entera a la anterior, rosa del cero exacto incluido.
+    Un renglón por red las deja todas a la vista (D84). Arriba no hace falta:
+    ahí lo que se sale es una pérdida que explota, que le pasa a una red y no a
+    todas.
+
+    `grosor` es con qué grosor va la línea; sin él, el de una curva corriente.
+    La curva de la red seleccionada va más gruesa (spec §8.4).
 
     Un tramo de un solo punto se dibuja como un círculo: una polilínea de un
     punto no dibuja nada, y la primera época es la que el alumno mira antes que
@@ -860,7 +877,8 @@ def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
                             color=color, fill=color, parent=parent)
         else:
             dpg.draw_polyline(pixeles, color=color,
-                              thickness=config.GROSOR_CURVA, parent=parent)
+                              thickness=grosor or config.GROSOR_CURVA,
+                              parent=parent)
 
     lado = config.LADO_MARCA_FUERA
     for epoca, valor in puntos:
@@ -955,19 +973,19 @@ def _dibujar_panel2(area_perdida, area_gradiente) -> None:
         _marca_divergencia(area_perdida, epoca, rango_x, suelo, techo, dl)
     for indice, puntos in enumerate(series_perdida):
         _curva(area_perdida, puntos, rango_x, suelo, techo,
-               config.COLORES_RED[indice], dl)
+               orq.motor.colores[indice], dl, grosor=_grosor_de(indice))
 
-    # La banda de leyendas, encima del área y no dentro: el título y las dos
-    # redes en la primera fila, las rectas de referencia en la segunda. Dentro
-    # las tapaban las curvas, que es lo que Miguel vio en pantalla (D38).
+    # La banda de leyendas, encima del área y no dentro: el título y las redes
+    # en la primera fila, las rectas de referencia en la segunda. Dentro las
+    # tapaban las curvas, que es lo que Miguel vio en pantalla (D38).
     fila1 = area_perdida.y0 - 3 * alto_linea - 2
     fila2 = area_perdida.y0 - 2 * alto_linea - 1
     _texto(area_perdida.x0, fila1, config.TITULO_GRAFICA_PERDIDA,
            config.COLOR_ATENUADO, dl)
     redes = [(etiqueta,
               config.COLOR_DIVERGENTE if i in divergidas
-              else config.COLORES_RED[i],
-              False, config.COLORES_RED[i])
+              else orq.motor.colores[i],
+              False, orq.motor.colores[i])
              for i, etiqueta in enumerate(orq.motor.etiquetas)]
     if divergidas:
         redes.append((config.TEXTO_DIVERGIO, config.COLOR_DIVERGENTE, True))
@@ -993,63 +1011,51 @@ def _dibujar_panel2(area_perdida, area_gradiente) -> None:
                texto, config.COLOR_ATENUADO, dl)
 
     # ── Abajo: la norma del gradiente ────────────────────────────────────────
-    # El umbral de recorte se marca solo en los módulos que recortan: en Celda
-    # ninguna de las dos redes recorta, en Inicialización las dos con el mismo
-    # umbral, y en Recorte solo una, que es de lo que va el módulo.
-    umbrales = [umbral for recorta, umbral in orq.motor.recortes if recorta]
-    umbral = visual.a_escala_log(umbrales[0]) if umbrales else None
-    suelo_g, techo_g = visual.rango_vertical(
-        series_gradiente, [umbral] if umbral is not None else [],
-        suelo_minimo=None)
+    # Sin recta de referencia: el entorno no recorta el gradiente en ningún
+    # módulo (spec §3.2), así que no hay ningún umbral que marcar. El eje
+    # incluye los valores finitos de una red que divergió, porque el gradiente
+    # creciendo hasta reventar es justo lo que hay que ver y la escala es
+    # logarítmica, así que un valor grande no aplasta a las otras curvas (D77).
+    suelo_g, techo_g = visual.rango_vertical(series_gradiente,
+                                             suelo_minimo=None)
     _marco(area_gradiente, rango_x, suelo_g, techo_g,
            visual.marcas_eje_y_log(suelo_g, techo_g,
                                    area_gradiente.y1 - area_gradiente.y0,
                                    alto_linea),
            visual.etiqueta_eje_y_log, dl)
-    if umbral is not None:
-        _recta(area_gradiente, umbral, rango_x, suelo_g, techo_g,
-               config.COLOR_REFERENCIA, dl)
     for indice in sorted(divergidas):
         epoca, _ = orq.motor.divergencias[indice]
         _marca_divergencia(area_gradiente, epoca, rango_x, suelo_g, techo_g, dl)
     for indice, puntos in enumerate(series_gradiente):
         _curva(area_gradiente, puntos, rango_x, suelo_g, techo_g,
-               config.COLORES_RED[indice], dl)
+               orq.motor.colores[indice], dl, grosor=_grosor_de(indice))
 
-    # El título en una fila y el rótulo del umbral en la de debajo, como los
-    # rótulos de las dos rectas del panel de arriba (D45). En la misma fila no
-    # caben: el título mide 266 píxeles y el rótulo con su trazo 193, y el área
-    # tiene 354 con la ventana en su tamaño mínimo, así que el rótulo, pegado a
-    # la derecha, se metía debajo del título.
     _texto(area_gradiente.x0, area_gradiente.y0 - 2 * alto_linea - 1,
            config.TITULO_GRAFICA_GRADIENTE, config.COLOR_ATENUADO, dl)
-    if umbral is not None:
-        texto = f"{umbrales[0]:.2f} {config.TEXTO_UMBRAL_RECORTE}"
-        _banda_leyenda(area_gradiente.x0,
-                       area_gradiente.y0 - alto_linea - 1,
-                       [(texto, config.COLOR_REFERENCIA, True)], dl)
 
 # ── El panel del gradiente ───────────────────────────────────────────────────
-# Dos mapas de calor, uno encima del otro con el eje de los pasos alineado, y
-# debajo una gráfica con g_t de la época actual de las dos redes (spec §5).
+# Un mapa de calor por red, uno encima de otro con el eje de los pasos alineado,
+# y debajo una gráfica con g_t de la época actual de todas (spec §6.2, §6.3).
 #
-# La red A va arriba y la red B abajo, con los ejes alineados, porque la lección
-# es dónde se apaga la señal a lo largo de t: con los dos ejes en la misma
-# vertical, el mismo paso de las dos redes queda en la misma columna y se
+# Los mapas van en el orden de las casillas, con el eje de los pasos alineado,
+# porque la lección es dónde se apaga la señal a lo largo de t: con los ejes en
+# la misma vertical, el mismo paso de dos redes cae en la misma columna y se
 # compara mirando (D39). La época cero —la sonda con los pesos de antes de
 # entrenar— es la fila de arriba, y cada época nueva agrega una fila debajo
-# (D40).
+# (D40). El mapa de la red seleccionada lleva el marco más grueso (spec §8.7).
 #
 # Cada mapa se dibuja como una textura y no como una rejilla de rectángulos. Con
 # T=200 y doscientas épocas, la rejilla serían cuarenta mil rectángulos por red
-# y por repintado; la textura es un solo dibujo. Las dos texturas se crean una
-# vez, con el mayor tamaño que cualquier problema puede necesitar, y de cada una
-# se dibuja solo el trozo que toca: recrear una textura con el mismo nombre es
-# lo que en TalleCNN lanzaba "Alias already exists" (I26).
+# y por repintado; la textura es un solo dibujo. Las texturas se crean una vez,
+# tantas como redes caben en el dispositivo más generoso y con el mayor tamaño
+# que cualquier problema puede necesitar, y de cada una se dibuja solo el trozo
+# que toca: recrear una textura con el mismo nombre es lo que en TalleCNN
+# lanzaba "Alias already exists" (I26).
 
 TAG_DIBUJO_PANEL1 = "dibujo_panel1"
 TAG_SELECTOR_ESTADO = "selector_estado_lstm"
-TAGS_TEXTURA_MAPA = ("textura_mapa_a", "textura_mapa_b")
+TAGS_TEXTURA_MAPA = tuple(f"textura_mapa_{i}"
+                          for i in range(config.TEXTURAS_MAPA))
 
 _clave_panel1 = None
 _medida_panel1 = None
@@ -1062,10 +1068,10 @@ _estado_mirado = config.ESTADO_OCULTO
 
 
 def _cb_selector_estado(sender, app_data) -> None:
-    """El selector entre el estado oculto y la celda, que solo tiene sentido en
-    la LSTM. No pide nada al hilo visual: las filas de los dos estados ya están
-    guardadas, así que al cambiarlo el mapa se redibuja entero con la historia
-    completa en el otro estado."""
+    """El selector entre el estado oculto y la celda, que solo tiene sentido
+    cuando hay una LSTM. No pide nada al hilo visual: las filas de los dos
+    estados ya están guardadas, así que al cambiarlo el mapa se redibuja entero
+    con la historia completa en el otro estado."""
     global _estado_mirado
     for clave, etiqueta in config.ETIQUETAS_ESTADO.items():
         if etiqueta == app_data:
@@ -1075,11 +1081,11 @@ def _cb_selector_estado(sender, app_data) -> None:
 
 def construir_panel1() -> None:
     """Monta el selector de estado y la lista de dibujo dentro del panel del
-    gradiente, y crea las dos texturas de los mapas.
+    gradiente, y crea las texturas de los mapas.
 
-    El selector nace oculto y lo muestra la sincronización cuando el par tiene
-    una LSTM, que es el único caso en que hay dos estados entre los que elegir:
-    la RNN simple y la IRNN solo tienen el oculto."""
+    El selector nace oculto y lo muestra la sincronización cuando alguna red del
+    enjambre es una LSTM, que es el único caso en que hay dos estados entre los
+    que elegir: la RNN simple y la GRU solo tienen el oculto."""
     with dpg.texture_registry():
         vacia = [0.0] * (config.ANCHO_TEXTURA_MAPA
                          * config.ALTO_TEXTURA_MAPA * 4)
@@ -1144,7 +1150,7 @@ def _filas_de(indice: int, estado: str) -> list:
 
 
 def _hay_celda() -> bool:
-    """¿Alguna de las dos redes tiene estado de celda? Solo la LSTM lo tiene, y
+    """¿Alguna red del enjambre tiene estado de celda? Solo la LSTM lo tiene, y
     es lo que decide si el selector se muestra."""
     for resultados in orq.motor.filas_sonda.values():
         for resultado in resultados:
@@ -1154,16 +1160,18 @@ def _hay_celda() -> bool:
 
 
 def _clave_de_panel1():
-    """Lo que obliga a repintar el panel del gradiente: la vigencia del par, qué
-    épocas tienen ya su fila, qué red divergió y en qué época, el número de
-    épocas de la corrida, los pasos de la secuencia y qué estado se está
-    mirando.
+    """Lo que obliga a repintar el panel del gradiente: la vigencia del
+    enjambre, cuántas redes tiene, cuál está seleccionada, qué épocas tienen ya
+    su fila, qué red divergió y en qué época, el número de épocas de la corrida,
+    los pasos de la secuencia y qué estado se está mirando.
 
     Las épocas con fila van como el número de filas y la mayor, y no como el
     conjunto entero: las filas llegan en orden, así que esos dos números
     cambian en cuanto llega una nueva. La época actual entra con ellos, porque
     es la de la última fila y es la que la gráfica de abajo dibuja."""
     return (estados.app.token_visual,
+            len(orq.motor.etiquetas),
+            orq.motor.seleccionada,
             len(orq.motor.filas_sonda),
             max(orq.motor.filas_sonda, default=-1),
             tuple(sorted((i, e) for i, (e, _) in orq.motor.divergencias.items())),
@@ -1174,12 +1182,12 @@ def _clave_de_panel1():
 
 def sincronizar_panel1() -> None:
     """Redimensiona y repinta el panel del gradiente, una vez por fotograma, y
-    muestra el selector de estado cuando hay una LSTM en el par."""
+    muestra el selector de estado cuando hay una LSTM en el enjambre."""
     global _clave_panel1, _medida_panel1
 
     if not dpg.does_item_exist(TAG_DIBUJO_PANEL1):
         return
-    if orq.motor.par is None or orq.motor.epocas_max <= 0:
+    if orq.motor.enjambre is None or orq.motor.epocas_max <= 0:
         return
 
     _escribir("show/selector_estado", _hay_celda(),
@@ -1199,29 +1207,34 @@ def sincronizar_panel1() -> None:
     dpg.delete_item(TAG_DIBUJO_PANEL1, children_only=True)
 
     try:
-        areas = visual.tres_areas_panel1(ancho, alto)
+        areas, area_gt = visual.areas_panel1(ancho, alto,
+                                             len(orq.motor.etiquetas))
     except RuntimeError as e:
         print(f"[panel1] no se puede dibujar: {e}")
         return
-    _dibujar_panel1(*areas)
+    _dibujar_panel1(areas, area_gt)
 
 
 def _dibujar_mapa(area, indice: int, filas, parent) -> None:
-    """Un mapa de calor: la textura de la red con su eje de pasos y su eje de
-    épocas, y la fila de la divergencia marcada.
+    """Un mapa de calor: la textura de la red con su eje de épocas y la fila de
+    la divergencia marcada.
 
     La textura se rellena entera con los datos de esta corrida, repitiendo cada
     valor en el bloque de píxeles que le toca, y se dibuja completa. Así los dos
     bordes del mapa salen nítidos: dejar los datos en una esquina y recortar con
     coordenadas de textura los pegaba a píxeles sin pintar, y el estirado los
-    mezclaba hasta dejarlos grises y borrosos.
+    mezclaba hasta dejarlos grises y borrosos (D46).
+
+    El marco de la red seleccionada va más grueso, que es como se resalta aquí
+    (spec §8.7): pintarla de otro color le quitaría el suyo, que es lo que dice
+    de qué red es.
 
     La fila de la divergencia se marca con una línea encima de la imagen y no
     pintándola en la textura: la textura se estira para llenar el área, así que
     una fila pintada de rojo se difuminaría con sus vecinas, y una línea
     dibujada sale nítida."""
     alto_datos = orq.motor.epocas_max + 1
-    # El piso y el techo de la escala de color son comunes a las dos redes y
+    # El piso y el techo de la escala de color son comunes a todas las redes y
     # fijos durante la corrida; de dónde salen sus dos valores está medido y
     # escrito en `config.PISO_MAPA_GRADIENTE` (D43).
     pixeles = visual.mapa_a_rgba(filas, config.PISO_MAPA_GRADIENTE,
@@ -1241,7 +1254,14 @@ def _dibujar_mapa(area, indice: int, filas, parent) -> None:
     # en poco más de cien píxeles, una fila mide píxel y medio, así que el
     # borde de un píxel tapaba la fila de la última época y el mapa parecía no
     # tenerla.
-    _marco_vista(area, parent)
+    seleccionada = indice == orq.motor.seleccionada
+    dpg.draw_rectangle(
+        (area.x0 - 1, area.y0 - 1), (area.x1 + 1, area.y1 + 1),
+        color=(orq.motor.colores[indice] if seleccionada
+               else config.COLOR_BORDE),
+        thickness=(config.GROSOR_MARCO_SELECCIONADA if seleccionada
+                   else config.GROSOR_MARCO_MAPA),
+        parent=parent)
 
     # El eje de las épocas, a la izquierda: unas pocas marcas con su número, en
     # el centro de la franja de su fila. Una marca que caería pegada a la
@@ -1270,8 +1290,8 @@ def _dibujar_mapa(area, indice: int, filas, parent) -> None:
                           thickness=2.0, parent=parent)
 
 
-def _dibujar_panel1(area_a, area_b, area_gt) -> None:
-    """Los dos mapas y la gráfica de g_t de la época actual.
+def _dibujar_panel1(areas, area_gt) -> None:
+    """Los mapas de todas las redes y la gráfica de g_t de la época actual.
 
     El estado que se dibuja es el que diga el selector, y para la red que no
     tiene celda es siempre el oculto. Cambiar el selector no pide nada al hilo
@@ -1280,47 +1300,48 @@ def _dibujar_panel1(area_a, area_b, area_gt) -> None:
     dl = TAG_DIBUJO_PANEL1
     alto_linea = config.ALTO_LINEA_ROTULO
     pasos = orq.motor.perilla_cargada
+    primera, ultima = areas[0], areas[-1]
 
-    filas_por_red = [_filas_de(0, _estado_mirado), _filas_de(1, _estado_mirado)]
+    filas_por_red = [_filas_de(indice, _estado_mirado)
+                     for indice in range(len(areas))]
 
     # La banda de encima: qué se está mirando y qué significa el color.
-    _texto(area_a.x0, area_a.y0 - 2 * alto_linea - 2,
+    _texto(primera.x0, primera.y0 - 2 * alto_linea - 2,
            config.TITULO_PANEL1_MAPA.format(
                estado=config.ETIQUETAS_ESTADO[_estado_mirado]),
            config.COLOR_ATENUADO, dl)
-    _leyenda_color(area_a, dl)
+    _leyenda_color(primera, dl)
 
-    for indice, (area, filas) in enumerate(
-            zip((area_a, area_b), filas_por_red)):
+    for indice, (area, filas) in enumerate(zip(areas, filas_por_red)):
         _dibujar_mapa(area, indice, filas, dl)
         etiqueta = orq.motor.etiquetas[indice]
         color = (config.COLOR_DIVERGENTE if indice in orq.motor.divergencias
-                 else config.COLORES_RED[indice])
+                 else orq.motor.colores[indice])
         _texto(area.x0, area.y0 - alto_linea - 1, etiqueta, color, dl)
 
-    # El eje de los pasos va una sola vez, bajo el mapa de abajo: los dos mapas
-    # comparten las columnas, así que repetirlo sería decir lo mismo dos veces y
-    # robar alto al de arriba.
+    # El eje de los pasos va una sola vez, bajo el mapa de abajo: todos los
+    # mapas comparten las columnas, así que repetirlo sería decir lo mismo
+    # varias veces y robar alto a los de arriba.
     for paso in visual.marcas_eje_x(pasos):
         if paso == 0:
             continue
-        x = area_b.x0 + (paso - 0.5) / pasos * (area_b.x1 - area_b.x0)
+        x = ultima.x0 + (paso - 0.5) / pasos * (ultima.x1 - ultima.x0)
         texto = str(paso)
         _texto(x - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
-               area_b.y1 + config.SEPARACION_ETIQUETA_EJE, texto,
+               ultima.y1 + config.SEPARACION_ETIQUETA_EJE, texto,
                config.COLOR_ATENUADO, dl)
 
     # ── La gráfica de g_t de la época actual ─────────────────────────────────
     epoca = max(orq.motor.filas_sonda, default=0)
     series, epocas = [], []
-    for indice, filas in enumerate(filas_por_red):
+    for filas in filas_por_red:
         fila = filas[epoca] if epoca < len(filas) else None
         suya = epoca
         if fila is None:
             # Si la época actual no tiene fila —la red divergió ahí— se dibuja
             # la última que tenga, que es su último estado sano. Cuál es se
             # guarda, porque el rótulo de esa curva tiene que decirlo: con una
-            # red divergida las dos curvas son de épocas distintas.
+            # red divergida las curvas son de épocas distintas (D78).
             for anterior in range(epoca, -1, -1):
                 if filas[anterior] is not None:
                     fila, suya = filas[anterior], anterior
@@ -1332,8 +1353,9 @@ def _dibujar_panel1(area_a, area_b, area_gt) -> None:
     # debajo del piso del mapa, y el logaritmo va sin aplastar contra ningún
     # piso. Antes los ceros se descartaban y los pequeños se aplastaban, así que
     # la curva corría pegada al piso en lugar de salirse de él: con T=100 en la
-    # época 21 corría sobre el piso del paso 1 al 42, que es lo que Miguel vio
-    # en pantalla. Lo que se sale por abajo lo marca `_curva` en el borde.
+    # época 21, la de la RNN simple del paso 1 al 42, que se lee como un valor
+    # constante que nadie midió. Lo que se sale por abajo lo marca `_curva` en
+    # el borde (D84).
     puntos = [[(t + 1, visual.a_escala_log_sin_piso(v))
                for t, v in enumerate(fila)] if fila else []
               for fila in series]
@@ -1352,18 +1374,15 @@ def _dibujar_panel1(area_a, area_b, area_gt) -> None:
                                    alto_linea),
            visual.etiqueta_eje_y_log, dl)
     for indice, p in enumerate(puntos):
-        _curva(area_gt, p, pasos, suelo, techo, config.COLORES_RED[indice], dl,
-               color_cero=config.COLOR_CERO_EXACTO, fila_marca=indice)
-
-    _texto(area_gt.x0, area_gt.y0 - 3 * alto_linea - 1,
-           config.TITULO_GRAFICA_GT, config.COLOR_ATENUADO, dl)
+        _curva(area_gt, p, pasos, suelo, techo, orq.motor.colores[indice], dl,
+               color_cero=config.COLOR_CERO_EXACTO, fila_marca=indice,
+               grosor=_grosor_de(indice))
 
     # El factor por paso de cada red, a la derecha del título. Es la tasa de
     # decaimiento de la especificación, dicha como factor y no como pendiente:
-    # un 1.6 quiere decir que avanzar un paso multiplica g_t por 1.6, o lo que
-    # es lo mismo, que retroceder un paso la divide por 1.6. Los ceros exactos
-    # quedan fuera del ajuste, así que el rótulo dice sobre qué pasos se
-    # ajustó (D42).
+    # es por cuánto se multiplica la señal al retroceder un paso, así que menor
+    # que uno quiere decir que se apaga. Los ceros exactos quedan fuera del
+    # ajuste, así que el rótulo dice sobre qué pasos se ajustó (D42, D44).
     entradas = []
     for indice, fila in enumerate(series):
         if not fila:
@@ -1374,14 +1393,23 @@ def _dibujar_panel1(area_a, area_b, area_gt) -> None:
         factor, inicio, fin = ajuste
         entradas.append((config.TEXTO_FACTOR_PASO.format(
             epoca=epocas[indice], factor=factor, inicio=inicio, fin=fin),
-            config.COLORES_RED[indice], False))
-    # Una leyenda por renglón y no las dos en el mismo: juntas se leían como
-    # una sola cadena, "(t=1 a 100)×1.00", y el factor de cada red es lo que hay
-    # que comparar entre ellas.
-    for numero, entrada in enumerate(entradas):
+            orq.motor.colores[indice], False))
+    # Una leyenda por renglón y no varias en el mismo: juntas se leían como una
+    # sola cadena, "(t=1 a 100)×1.00", y el factor de cada red es lo que hay
+    # que comparar entre ellas. Caben las tres filas que la geometría reserva;
+    # con más redes, las que no caben se quedan fuera antes que taparse unas a
+    # otras.
+    visibles_leyenda = entradas[:config.FILAS_FACTOR_PANEL1]
+    for numero, entrada in enumerate(visibles_leyenda):
         _banda_leyenda(area_gt.x0,
-                       area_gt.y0 - (len(entradas) - numero) * alto_linea - 1,
+                       area_gt.y0 - (len(visibles_leyenda) - numero)
+                       * alto_linea - 1,
                        [entrada], dl)
+    # El título, encima de todos los factores: la geometría reserva una fila
+    # más que factores haya, y ésta es la de arriba.
+    _texto(area_gt.x0,
+           area_gt.y0 - (len(visibles_leyenda) + 1) * alto_linea - 1,
+           config.TITULO_GRAFICA_GT, config.COLOR_ATENUADO, dl)
 
     if not any(series):
         texto = config.TEXTO_PANEL1_SIN_DATOS
@@ -1389,6 +1417,13 @@ def _dibujar_panel1(area_a, area_b, area_gt) -> None:
                - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
                (area_gt.y0 + area_gt.y1) / 2 - alto_linea / 2, texto,
                config.COLOR_ATENUADO, dl)
+
+
+def _grosor_de(indice: int) -> float:
+    """El grosor con que se dibuja la curva de una red: la seleccionada va más
+    gruesa, en éste y en el panel de curvas (spec §8.4)."""
+    return (config.GROSOR_CURVA_SELECCIONADA
+            if indice == orq.motor.seleccionada else config.GROSOR_CURVA)
 
 
 def _leyenda_color(area, parent) -> None:
@@ -1399,8 +1434,8 @@ def _leyenda_color(area, parent) -> None:
     Dice los extremos en potencias de diez y no en logaritmos, porque lo que el
     color representa es g_t y no su logaritmo. El cero exacto va aparte, con su
     color propio, porque no es el extremo de la rampa sino otra cosa: el
-    gradiente que llega a ese paso es cero en todas sus componentes, porque cayó
-    por debajo de lo representable en precisión sencilla (D41, D79)."""
+    gradiente que llega a ese paso es cero en todas sus componentes (D41,
+    D79)."""
     alto_barra = 10
     ancho_barra = 90
     # En la segunda fila de la banda y no en la del título: el título llega
@@ -1438,30 +1473,40 @@ def _leyenda_color(area, parent) -> None:
 
 
 # ── El panel de una muestra ──────────────────────────────────────────────────
-# Tres vistas de la misma muestra, que un selector elige y que usan el panel
-# entero: la matriz de memoria, el estado de cada red por unidad y por paso, y
-# las compuertas de la LSTM (D57). Las tres comparten el eje de los pasos en
-# horizontal y señalan las dos marcas debajo, así que una columna es el mismo
-# paso en las tres y el alumno compara mirando.
+# Tres vistas de la misma muestra para la RED SELECCIONADA, que un selector
+# elige y que usan el panel entero: la matriz de memoria, el estado por unidad y
+# las compuertas de su celda (D57, spec §7). Las tres comparten el eje de los
+# pasos en horizontal y señalan las dos marcas debajo, así que una columna es el
+# mismo paso en las tres y el alumno compara mirando.
+#
+# De una red y no de todas, y ése es el reparto de la pantalla: lo que es curva
+# o número se dibuja para todas las redes, y lo que es mapa, solo para la
+# seleccionada (spec §7). Para comparar dos redes se cambia la seleccionada y lo
+# que se mira cambia entero, con las escalas fijas durante la corrida para que
+# el mismo color siga significando lo mismo.
 #
 # Qué separa cada una. La matriz de memoria dice cuánta información de cada
 # entrada sigue presente en cada estado, y es la que distingue olvidar por
 # distancia de no saber qué guardar (D25). El estado dice qué tiene la red en la
-# cabeza en cada paso. Las compuertas dicen cómo lo consigue la LSTM.
+# cabeza en cada paso. Las compuertas dicen cómo lo consigue: en la LSTM, la de
+# entrada y la de olvido; en la GRU, la de reinicio y la de actualización.
 #
 # El estado y las compuertas se calculan en cada época, en el mismo paquete que
-# la sonda, y se ven en vivo mientras el par entrena; solo la matriz de memoria
-# es a petición y en reposo, porque cuesta de uno a diez segundos (D58). Las dos
-# primeras van por unidad y nunca promediadas: en el arnés de §2.6 la media de
-# la compuerta de olvido fue 0.59 mientras la matriz mostraba que casi no
-# olvida, porque la media mezcla las unidades que guardan con las que no (D59).
+# la sonda, y se ven en vivo mientras el enjambre entrena; solo la matriz de
+# memoria es a petición y en reposo, porque cuesta de uno a diez segundos (D58).
+# Las dos primeras van por unidad y nunca promediadas: en el arnés de la matriz
+# la media de la compuerta de olvido fue 0.59 mientras la matriz mostraba que
+# casi no olvida, porque la media mezcla las unidades que guardan con las que no
+# (D59).
 
 TAG_DIBUJO_PANEL3 = "dibujo_panel3"
 TAG_BOTON_MATRIZ = "btn_matriz"
 TAG_SELECTOR_MUESTRA = "selector_muestra"
 TAG_SELECTOR_VISTA = "selector_vista"
 TAG_TEXTO_MUESTRA = "txt_muestra"
-TAGS_TEXTURA_MATRIZ = ("textura_matriz_a", "textura_matriz_b")
+# Dos texturas bastan: la matriz y el estado dibujan una sola cosa, y las
+# compuertas dos. Se crean una vez y nunca se recrean (I26).
+TAGS_TEXTURA_VISTA = ("textura_vista_0", "textura_vista_1")
 
 _clave_panel3 = None
 _medida_panel3 = None
@@ -1509,7 +1554,7 @@ def construir_panel3() -> None:
     lado = config.LADO_TEXTURA_MATRIZ
     with dpg.texture_registry():
         vacia = [0.0] * (lado * lado * 4)
-        for tag in TAGS_TEXTURA_MATRIZ:
+        for tag in TAGS_TEXTURA_VISTA:
             dpg.add_dynamic_texture(lado, lado, vacia, tag=tag)
     with dpg.group(parent=config.TAG_PANEL3, horizontal=True):
         dpg.add_spacer(width=8)
@@ -1528,7 +1573,7 @@ def construir_panel3() -> None:
             dpg.add_item_deactivated_after_edit_handler(
                 callback=_cb_selector_muestra)
         dpg.bind_item_handler_registry(TAG_SELECTOR_MUESTRA,
-                                        "handlers_muestra")
+                                       "handlers_muestra")
         dpg.add_spacer(width=10)
         dpg.add_button(tag=TAG_BOTON_MATRIZ,
                        label=config.TEXTO_BOTON_MATRIZ, width=150, height=22,
@@ -1564,26 +1609,32 @@ def _medir_panel3():
     return ancho, alto
 
 
-def _hay_lstm() -> bool:
-    """¿Alguna de las dos redes del par es una LSTM? Es lo que decide si la
-    vista de las compuertas existe."""
-    paquete = orq.motor.paquete
-    if paquete is None:
-        return False
-    return any(r.compuertas for r in paquete.resultados)
+def _compuertas_de_la_seleccionada():
+    """Las compuertas de la red seleccionada, o `None` si su celda no tiene.
+
+    Es lo que decide si la vista de las compuertas existe. La RNN simple no
+    tiene ninguna; la LSTM tiene la de entrada y la de olvido, y la GRU la de
+    reinicio y la de actualización (spec §7.3)."""
+    detalle = orq.detalle_vigente()
+    if detalle is None:
+        return None
+    return detalle.compuertas
 
 
 def _clave_de_panel3():
-    """Lo que obliga a repintar el panel de una muestra: la vigencia del par,
-    qué vista se mira, de qué época y qué muestra es lo que hay, si hay un
-    cálculo de matriz en marcha, y qué estado se mira en la LSTM."""
+    """Lo que obliga a repintar el panel de una muestra: la vigencia del
+    enjambre, qué vista se mira, qué red está seleccionada, de qué época y qué
+    muestra es lo que hay, si hay un cálculo de matriz en marcha, y qué estado
+    se mira en la LSTM."""
     paquete = orq.motor.paquete
     matriz = orq.motor.matriz
-    return (estados.app.token_visual, _vista,
+    return (estados.app.token_visual, _vista, orq.motor.seleccionada,
             paquete.epoca if paquete else None,
             paquete.muestra if paquete else None,
+            paquete.seleccionada if paquete else None,
             matriz.epoca if matriz else None,
             matriz.muestra if matriz else None,
+            matriz.seleccionada if matriz else None,
             orq.motor.matriz_pedida,
             _estado_mirado)
 
@@ -1596,11 +1647,12 @@ def sincronizar_panel3() -> None:
     if not dpg.does_item_exist(TAG_DIBUJO_PANEL3):
         return
 
-    # La vista de las compuertas solo existe cuando una de las redes es LSTM; si
-    # se estaba mirando y deja de haberla —al cambiar de módulo—, se vuelve a la
-    # matriz en lugar de dejar el panel vacío.
+    # La vista de las compuertas solo existe cuando la red seleccionada las
+    # tiene; si se estaba mirando y deja de haberlas —al cambiar de red o de
+    # módulo—, se vuelve a la matriz en lugar de dejar el panel vacío.
+    hay_compuertas = _compuertas_de_la_seleccionada() is not None
     vistas = [config.ETIQUETAS_VISTA[v] for v in config.VISTAS
-              if v != config.VISTA_COMPUERTAS or _hay_lstm()]
+              if v != config.VISTA_COMPUERTAS or hay_compuertas]
     _escribir("items/selector_vista", tuple(vistas),
               lambda v: dpg.configure_item(TAG_SELECTOR_VISTA, items=list(v)))
     if config.ETIQUETAS_VISTA[_vista] not in vistas:
@@ -1608,13 +1660,13 @@ def sincronizar_panel3() -> None:
     if dpg.get_value(TAG_SELECTOR_VISTA) != config.ETIQUETAS_VISTA[_vista]:
         dpg.set_value(TAG_SELECTOR_VISTA, config.ETIQUETAS_VISTA[_vista])
 
-    # El botón de la matriz solo sirve en su vista y con el par detenido.
+    # El botón de la matriz solo sirve en su vista y con el enjambre detenido.
     # Apagarlo no es la barrera —un control apagado sigue recibiendo el clic
     # (I27)—, es la señal.
     _escribir("show/btn_matriz", _vista == config.VISTA_MATRIZ,
               lambda v: dpg.configure_item(TAG_BOTON_MATRIZ, show=v))
     _escribir("enabled/btn_matriz",
-              orq.motor.par is not None
+              orq.motor.enjambre is not None
               and not estados.en_estado(estados.ENTRENANDO),
               lambda v: dpg.configure_item(TAG_BOTON_MATRIZ, enabled=v))
     if dpg.get_value(TAG_SELECTOR_MUESTRA) != orq.motor.muestra:
@@ -1641,19 +1693,22 @@ def sincronizar_panel3() -> None:
     dpg.configure_item(TAG_DIBUJO_PANEL3, width=ancho, height=alto)
     dpg.delete_item(TAG_DIBUJO_PANEL3, children_only=True)
 
-    proporcion = (config.PROPORCION_MATRIZ if _vista == config.VISTA_MATRIZ
-                  else None)
     try:
-        areas = visual.dos_areas_lado_a_lado(ancho, alto, proporcion)
+        if _vista == config.VISTA_COMPUERTAS:
+            areas = visual.dos_areas_lado_a_lado(ancho, alto)
+        else:
+            proporcion = (config.PROPORCION_MATRIZ
+                          if _vista == config.VISTA_MATRIZ else None)
+            areas = (visual.un_area_de_vista(ancho, alto, proporcion),)
     except RuntimeError as e:
         print(f"[panel3] no se puede dibujar: {e}")
         return
     if _vista == config.VISTA_MATRIZ:
-        _dibujar_vista_matriz(*areas, ancho)
+        _dibujar_vista_matriz(areas[0], ancho)
     elif _vista == config.VISTA_ESTADO:
-        _dibujar_vista_estado(*areas, ancho)
+        _dibujar_vista_estado(areas[0], ancho)
     else:
-        _dibujar_vista_compuertas(*areas, ancho)
+        _dibujar_vista_compuertas(areas[0], areas[1], ancho)
 
 
 def _eje_de_pasos(area, pasos: int, marcas, parent) -> None:
@@ -1734,68 +1789,65 @@ def _nombre_en_matriz(area, pasos: int, etiqueta: str, color, parent) -> None:
     _texto(x, y, etiqueta, color, parent)
 
 
-def _dibujar_vista_matriz(area_a, area_b, ancho: int) -> None:
-    """Las dos matrices de memoria, o el aviso de que todavía no hay ninguna."""
+def _dibujar_vista_matriz(area, ancho: int) -> None:
+    """La matriz de memoria de la red seleccionada, o el aviso de que todavía no
+    hay ninguna."""
     dl = TAG_DIBUJO_PANEL3
     alto_linea = config.ALTO_LINEA_ROTULO
     paquete = orq.motor.matriz
+    resultado = paquete.resultado if paquete else None
 
-    if paquete is None:
+    if resultado is None or paquete.seleccionada != orq.motor.seleccionada:
         texto = (config.TEXTO_PANEL3_CALCULANDO if orq.motor.matriz_pedida
                  else config.TEXTO_PANEL3_SIN_MATRIZ)
-        _texto(area_a.x0, area_a.y0 - alto_linea - 1, texto,
+        _texto(area.x0, area.y0 - alto_linea - 1, texto,
                config.COLOR_ATENUADO, dl)
-        for area in (area_a, area_b):
-            _marco_vista(area, dl)
+        _marco_vista(area, dl)
         return
 
-    por_red = {r.indice: r for r in paquete.resultados}
-    _texto(area_a.x0, area_a.y0 - 2 * alto_linea - 2,
+    filas = None
+    if resultado.matrices is not None:
+        # Si la red no tiene el estado que se mira —la celda solo existe en la
+        # LSTM— se dibuja el oculto, que es lo único que tiene.
+        filas = (resultado.matrices.get(_estado_mirado)
+                 or resultado.matrices.get("h"))
+
+    _texto(area.x0, area.y0 - 2 * alto_linea - 2,
            config.TITULO_PANEL3_MATRIZ.format(
                estado=config.ETIQUETAS_ESTADO[_estado_mirado]),
            config.COLOR_ATENUADO, dl)
-    _leyenda_barra(ancho - config.MARGEN_DER_PANEL3, area_a.y0,
+    _leyenda_barra(ancho - config.MARGEN_DER_PANEL3, area.y0,
                    config.PISO_MATRIZ_MEMORIA, config.TECHO_MATRIZ_MEMORIA,
                    False, dl, potencias=True)
 
-    for indice, area in enumerate((area_a, area_b)):
-        resultado = por_red.get(indice)
-        filas = None
-        if resultado is not None and resultado.matrices is not None:
-            # Si la red no tiene el estado que se mira —la celda solo existe en
-            # la LSTM— se dibuja el oculto, que es lo único que tiene.
-            filas = (resultado.matrices.get(_estado_mirado)
-                     or resultado.matrices.get("h"))
-        dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
-                           color=config.COLOR_FONDO_GRAFICA,
-                           fill=config.COLOR_FONDO_GRAFICA, parent=dl)
-        if filas:
-            pixeles = visual.matriz_a_rgba(filas, config.PISO_MATRIZ_MEMORIA,
-                                            config.TECHO_MATRIZ_MEMORIA,
-                                            config.LADO_TEXTURA_MATRIZ)
-            dpg.set_value(TAGS_TEXTURA_MATRIZ[indice], pixeles.reshape(-1))
-            dpg.draw_image(TAGS_TEXTURA_MATRIZ[indice], (area.x0, area.y0),
-                           (area.x1, area.y1), uv_min=(0.0, 0.0),
-                           uv_max=(1.0, 1.0), parent=dl)
-        _marco_vista(area, dl)
-        # El nombre de cada red lleva de qué época son sus pesos: la matriz se
-        # calcula con la última copia de cada una, y la de una red que divergió
-        # es de una época anterior (D12).
-        etiqueta = orq.motor.etiquetas[indice]
-        if resultado is not None:
-            etiqueta = config.TEXTO_RED_Y_EPOCA.format(
-                etiqueta=etiqueta, epoca=resultado.epoca)
-        color = config.COLORES_RED[indice]
-        if resultado is not None and resultado.error:
-            etiqueta = f"{etiqueta}: sin matriz, ver consola"
-            color = config.COLOR_DIVERGENTE
-        if filas:
-            _nombre_en_matriz(area, len(filas), etiqueta, color, dl)
-            _eje_de_pasos(area, len(filas), paquete.marcas, dl)
-            _eje_de_estados(area, len(filas), dl)
-        else:
-            _texto(area.x0, area.y0 - alto_linea - 1, etiqueta, color, dl)
-    _nombres_de_los_ejes(area_a, config.TEXTO_EJES_MATRIZ, dl)
+    dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
+                       color=config.COLOR_FONDO_GRAFICA,
+                       fill=config.COLOR_FONDO_GRAFICA, parent=dl)
+    if filas:
+        pixeles = visual.matriz_a_rgba(filas, config.PISO_MATRIZ_MEMORIA,
+                                       config.TECHO_MATRIZ_MEMORIA,
+                                       config.LADO_TEXTURA_MATRIZ)
+        dpg.set_value(TAGS_TEXTURA_VISTA[0], pixeles.reshape(-1))
+        dpg.draw_image(TAGS_TEXTURA_VISTA[0], (area.x0, area.y0),
+                       (area.x1, area.y1), uv_min=(0.0, 0.0),
+                       uv_max=(1.0, 1.0), parent=dl)
+    _marco_vista(area, dl)
+    # El nombre de la red lleva de qué época son sus pesos: la matriz se calcula
+    # con su última copia, y la de una red que divergió es de una época anterior
+    # (D12, D78).
+    etiqueta = config.TEXTO_RED_Y_EPOCA.format(etiqueta=resultado.etiqueta,
+                                               epoca=resultado.epoca)
+    color = orq.motor.colores[resultado.indice]
+    if resultado.error:
+        etiqueta = f"{etiqueta}: sin matriz, ver consola"
+        color = config.COLOR_DIVERGENTE
+    if filas:
+        _nombre_en_matriz(area, len(filas), etiqueta, color, dl)
+        _eje_de_pasos(area, len(filas), paquete.marcas, dl)
+        _eje_de_estados(area, len(filas), dl)
+    else:
+        _texto(area.x0, area.y0 - alto_linea - 1, etiqueta, color, dl)
+    _nombres_de_los_ejes(area, config.TEXTO_EJES_MATRIZ, dl)
 
 
 def _eje_de_estados(area, pasos: int, parent) -> None:
@@ -1825,9 +1877,9 @@ def _dibujar_mapa_unidades(area, indice_textura: int, filas, minimo: float,
         pixeles = visual.mapa_valores_a_rgba(
             filas, minimo, maximo, config.LADO_TEXTURA_MATRIZ,
             config.LADO_TEXTURA_MATRIZ, divergente)
-        dpg.set_value(TAGS_TEXTURA_MATRIZ[indice_textura],
+        dpg.set_value(TAGS_TEXTURA_VISTA[indice_textura],
                       pixeles.reshape(-1))
-        dpg.draw_image(TAGS_TEXTURA_MATRIZ[indice_textura],
+        dpg.draw_image(TAGS_TEXTURA_VISTA[indice_textura],
                        (area.x0, area.y0), (area.x1, area.y1),
                        uv_min=(0.0, 0.0), uv_max=(1.0, 1.0), parent=parent)
     _marco_vista(area, parent)
@@ -1846,93 +1898,81 @@ def _dibujar_mapa_unidades(area, indice_textura: int, filas, minimo: float,
                config.COLOR_ATENUADO, parent)
 
 
-def _dibujar_vista_estado(area_a, area_b, ancho: int) -> None:
-    """El estado de cada red por unidad y por paso, en vivo.
+def _dibujar_vista_estado(area, ancho: int) -> None:
+    """El estado de la red seleccionada por unidad y por paso, en vivo.
 
     En la LSTM se dibuja el estado que diga el selector del panel del gradiente,
-    el oculto o la celda; la RNN simple solo tiene el oculto. El rango es
-    simétrico alrededor del cero, porque la paleta pone el blanco ahí."""
+    el oculto o la celda; la RNN simple y la GRU solo tienen el oculto. El rango
+    es simétrico alrededor del cero, porque la paleta pone el blanco ahí."""
     dl = TAG_DIBUJO_PANEL3
     alto_linea = config.ALTO_LINEA_ROTULO
     paquete = orq.motor.paquete
-    if paquete is None:
-        _texto(area_a.x0, area_a.y0 - alto_linea - 1,
+    detalle = orq.detalle_vigente()
+    if detalle is None or detalle.estado is None:
+        _texto(area.x0, area.y0 - alto_linea - 1,
                config.TEXTO_PANEL3_SIN_EPOCA, config.COLOR_ATENUADO, dl)
-        for area in (area_a, area_b):
-            _marco_vista(area, dl)
+        _marco_vista(area, dl)
         return
 
-    por_red = {r.indice: r for r in paquete.resultados}
-    mapas = {}
-    for indice in range(len(orq.motor.etiquetas)):
-        resultado = por_red.get(indice)
-        if resultado is None or resultado.estado is None:
-            continue
-        mapas[indice] = (resultado.estado.get(_estado_mirado)
-                         or resultado.estado.get("h"))
-    # El rango es común a las dos redes, para que un color signifique lo mismo
-    # en las dos; simétrico, porque el blanco de la paleta está en el cero; y
-    # fijo durante la corrida, para que lo sea también entre dos épocas. El tope
-    # de cada estado y lo que satura con él están en `config`.
+    filas = detalle.estado.get(_estado_mirado) or detalle.estado.get("h")
+    # El rango es común a todas las redes, para que un color signifique lo mismo
+    # en todas; simétrico, porque el blanco de la paleta está en el cero; y fijo
+    # durante la corrida, para que lo sea también entre dos épocas. El tope de
+    # cada estado y lo que satura con él están en `config` (D70).
     tope = config.TOPE_ESTADO[_estado_mirado]
     minimo, maximo = -tope, tope
 
-    _texto(area_a.x0, area_a.y0 - 2 * alto_linea - 2,
+    _texto(area.x0, area.y0 - 2 * alto_linea - 2,
            config.TITULO_PANEL3_ESTADO.format(
                estado=config.ETIQUETAS_ESTADO[_estado_mirado]),
            config.COLOR_ATENUADO, dl)
-    _leyenda_barra(ancho - config.MARGEN_DER_PANEL3, area_a.y0,
+    _leyenda_barra(ancho - config.MARGEN_DER_PANEL3, area.y0,
                    minimo, maximo, True, dl)
-    for indice, area in enumerate((area_a, area_b)):
-        _dibujar_mapa_unidades(area, indice, mapas.get(indice), minimo, maximo,
-                               True, paquete.marcas, dl)
-        # Con su época, y solo las redes que tienen estado en este paquete: la
-        # que divergió no viene en él, y su recuadro se queda vacío con su
-        # nombre a secas.
-        etiqueta = orq.motor.etiquetas[indice]
-        if mapas.get(indice):
-            etiqueta = config.TEXTO_RED_Y_EPOCA.format(
-                etiqueta=etiqueta, epoca=paquete.epoca)
-        _texto(area.x0, area.y0 - alto_linea - 1, etiqueta,
-               config.COLORES_RED[indice], dl)
-    _nombres_de_los_ejes(area_a, config.TEXTO_EJES_UNIDADES, dl)
+    _dibujar_mapa_unidades(area, 0, filas, minimo, maximo, True,
+                           paquete.marcas, dl)
+    _texto(area.x0, area.y0 - alto_linea - 1,
+           config.TEXTO_RED_Y_EPOCA.format(etiqueta=detalle.etiqueta,
+                                           epoca=detalle.epoca),
+           orq.motor.colores[detalle.indice], dl)
+    _nombres_de_los_ejes(area, config.TEXTO_EJES_UNIDADES, dl)
 
 
 def _dibujar_vista_compuertas(area_a, area_b, ancho: int) -> None:
-    """Las compuertas de entrada y de olvido de la LSTM, por unidad y por paso.
+    """Las dos compuertas de la red seleccionada, por unidad y por paso: en la
+    LSTM la de entrada y la de olvido, en la GRU la de reinicio y la de
+    actualización.
 
-    Las dos van de cero a uno, que es el recorrido de una sigmoide, así que el
-    rango es fijo y no sigue a los datos: una compuerta cerrada se ve igual de
-    oscura en todas las épocas y en todas las corridas. Lo que hay que buscar es
-    si alguna unidad abre la de entrada en las marcas y si alguna tiene la de
-    olvido cerca de uno en toda la secuencia."""
+    Las cuatro van de cero a uno, que es el recorrido de una sigmoide, así que
+    el rango es fijo y no sigue a los datos: una compuerta cerrada se ve igual
+    de oscura en todas las épocas y en todas las corridas. Lo que hay que buscar
+    es si alguna unidad abre la de entrada en las marcas y si alguna conserva el
+    estado en toda la secuencia —la de olvido cerca de uno en la LSTM, la de
+    actualización cerca de uno en la GRU, que es la que conserva en la
+    parametrización de PyTorch."""
     dl = TAG_DIBUJO_PANEL3
     alto_linea = config.ALTO_LINEA_ROTULO
     paquete = orq.motor.paquete
-    compuertas = None
-    etiqueta_red = ""
-    if paquete is not None:
-        for resultado in paquete.resultados:
-            if resultado.compuertas:
-                compuertas = resultado.compuertas
-                etiqueta_red = resultado.etiqueta
-                break
-    if compuertas is None:
-        _texto(area_a.x0, area_a.y0 - alto_linea - 1,
-               config.TEXTO_PANEL3_SIN_EPOCA, config.COLOR_ATENUADO, dl)
+    detalle = orq.detalle_vigente()
+    compuertas = detalle.compuertas if detalle is not None else None
+    if not compuertas:
+        texto = (config.TEXTO_PANEL3_SIN_COMPUERTAS.format(
+            etiqueta=orq.etiqueta_seleccionada())
+            if detalle is not None else config.TEXTO_PANEL3_SIN_EPOCA)
+        _texto(area_a.x0, area_a.y0 - alto_linea - 1, texto,
+               config.COLOR_ATENUADO, dl)
         for area in (area_a, area_b):
             _marco_vista(area, dl)
         return
 
     _texto(area_a.x0, area_a.y0 - 2 * alto_linea - 2,
-           config.TITULO_PANEL3_COMPUERTAS.format(red=etiqueta_red,
-                                                   epoca=paquete.epoca),
+           config.TITULO_PANEL3_COMPUERTAS.format(red=detalle.etiqueta,
+                                                  epoca=detalle.epoca),
            config.COLOR_ATENUADO, dl)
     _leyenda_barra(ancho - config.MARGEN_DER_PANEL3, area_a.y0,
                    0.0, 1.0, False, dl)
     for indice, (clave, area) in enumerate(
-            zip(("entrada", "olvido"), (area_a, area_b))):
-        _dibujar_mapa_unidades(area, indice, compuertas.get(clave), 0.0, 1.0,
+            zip(compuertas, (area_a, area_b))):
+        _dibujar_mapa_unidades(area, indice, compuertas[clave], 0.0, 1.0,
                                False, paquete.marcas, dl)
         _texto(area.x0, area.y0 - alto_linea - 1,
                config.ETIQUETAS_COMPUERTA[clave], config.COLOR_TEXTO, dl)
@@ -1975,40 +2015,41 @@ def _leyenda_barra(x_derecha: float, y_area: float, minimo: float,
            config.COLOR_ATENUADO, parent)
 
 # ── El panel de resumen ──────────────────────────────────────────────────────
-# Cómo acabó cada red —su pérdida de prueba final, sus parámetros y la época en
-# que aprendió (spec §6, §6.1 del plan)—, lo que tarda una época del par, y
-# debajo la vista de los eigenvalores de la matriz recurrente.
+# Cómo acabó cada red —su pérdida de prueba final, la época en que aprendió, sus
+# parámetros y lo que tarda una de sus épocas (spec §8.6)—, y debajo la vista de
+# los eigenvalores de la matriz recurrente de la red seleccionada.
 #
 # La parte de arriba es texto y no dibujo, así que son etiquetas que se
 # reescriben desde el motor, con la misma disciplina que los controles. La de
 # abajo es una lista de dibujo, como los otros tres paneles.
 #
-# El tratamiento del divergente es el de TalleCNN: una red divergente no
-# muestra números, porque los que tendría son de pesos que explotaron y
-# compararlos con los de la otra invita a leerlos como si significaran algo. En
-# su lugar, su nombre en rojo y el motivo.
+# Una fila por red y una columna por cifra, y no al revés. Con dos redes las dos
+# disposiciones cabían; con ocho, una columna por red no cabe en el ancho del
+# panel. Las columnas se alinean rellenando cada campo a un ancho fijo, porque
+# la fuente por omisión de Dear PyGui es de paso fijo: cada carácter mide lo
+# mismo, así que un campo rellenado cae exactamente bajo su rótulo.
 #
-# El tiempo por época va en su propio bloque y no en una fila de la tabla. Es el
-# de la época del par: el bucle entrena las dos redes una tras otra dentro de la
-# misma época y no las cronometra por dentro, así que una fila por red escribía
-# dos veces el mismo número —la mitad del tiempo del par en cada columna— y se
-# leía como el tiempo de cada una.
+# El tratamiento del divergente es el de TalleCNN: donde iría su pérdida dice
+# que divergió, en rojo, y no lleva época de aprendizaje. Sus parámetros y su
+# tiempo por época se quedan, porque esos no son números de unos pesos que
+# explotaron: son consecuencia de su valor, igual que en las demás.
 
 TAG_TABLA_PANEL4 = "tabla_panel4"
 TAG_DIBUJO_PANEL4 = "dibujo_panel4"
+# Tantas filas como redes caben en el dispositivo más generoso. Se crean todas
+# al construir el panel y se muestran las que haya: un widget reconstruido nace
+# con su valor por omisión mientras la caché de lo pintado cree haber pintado el
+# anterior, y entonces la sincronización se salta la escritura.
+TAGS_FILA_PANEL4 = tuple(f"p4_fila{i}"
+                         for i in range(config.TOPE_ENJAMBRE_GPU))
 
 _clave_panel4 = None
 _medida_panel4 = None
 
 
 def construir_panel4() -> None:
-    """Monta la tabla del resumen, el tiempo por época y la lista de dibujo de
-    la vista de los eigenvalores.
-
-    La tabla se construye una vez con todas sus etiquetas vacías y se rellenan
-    desde el motor. Rehacerla al cambiar de par haría que un widget nuevo
-    naciera con su valor por omisión mientras la caché de lo pintado cree haber
-    pintado el anterior, y entonces la sincronización se salta la escritura.
+    """Monta la tabla del resumen y la lista de dibujo de la vista de los
+    eigenvalores.
 
     La lista de dibujo se crea aquí y antes de la zona de avisos, que es lo
     último que el panel lleva: los hijos de un panel se colocan en el orden en
@@ -2018,51 +2059,62 @@ def construir_panel4() -> None:
         dpg.add_spacer(height=4)
         with dpg.group(horizontal=True):
             dpg.add_spacer(width=8)
-            dpg.add_text("", tag="p4_rotulos", color=config.COLOR_ATENUADO)
-            dpg.add_spacer(width=6)
-            for indice in range(2):
-                # Con `wrap`, una línea más ancha que la columna se parte en
-                # dos en lugar de salirse del panel. La larga es el motivo de
-                # una divergencia.
-                dpg.add_text("", tag=f"p4_red{indice}",
-                             wrap=config.ANCHO_COLUMNA_TABLA,
-                             color=config.COLORES_RED[indice])
-                dpg.add_spacer(width=6)
-        # El tiempo del par en su propia fila y no como tercera columna: ahí se
-        # leía "pérdida de prueba ... del par", como si fuera el valor de la
-        # fila de al lado.
-        with dpg.group(horizontal=True):
-            dpg.add_spacer(width=8)
-            dpg.add_text("", tag="p4_tiempo", color=config.COLOR_ATENUADO)
+            dpg.add_text(_fila_de_columnas(config.ROTULOS_TABLA_PANEL4),
+                         tag="p4_rotulos", color=config.COLOR_ATENUADO)
+        for tag in TAGS_FILA_PANEL4:
+            with dpg.group(horizontal=True):
+                dpg.add_spacer(width=8)
+                dpg.add_text("", tag=tag, show=False,
+                             color=config.COLOR_TEXTO)
     dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL4,
                      parent=config.TAG_PANEL4)
 
 
-def _columna_panel4(fila: dict) -> str:
-    """Las cuatro líneas de una red, en una sola cadena con saltos.
+def _fila_de_columnas(campos) -> str:
+    """Una fila de la tabla, con cada campo rellenado al ancho de su columna.
 
-    Una red divergente no da números: donde irían, dice que divergió y por qué.
-    Son los pesos de una red que explotó, y ponerlos al lado de los de la otra
-    invita a compararlos como si significaran algo."""
-    etiqueta = fila["etiqueta"]
+    El primero se alinea a la izquierda, que es el nombre de la red, y los demás
+    a la derecha, que es donde se leen los números unos debajo de otros. Un
+    campo más largo que su columna se corta: desbordarla correría todo lo que va
+    detrás y la tabla dejaría de estar alineada, que es lo único que esta fila
+    tiene que conseguir."""
+    anchos = config.ANCHOS_TABLA_PANEL4
+    partes = []
+    for numero, (texto, ancho) in enumerate(zip(campos, anchos)):
+        recortado = str(texto)[:ancho]
+        partes.append(recortado.ljust(ancho) if numero == 0
+                      else recortado.rjust(ancho))
+    return "".join(partes)
+
+
+def _fila_panel4(fila: dict) -> str:
+    """Las cifras de una red, en una sola fila ya alineada.
+
+    Una red divergente no da pérdida ni época de aprendizaje: son los de unos
+    pesos que explotaron, y ponerlos al lado de los de las otras invita a
+    compararlos como si significaran algo."""
     if fila["divergio"]:
-        return "\n".join([etiqueta, config.TEXTO_DIVERGIO, fila["motivo"], ""])
-    perdida = (config.TEXTO_SIN_DATO if fila["perdida"] is None
-               else f"{fila['perdida']:.4f}")
-    return "\n".join([etiqueta, perdida, _texto_aprendio(fila),
-                      f"{fila['parametros']:,}"])
+        perdida, aprendio = config.TEXTO_DIVERGIO, config.TEXTO_SIN_DATO
+    else:
+        perdida = (config.TEXTO_SIN_DATO if fila["perdida"] is None
+                   else f"{fila['perdida']:.4f}")
+        aprendio = _texto_aprendio(fila)
+    tiempo = (config.TEXTO_SIN_DATO if fila["tiempo"] is None
+              else f"{fila['tiempo']:.2f}")
+    return _fila_de_columnas((fila["etiqueta"], perdida, aprendio,
+                              f"{fila['parametros']:,}", tiempo))
 
 
 def _texto_aprendio(fila: dict) -> str:
-    """Qué dice la fila "aprendió" de una red, que son tres cosas y no dos.
+    """Qué dice la columna "aprendió" de una red, que son tres cosas y no dos.
 
     Sin ninguna época no se afirma nada y va el texto de los números que todavía
     no hay, igual que la pérdida de prueba de la misma tabla: antes decía "no
-    aprendió" en las dos redes desde antes de empezar, y eso se leía como un
-    resultado de una corrida que no había corrido. Mientras la corrida avanza y
-    la red no ha bajado del umbral dice "todavía no", porque le quedan épocas
-    por delante. "No aprendió" es el veredicto, y solo cabe cuando la corrida
-    terminó (D80)."""
+    aprendió" desde antes de empezar, y eso se leía como un resultado de una
+    corrida que no había corrido. Mientras la corrida avanza y la red no ha
+    bajado del umbral dice "todavía no", porque le quedan épocas por delante.
+    "No aprendió" es el veredicto, y solo cabe cuando la corrida terminó
+    (D80)."""
     if fila["aprendio"] is not None:
         return config.TEXTO_APRENDIO.format(epoca=fila["aprendio"])
     if fila["epocas"] == 0:
@@ -2098,15 +2150,16 @@ def _medir_panel4():
 
 def _clave_de_panel4():
     """Lo que obliga a repintar la vista de los eigenvalores: la vigencia del
-    par, si la vista existe en este módulo, y de qué época es el espectro de
-    cada red.
+    enjambre, qué red está seleccionada, si la vista existe para ella, y de qué
+    época son los pesos del espectro que hay.
 
-    La época de cada red y no la del par: si una red divergió, su espectro se
-    queda en su última época válida mientras el de la otra sigue avanzando."""
-    espectros = orq.espectros_para_dibujar() if orq.motor.par else []
-    return (estados.app.token_visual, orq.hay_vista_de_espectro(),
-            tuple(f["epoca"] for f in espectros),
-            tuple(f["divergio"] for f in espectros))
+    La época es la de la red y no la del enjambre: si esa red divergió, su
+    espectro se queda en su última época válida."""
+    espectro = orq.espectro_para_dibujar()
+    return (estados.app.token_visual, orq.motor.seleccionada,
+            orq.hay_vista_de_espectro(),
+            espectro["epoca"] if espectro else None,
+            espectro is not None and espectro["actual"] is not None)
 
 
 def sincronizar_panel4() -> None:
@@ -2117,24 +2170,25 @@ def sincronizar_panel4() -> None:
 
     if not dpg.does_item_exist("p4_rotulos"):
         return
-    if orq.motor.par is None:
+    if orq.motor.enjambre is None:
         return
-    _escribir("p4_rotulos",
-              "\n".join(["", "pérdida de prueba", "aprendió", "parámetros"]),
-              lambda v: dpg.set_value("p4_rotulos", v))
+
     filas = orq.resumen_redes()
-    for indice, fila in enumerate(filas):
-        _escribir(f"p4_red{indice}", _columna_panel4(fila),
-                  lambda v, t=f"p4_red{indice}": dpg.set_value(t, v))
-        _escribir(f"p4_color{indice}",
+    for numero, tag in enumerate(TAGS_FILA_PANEL4):
+        hay = numero < len(filas)
+        _escribir(f"show/{tag}", hay,
+                  lambda v, t=tag: dpg.configure_item(t, show=v))
+        if not hay:
+            continue
+        fila = filas[numero]
+        _escribir(tag, _fila_panel4(fila),
+                  lambda v, t=tag: dpg.set_value(t, v))
+        # El color de su red, y el rojo de la divergencia por encima: el rojo
+        # no está en ninguna paleta, así que no le quita el sitio a nadie.
+        _escribir(f"color/{tag}",
                   config.COLOR_DIVERGENTE if fila["divergio"]
-                  else config.COLORES_RED[indice],
-                  lambda v, t=f"p4_red{indice}": dpg.configure_item(
-                      t, color=v))
-    _escribir("p4_tiempo",
-              config.TEXTO_TIEMPO_EPOCA.format(
-                  tiempo=orq.texto_tiempo_epoca()),
-              lambda v: dpg.set_value("p4_tiempo", v))
+                  else fila["color"],
+                  lambda v, t=tag: dpg.configure_item(t, color=v))
 
     medida = _medir_panel4()
     clave = _clave_de_panel4()
@@ -2146,88 +2200,94 @@ def sincronizar_panel4() -> None:
     _medida_panel4 = medida
     _clave_panel4 = clave
 
-    # En el módulo Celda la vista no existe, y entonces el panel queda como
-    # estaba: la lista se vacía y se deja de un píxel, sin hueco en blanco.
-    if not orq.hay_vista_de_espectro():
-        dpg.delete_item(TAG_DIBUJO_PANEL4, children_only=True)
-        dpg.configure_item(TAG_DIBUJO_PANEL4, width=1, height=1)
-        return
-
-    dpg.configure_item(TAG_DIBUJO_PANEL4, width=ancho, height=alto)
     dpg.delete_item(TAG_DIBUJO_PANEL4, children_only=True)
+    dpg.configure_item(TAG_DIBUJO_PANEL4, width=ancho, height=alto)
     _dibujar_espectros(ancho, alto)
 
 
 # ── La vista de los eigenvalores ────────────────────────────────────────────
-# Un plano complejo por red con los eigenvalores de su matriz recurrente, los de
-# la época cero y los de la actual en el mismo plano, el círculo unitario, y un
-# círculo punteado de radio igual al mayor valor singular. Lo que dice cada cosa
-# está en la cabecera de `espectro.py`; aquí solo está dónde va dibujada.
+# Dos planos complejos de la RED SELECCIONADA: a la izquierda los eigenvalores
+# de su matriz recurrente con los pesos de la época cero, a la derecha con los
+# de su época actual, cada uno con el círculo unitario y un círculo punteado de
+# radio igual a su mayor valor singular (spec §7.4). Lo que dice cada cosa está
+# en la cabecera de `espectro.py`; aquí solo está dónde va dibujada.
 #
 # No lleva frase que explique los eigenvalores ni los valores singulares: eso lo
 # explica la página de BasicRNA y TalleRNN solo los muestra. La leyenda sí está,
-# porque sin ella las tres marcas no se distinguen.
+# porque sin ella las tres marcas no se distinguen (D68).
 
 
 def _dibujar_espectros(ancho: int, alto: int) -> None:
     """La vista entera: los dos planos y, a su derecha, la columna con la
-    leyenda y las cuatro cifras.
+    leyenda y las cifras.
 
     Si no cabe se dibuja solo la columna. Es preferible a dibujar dos cuadrados
     de treinta píxeles donde no se distingue un punto de otro, y a no dibujar
     nada: las cifras son la mitad de la lección y caben siempre."""
     dl = TAG_DIBUJO_PANEL4
-    filas = orq.espectros_para_dibujar()
-    if all(fila["actual"] is None and fila["inicial"] is None
-           for fila in filas):
+    if not orq.hay_vista_de_espectro():
+        _texto(config.MARGEN_IZQ_PANEL4, config.MARGEN_SUP_PANEL4,
+               config.TEXTO_PANEL4_SIN_MATRIZ_UNICA.format(
+                   etiqueta=orq.etiqueta_seleccionada()),
+               config.COLOR_ATENUADO, dl)
+        return
+
+    fila = orq.espectro_para_dibujar()
+    if fila is None or (fila["actual"] is None and fila["inicial"] is None):
         _texto(config.MARGEN_IZQ_PANEL4, config.MARGEN_SUP_PANEL4,
                config.TEXTO_PANEL4_SIN_ESPECTRO, config.COLOR_ATENUADO, dl)
         return
 
+    color = orq.motor.colores[orq.motor.seleccionada]
     try:
-        area_a, area_b = visual.dos_planos_lado_a_lado(ancho, alto)
+        area_cero, area_actual = visual.dos_planos_lado_a_lado(ancho, alto)
     except RuntimeError as e:
         print(f"[panel4] sin los dos planos: {e}")
         _texto(config.MARGEN_IZQ_PANEL4, config.MARGEN_SUP_PANEL4,
                config.TEXTO_PANEL4_SIN_SITIO, config.COLOR_ATENUADO, dl)
-        _columna_del_espectro(filas, config.MARGEN_IZQ_PANEL4,
+        _columna_del_espectro(fila, color, config.MARGEN_IZQ_PANEL4,
                               config.MARGEN_SUP_PANEL4
                               + config.ALTO_LINEA_ROTULO, dl)
         return
 
-    for indice, (fila, area) in enumerate(zip(filas, (area_a, area_b))):
-        # Del color de su red también si divergió: cada red conserva su color
-        # en todos los paneles (D35), y lo que dice que divergió es su nombre en
-        # rojo dentro del plano. Lo que el plano dibuja son los pesos de su
-        # última época válida, que son buenos.
-        _dibujar_plano(area, fila, config.COLORES_RED[indice], dl)
-    _columna_del_espectro(filas, area_b.x1 + config.SEPARACION_CIFRAS,
-                          area_a.y0, dl)
+    # El nombre de la red va en el plano de la izquierda y la época de los pesos
+    # en el pie de cada uno: el de la izquierda es siempre la cero y el de la
+    # derecha la de la red, que en una red divergida es su última válida (D78).
+    _dibujar_plano(area_cero, fila["inicial"], False, color,
+                   fila["etiqueta"] if not fila["divergio"] else "",
+                   config.TEXTO_PLANO_EPOCA_CERO, dl)
+    if fila["divergio"]:
+        _texto(area_cero.x0 + 4, area_cero.y0 + 2, fila["etiqueta"],
+               config.COLOR_DIVERGENTE, dl)
+    _dibujar_plano(area_actual, fila["actual"], True, color, "",
+                   config.TEXTO_PLANO_EPOCA_ACTUAL.format(
+                       epoca=fila["epoca"]), dl)
+    _columna_del_espectro(fila, color, area_actual.x1
+                          + config.SEPARACION_CIFRAS, area_cero.y0, dl)
 
 
-def _columna_del_espectro(filas, x: float, y: float, parent) -> None:
+def _columna_del_espectro(fila, color, x: float, y: float, parent) -> None:
     """La columna de la derecha: la leyenda de las tres marcas y las dos cifras
-    de cada red, cada una con su rótulo una sola vez y un renglón por red.
+    de la red, cada una con su rótulo y el recorrido de la época cero a la
+    actual debajo.
 
-    El rótulo no se repite por red, que es lo que no cabría en el ancho, y el
-    renglón de cada red va de su color: en esta columna el color es lo único
-    que dice de quién es la cifra, porque el nombre está dentro de su plano."""
+    El rótulo no se repite, que es lo que no cabría en el ancho, y la cifra va
+    del color de su red: en esta columna el color es lo único que dice de quién
+    es, porque el nombre está dentro de su plano."""
     alto = config.ALTO_LINEA_ROTULO
     _leyenda_espectro(x, y, parent)
+    inicial, actual = fila["inicial"], fila["actual"]
     for numero, (clave, rotulo) in enumerate(
             (("mayor_modulo", config.TEXTO_ROTULO_MODULO),
              ("mayor_singular", config.TEXTO_ROTULO_SINGULAR))):
         fila_rotulo = y + (2 + 3 * numero) * alto
         _texto(x, fila_rotulo, rotulo, config.COLOR_ATENUADO, parent)
-        for indice, fila in enumerate(filas):
-            inicial, actual = fila["inicial"], fila["actual"]
-            if inicial is None or actual is None:
-                continue
-            _texto(x + config.SANGRIA_CIFRAS_ESPECTRO,
-                   fila_rotulo + (1 + indice) * alto,
-                   config.TEXTO_CIFRA_ESPECTRO.format(
-                       inicial=inicial[clave], actual=actual[clave]),
-                   config.COLORES_RED[indice], parent)
+        if inicial is None or actual is None:
+            continue
+        _texto(x + config.SANGRIA_CIFRAS_ESPECTRO, fila_rotulo + alto,
+               config.TEXTO_CIFRA_ESPECTRO.format(
+                   inicial=inicial[clave], actual=actual[clave]),
+               color, parent)
 
 
 def _leyenda_espectro(x: float, y: float, parent) -> None:
@@ -2263,19 +2323,24 @@ def _leyenda_espectro(x: float, y: float, parent) -> None:
            config.COLOR_ATENUADO, parent)
 
 
-def _dibujar_plano(area, fila: dict, color, parent) -> None:
-    """Un plano complejo: el fondo, los dos ejes, el círculo unitario, el del
-    mayor valor singular, los eigenvalores de las dos épocas, y dentro del
-    propio plano el nombre de la red y la época de sus pesos.
+def _dibujar_plano(area, espectro_de, lleno: bool, color, etiqueta: str,
+                   rotulo_epoca: str, parent) -> None:
+    """Un plano complejo con los eigenvalores de UNA época: el fondo, los dos
+    ejes, el círculo unitario, el del mayor valor singular, los eigenvalores y,
+    dentro del propio plano, el nombre de la red y de qué época son sus pesos.
 
     El orden importa. Los círculos primero y los puntos después, para que un
     eigenvalor que caiga sobre una línea se vea encima de ella; y las cuentas de
     los cúmulos las últimas, cuando ya se sabe dónde está cada punto, porque una
     cuenta no puede taparlos.
 
+    `lleno` dice si los puntos van llenos o huecos, que es lo que distingue el
+    plano de la época cero del de la actual, y lo dice la leyenda.
+
     El nombre y la época van dentro, en las dos esquinas de la izquierda. Ahí no
     hay nada que tapar: el círculo unitario no llega a las esquinas, y el
-    nombre pegado a su propio plano se lee sin contar de izquierda a derecha."""
+    nombre pegado a su propio plano se lee sin contar de izquierda a
+    derecha (D74)."""
     cx, cy, escala = visual.centro_y_escala(area, config.RADIO_PLANO_ESPECTRO)
     dpg.draw_rectangle((area.x0, area.y0), (area.x1, area.y1),
                        color=config.COLOR_FONDO_GRAFICA,
@@ -2287,33 +2352,26 @@ def _dibujar_plano(area, fila: dict, color, parent) -> None:
     dpg.draw_circle((cx, cy), escala, color=config.COLOR_CIRCULO_UNITARIO,
                     thickness=config.GROSOR_CIRCULO_UNITARIO, parent=parent)
 
-    actual = fila["actual"]
-    inicial = fila["inicial"]
-    if actual is not None:
-        _circulo_singular(area, cx, cy, escala, actual["mayor_singular"],
-                          color, parent)
-
-    # Los dos cúmulos se calculan antes de dibujar nada para que las cuentas
-    # puedan esquivar los puntos de las DOS épocas, y no solo los de la suya.
-    radio = visual.radio_del_punto(area)
-    cumulos = {}
-    for lleno, espectro_de in ((False, inicial), (True, actual)):
-        cumulos[lleno] = (visual.cumulos_del_plano(
+    if espectro_de is not None:
+        _circulo_singular(area, cx, cy, escala,
+                          espectro_de["mayor_singular"], color, parent)
+        radio = visual.radio_del_punto(area)
+        cumulos = visual.cumulos_del_plano(
             espectro_de["eigenvalores"], area, config.RADIO_PLANO_ESPECTRO,
-            radio) if espectro_de is not None else ())
-    for lleno in (False, True):
-        _puntos_del_plano(area, cumulos[lleno], radio, color, lleno, parent)
-    _cuentas_de_los_cumulos(area, cumulos, radio, color, parent)
+            radio)
+        _puntos_del_plano(area, cumulos, radio, color, lleno, parent)
+        # Las cuentas se piden con el cúmulo en el hueco que le toca por su
+        # relleno y el otro vacío: `visual.rotulos_de_las_cuentas` esquiva los
+        # puntos de los dos, y aquí solo hay una época por plano.
+        _cuentas_de_los_cumulos(
+            area, {False: cumulos if not lleno else (),
+                   True: cumulos if lleno else ()}, radio, color, parent)
 
     _marco_vista(area, parent)
-    if fila["epoca"] is not None:
-        color_nombre = (config.COLOR_DIVERGENTE if fila["divergio"]
-                        else color)
-        _texto(area.x0 + 4, area.y0 + 2, fila["etiqueta"], color_nombre,
-               parent)
-        _texto(area.x0 + 4, area.y1 - config.ALTO_LINEA_ROTULO - 2,
-               config.TEXTO_EPOCA_PESOS.format(epoca=fila["epoca"]),
-               config.COLOR_ATENUADO, parent)
+    if etiqueta:
+        _texto(area.x0 + 4, area.y0 + 2, etiqueta, color, parent)
+    _texto(area.x0 + 4, area.y1 - config.ALTO_LINEA_ROTULO - 2, rotulo_epoca,
+           config.COLOR_ATENUADO, parent)
 
 
 def _circulo_singular(area, cx: float, cy: float, escala: float,
@@ -2405,12 +2463,11 @@ def al_redimensionar(ancho: int, alto: int) -> None:
     dpg.configure_item(config.TAG_PANEL4, width=g["ancho_der"],
                        height=g["alto_inf"])
     dpg.configure_item("cw_aviso", width=g["ancho_der"] - 20)
-    # Dónde parte la línea cada texto que se ajusta al ancho de su panel. Se
-    # pone aquí y no al construirlo porque depende del ancho de la ventana, y
-    # ese ancho cambia mientras el programa corre.
-    dpg.configure_item("txt_estado",
-                       wrap=g["ancho_der"] - config.MARGEN_TEXTO_PANEL)
-    # La línea de la muestra no se ajusta con `wrap` sino partiéndola entre sus
-    # partes, así que lo que cambia aquí es el ancho con que se parte.
-    global _ancho_texto_muestra
+    # Dónde parte cada línea que se ajusta al ancho de su panel. Ninguna de las
+    # dos usa el ajuste de Dear PyGui, que corta por donde le toca el píxel:
+    # las dos se parten entre sus partes, y lo que cambia aquí es el ancho con
+    # que se parten. Se pone aquí y no al construirlas porque depende del ancho
+    # de la ventana, y ese ancho cambia mientras el programa corre.
+    global _ancho_texto_estado, _ancho_texto_muestra
+    _ancho_texto_estado = g["ancho_der"] - config.MARGEN_TEXTO_PANEL
     _ancho_texto_muestra = g["ancho_izq"] - config.MARGEN_TEXTO_PANEL

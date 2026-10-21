@@ -168,6 +168,21 @@ def compuertas_gru(red: modelos.RedRecurrente,
             "actualizacion": torch.stack(actualizaciones).cpu()}
 
 
+def compuertas_de(red: modelos.RedRecurrente, entrada: torch.Tensor):
+    """Las compuertas de la celda que sea, o `None` si esa celda no tiene.
+
+    Existe para que el hilo visual no tenga que saber qué compuertas lleva cada
+    celda: pide las de la red seleccionada y dibuja las que vengan, con el
+    nombre que cada clave tiene en `config.ETIQUETAS_COMPUERTA`. La RNN simple
+    no tiene ninguna, y entonces la vista de las compuertas no existe para
+    ella, que no es un error."""
+    if red.tipo == modelos.TIPO_LSTM:
+        return compuertas_lstm(red, entrada)
+    if red.tipo == modelos.TIPO_GRU:
+        return compuertas_gru(red, entrada)
+    return None
+
+
 def prediccion(red: modelos.RedRecurrente, entrada: torch.Tensor) -> float:
     """Lo que la red predice para una muestra, como un solo número.
 

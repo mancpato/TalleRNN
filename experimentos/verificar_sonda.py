@@ -1,9 +1,10 @@
 """
 experimentos/verificar_sonda.py — TalleRNN
-Arnés de la subtarea §1.4: comprueba que la sonda mide de verdad el gradiente
-respecto a cada estado intermedio, que el paso de la LSTM escrito con las
-compuertas a la vista calcula lo mismo que `nn.LSTM`, y que recorrer la
-secuencia paso a paso coincide con la capa completa.
+Arnés de la sonda del gradiente: comprueba que mide de verdad el gradiente
+respecto a cada estado intermedio en las tres celdas —RNN simple, GRU y LSTM—,
+que el paso de la LSTM escrito con las compuertas a la vista calcula lo mismo
+que `nn.LSTM`, y que recorrer la secuencia paso a paso coincide con la capa
+completa.
 
 Se corre desde la raíz del repositorio, con el entorno activado:
 
@@ -150,7 +151,11 @@ def _gradiente_numerico(red, entrada, objetivo, problema: str, t: int,
     muestras, unidades = base.oculto[t].shape
     numerico = torch.zeros(muestras, unidades, dtype=torch.float64)
     comparables = torch.ones(muestras, unidades, dtype=torch.bool)
-    hay_codo = red.tipo == modelos.TIPO_IRNN
+    # Se pregunta por la activación de la capa y no por el tipo de celda: con
+    # el módulo Activación habrá RNN simples con ReLU, y entonces esto tiene que
+    # seguir valiendo. Hoy ninguna celda del programa la lleva, así que no se
+    # excluye ninguna componente.
+    hay_codo = getattr(red.recurrente, "nonlinearity", "") == "relu"
 
     for j in range(unidades):
         perdidas, patrones = [], []
@@ -208,8 +213,9 @@ def verificar_contra_diferencias_finitas() -> bool:
     print(f"  (T={PASOS_PRUEBA}, {MUESTRAS_PRUEBA} muestras, doble precisión, "
           f"perturbación {PERTURBACION:g})")
     bien = True
-    casos = (("suma", modelos.TIPO_RNN), ("suma", modelos.TIPO_LSTM),
-             ("suma", modelos.TIPO_IRNN), ("texto", modelos.TIPO_LSTM))
+    casos = (("suma", modelos.TIPO_RNN), ("suma", modelos.TIPO_GRU),
+             ("suma", modelos.TIPO_LSTM), ("texto", modelos.TIPO_GRU),
+             ("texto", modelos.TIPO_LSTM))
 
     for problema, tipo in casos:
         red, entrada, objetivo = _caso(problema, tipo)
@@ -337,8 +343,9 @@ def verificar_recorrido() -> bool:
     print(f"  (precisión simple, tolerancia {TOLERANCIA_RECORRIDO:g})")
     bien = True
     for problema, perilla, tipo in (("suma", 50, modelos.TIPO_RNN),
+                                    ("suma", 50, modelos.TIPO_GRU),
                                     ("suma", 50, modelos.TIPO_LSTM),
-                                    ("suma", 50, modelos.TIPO_IRNN),
+                                    ("texto", 25, modelos.TIPO_GRU),
                                     ("texto", 25, modelos.TIPO_LSTM)):
         if problema == "suma":
             d = datos.cargar_suma(SEMILLA, perilla)
@@ -376,26 +383,28 @@ def verificar_recorrido() -> bool:
 
 
 def medir_tiempos() -> None:
-    print("\nTiempos en CPU, módulo Celda (solo se reportan, para §2.5)")
+    print("\nTiempos en CPU, módulo Celda (solo se reportan)")
     for problema, perilla in (("suma", 200), ("texto", 100)):
-        par = ent.crear_par(problema, perilla, config.MODULO_CELDA, SEMILLA,
-                            epocas=1)
+        enj = ent.crear_enjambre(problema, perilla, config.MODULO_CELDA,
+                                 SEMILLA, epocas=1,
+                                 dispositivo=config.DISPOSITIVO_CPU)
         inicio = time.perf_counter()
-        sonda.sondear_par(par, 0)
+        sonda.sondear_enjambre(enj, 0)
         tiempo_sonda = time.perf_counter() - inicio
 
         inicio = time.perf_counter()
-        ent.avanzar_epoca(par)
+        ent.avanzar_epoca(enj)
         tiempo_epoca = time.perf_counter() - inicio
 
-        print(f"  {problema}, perilla {perilla}: sonda de las dos redes "
-              f"{tiempo_sonda:.3f} s, una época {tiempo_epoca:.3f} s "
+        print(f"  {problema}, perilla {perilla}: sonda de las "
+              f"{len(enj.redes)} redes {tiempo_sonda:.3f} s, una época "
+              f"{tiempo_epoca:.3f} s "
               f"({100 * tiempo_sonda / tiempo_epoca:.1f} % de la época)")
 
 
 def main() -> int:
     print("=" * 72)
-    print("verificar_sonda.py — la sonda del gradiente de §1.4")
+    print("verificar_sonda.py — la sonda del gradiente")
     print("=" * 72)
     bien = verificar_contra_diferencias_finitas()
     bien &= verificar_paso_lstm()

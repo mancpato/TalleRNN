@@ -1,37 +1,37 @@
 """
 entrenamiento.py — TalleRNN
-El bucle del par: dos redes que entrenan con los mismos datos y el mismo orden
-de lotes, y que difieren en una sola cosa según el módulo. Sin hilos, sin
-interfaz y sin `dpg`: funciones que avanzan una época cuando se las llama.
+El bucle del enjambre: N redes que entrenan con los mismos datos y el mismo
+orden de lotes, y que difieren en el valor de un solo hiperparámetro. Sin
+hilos, sin interfaz y sin `dpg`: funciones que avanzan una época cuando se las
+llama.
 
-Quién las llama. El hilo de entrenamiento de la Etapa 3 y el arnés de consola
-de §1.5. De ahí que no haya bucle propio: quien llama decide cuándo avanzar,
+Quién las llama. El hilo de entrenamiento de `app.py` y los arneses de
+consola. De ahí que no haya bucle propio: quien llama decide cuándo avanzar,
 cuándo parar y qué hacer con lo que devuelve, y así la misma lógica sirve a la
 consola y a la interfaz sin duplicarse.
 
 Qué garantiza la semilla. La permutación de cada época sale de la terna
 (semilla, perilla, época), así que repetir semilla y perilla repite la corrida
-completa, orden de lotes incluido. Eso elimina la diferencia por orden de lotes
-que en TalleCNN llegó a algo más de un punto porcentual entre modelos idénticos
-(spec §7). Lo que la semilla no garantiza es que las dos redes partan del mismo
-punto: cuando son de tipos distintos, cada una consume el azar a su manera.
+completa, orden de lotes incluido, y todas las redes ven las mismas muestras en
+el mismo orden (spec §9.1). Lo que la semilla no garantiza es que dos redes de
+celdas distintas partan del mismo punto: cada una consume el azar a su manera.
+Lo que sí se iguala es lo que el valor del módulo no cambia, y eso lo hace
+`enjambre.py` cargando la capa de salida de la base en todas (D88).
 
-Cómo se igualan los puntos de partida, donde tiene sentido. En el módulo
-Recorte las dos redes son la misma arquitectura y parten de pesos idénticos: lo
-único que difiere es que una recorta el gradiente y la otra no. En
-Inicialización comparten la capa de salida y la incrustación, y difieren solo en
-la capa recurrente, que es lo que el módulo compara. En Celda no se puede
-igualar nada: una RNN simple de 64 unidades y una LSTM de 32 no tienen pesos que
-se correspondan.
+El tiempo se mide por red y no por época del enjambre. El panel de resumen lo
+da por red (spec §8.6) porque es consecuencia de su valor, igual que el número
+de parámetros: una LSTM de 64 unidades cuesta más por época que una RNN simple
+de 64, y eso es parte de lo que el módulo Celda enseña. Reemplaza a D71, que lo
+escribía una vez para el par porque el bucle no cronometraba por dentro.
 
-La norma del gradiente se mide antes del recorte. Si se midiera después, la
-curva de la red que recorta sería plana por construcción y el módulo Recorte no
-enseñaría nada: lo que el alumno tiene que ver es que el gradiente crece y que
-el recorte lo frena.
+Sin recorte del gradiente, sin decaimiento de pesos y sin apagado de unidades
+(spec §3.2). La norma del gradiente respecto a todos los parámetros se mide
+igual, porque es lo que la gráfica de abajo del panel de curvas dibuja.
 """
 
 import math
 import statistics
+import time
 from dataclasses import dataclass, field
 
 import torch
@@ -39,58 +39,34 @@ from torch import nn
 
 import config
 import datos
+import enjambre as gen
 import modelos
-
-
-# ── Qué cambia entre las dos redes, por módulo ───────────────────────────────
-# Para cada módulo: el tipo de celda de cada red, su etiqueta para la pantalla,
-# y cuál de las dos recorta el gradiente. En Inicialización recortan las dos con
-# el mismo umbral, porque la IRNN es inestable en las primeras épocas sin
-# recorte y, si solo una lo llevara, las redes diferirían en dos cosas
-# (spec §3.2).
-_RECETAS = {
-    config.MODULO_CELDA: {
-        "tipos": (modelos.TIPO_RNN, modelos.TIPO_LSTM),
-        "etiquetas": ("RNN simple", "LSTM"),
-        "recortan": (False, False),
-        # Ninguna de las dos recorta, así que este umbral no se usa nunca; está
-        # para que las tres recetas tengan los mismos campos.
-        "umbral": config.UMBRAL_RECORTE,
-    },
-    config.MODULO_INICIALIZACION: {
-        "tipos": (modelos.TIPO_RNN, modelos.TIPO_IRNN),
-        "etiquetas": ("RNN por defecto", "IRNN"),
-        "recortan": (True, True),
-        "umbral": config.UMBRAL_RECORTE_INICIALIZACION,
-    },
-    config.MODULO_RECORTE: {
-        "tipos": (modelos.TIPO_RNN, modelos.TIPO_RNN),
-        "etiquetas": ("sin recorte", "con recorte"),
-        "recortan": (False, True),
-        "umbral": config.UMBRAL_RECORTE,
-    },
-}
 
 
 @dataclass
 class EstadoRed:
-    """Una de las dos redes, con lo que hace falta para avanzarla y para
+    """Una red del enjambre, con lo que hace falta para avanzarla y para
     dibujarla.
+
+    `variante` es su índice en la tabla completa de su módulo y de ahí salen su
+    etiqueta y su color; `indice` es su posición en el enjambre, que es como el
+    resto del programa la nombra (ver la cabecera de `enjambre.py`).
 
     `copias` lleva una copia de los pesos por cada época completada, más la de
     antes de entrenar, que es la época cero del mapa de gradiente. Son copias
     desprendidas del grafo y clonadas, así que la red puede seguir entrenando
     sin tocarlas: es lo que el hilo visual recibe para reconstruir la red y
-    calcular la sonda mientras el entrenamiento sigue (D1 del proyecto).
+    calcular la sonda mientras el entrenamiento sigue.
 
     No se guarda la copia de la época en que la red divergió: con pesos que no
     son finitos la sonda no da nada que dibujar, así que la última copia es
-    siempre de una época válida."""
+    siempre de una época válida (D12)."""
+    indice:       int
+    variante:     int
     etiqueta:     str
+    color:        tuple
     red:          modelos.RedRecurrente
     optimizador:  torch.optim.Optimizer
-    recorta:      bool
-    umbral:       float
     estado:       str = config.ESTADO_ACTIVA
     motivo:       str = ""
     historial:    list = field(default_factory=list, repr=False)
@@ -98,12 +74,13 @@ class EstadoRed:
 
 
 @dataclass
-class Par:
-    """Las dos redes de un módulo con sus datos y el estado de la corrida."""
+class Enjambre:
+    """Las redes de un módulo con sus datos y el estado de la corrida."""
     problema:       str
     perilla:        int
     modulo:         str
     semilla:        int
+    seleccion:      tuple
     epocas_max:     int
     redes:          tuple
     linea_base_perdida: float
@@ -125,7 +102,7 @@ def _perdida(problema: str, prediccion: torch.Tensor,
              objetivo: torch.Tensor) -> torch.Tensor:
     """La pérdida de cada problema. En el texto se calcula en todos los pasos,
     así que la predicción llega como (muestras, pasos, vocabulario) y hay que
-    aplanarla; en los otros tres la pérdida es del último paso (spec §7)."""
+    aplanarla; en los otros tres la pérdida es del último paso (spec §5)."""
     if problema in ("suma", "manchas"):
         return nn.functional.mse_loss(prediccion, objetivo)
     if problema == "parentesis":
@@ -174,8 +151,8 @@ def _nombre_metrica(problema: str) -> str:
 
 
 @torch.no_grad()
-def evaluar(par: Par, red: modelos.RedRecurrente,
-             entrada: torch.Tensor, objetivo: torch.Tensor) -> tuple:
+def evaluar(enj: Enjambre, red: modelos.RedRecurrente,
+            entrada: torch.Tensor, objetivo: torch.Tensor) -> tuple:
     """Pérdida y métrica sobre un conjunto, en lotes para no construir de golpe
     la salida de todo el conjunto de prueba del texto, que tiene miles de
     ventanas por tantos símbolos del vocabulario.
@@ -189,25 +166,25 @@ def evaluar(par: Par, red: modelos.RedRecurrente,
         fin = min(inicio + config.TAMANIO_LOTE, n)
         x, y = entrada[inicio:fin], objetivo[inicio:fin]
         prediccion = red(x)
-        suma_perdida += float(_perdida(par.problema, prediccion, y)) * (fin - inicio)
-        if par.problema == "parentesis":
+        suma_perdida += float(_perdida(enj.problema, prediccion, y)) * (fin - inicio)
+        if enj.problema == "parentesis":
             aciertos += int(((prediccion > 0).to(y.dtype) == y).sum())
         total += fin - inicio
     red.train()
 
     perdida = suma_perdida / total
-    if par.problema == "parentesis":
+    if enj.problema == "parentesis":
         metrica = aciertos / total
-    elif par.problema == "manchas":
-        metrica = perdida / par.datos_problema.varianza_referencia
-    elif par.problema == "texto":
+    elif enj.problema == "manchas":
+        metrica = perdida / enj.datos_problema.varianza_referencia
+    elif enj.problema == "texto":
         metrica = perdida / math.log(2.0)
     else:
         metrica = perdida
     return perdida, metrica
 
 
-# ── Construcción del par ─────────────────────────────────────────────────────
+# ── Construcción del enjambre ────────────────────────────────────────────────
 
 def _cargar_datos(problema: str, perilla: int, semilla: int):
     if problema == "suma":
@@ -221,7 +198,7 @@ def _cargar_datos(problema: str, perilla: int, semilla: int):
     raise ValueError(f"problema desconocido: {problema!r}")
 
 
-def _copiar_pesos(red: nn.Module) -> dict:
+def copiar_pesos(red: nn.Module) -> dict:
     """Una copia de los pesos independiente de la red: cada tensor desprendido
     del grafo y clonado. Sin el clon, el diccionario compartiría memoria con la
     red y el siguiente paso del optimizador lo cambiaría por debajo."""
@@ -229,27 +206,22 @@ def _copiar_pesos(red: nn.Module) -> dict:
             for nombre, tensor in red.state_dict().items()}
 
 
-def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
-              epocas: int = 0, tasas_sgd=None, umbral_recorte: float = 0.0,
-              dispositivo: str = config.DISPOSITIVO_POR_OMISION) -> Par:
-    """Arma las dos redes de un módulo con sus datos y sus optimizadores.
+def crear_enjambre(problema: str, perilla: int, modulo: str, semilla: int,
+                   seleccion=None, epocas: int = 0,
+                   dispositivo: str = config.DISPOSITIVO_POR_OMISION) -> Enjambre:
+    """Arma las redes de un módulo con sus datos y sus optimizadores.
 
-    `epocas`, `tasas_sgd` y `umbral_recorte` existen para los arneses, que
-    necesitan forzar condiciones que no se dan con los valores de `config`: dos
-    épocas en lugar de cuarenta, un umbral tan alto que nunca actúe, o una tasa
-    absurda en una sola de las dos redes. Con sus valores por defecto se usan
-    los de `config`.
+    `seleccion` es la tupla de casillas del módulo, una por valor; con `None` se
+    usan las de `enjambre.seleccion_defecto`. `epocas` existe para los arneses,
+    que necesitan dos épocas en lugar de sesenta; con su valor por omisión se
+    usan las de `config`.
 
-    Sembrar aquí es lo que hace reproducible el punto de partida: construir una
-    red consume números aleatorios del estado global de PyTorch. La siembra va
-    en la CPU y las redes se mueven después, para que los pesos iniciales sean
-    los mismos en los dos dispositivos.
-
-    `dispositivo` es "cpu" por omisión. Con la GPU el entrenamiento es el mismo
-    salvo en una cosa que no se puede evitar: cuDNN elige entre varias
-    implementaciones de la capa recurrente y sus sumas no van en el mismo orden,
-    así que dos corridas con la misma semilla pueden diferir en los últimos
-    dígitos (spec §7)."""
+    Las redes se construyen en la CPU y se mueven después, para que los pesos
+    iniciales sean los mismos en los dos dispositivos. Con la GPU el
+    entrenamiento es el mismo salvo en una cosa que no se puede evitar: cuDNN
+    elige entre varias implementaciones de la capa recurrente y sus sumas no van
+    en el mismo orden, así que dos corridas con la misma semilla pueden diferir
+    en los últimos dígitos (spec §9.3)."""
     if modulo not in config.MODULOS:
         raise ValueError(f"módulo desconocido: {modulo!r}; los que hay son "
                          f"{config.MODULOS}")
@@ -257,46 +229,26 @@ def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
         raise ValueError(
             f"la perilla {perilla} no es de las del control de {problema!r}: "
             f"{config.PERILLAS.get(problema)}")
+    if seleccion is None:
+        seleccion = gen.seleccion_defecto(modulo, dispositivo)
 
-    receta = _RECETAS[modulo]
     d = datos.mover(_cargar_datos(problema, perilla, semilla), dispositivo)
     vocabulario = len(d.vocabulario) if problema == "texto" else 0
-    # El umbral lo fija el módulo y no una constante única: el de Recorte es
-    # provisional y se recalibrará al revisar ese módulo, mientras que el de
-    # Inicialización es parte de un montaje ya medido (D73).
-    umbral = umbral_recorte if umbral_recorte else receta["umbral"]
 
-    if tasas_sgd is None:
-        tasas = (config.TASA_SGD_RECORTE, config.TASA_SGD_RECORTE)
-    elif isinstance(tasas_sgd, (int, float)):
-        tasas = (float(tasas_sgd), float(tasas_sgd))
-    else:
-        tasas = tuple(float(t) for t in tasas_sgd)
-        if len(tasas) != 2:
-            raise ValueError(f"tasas_sgd debe traer dos valores; llegó {tasas_sgd!r}")
-
-    torch.manual_seed(semilla)
     redes = []
-    for indice in (0, 1):
-        red = modelos.construir(problema, receta["tipos"][indice],
-                                vocabulario).to(dispositivo)
-        if modulo == config.MODULO_RECORTE:
-            optimizador = torch.optim.SGD(red.parameters(), lr=tasas[indice])
-        else:
-            optimizador = torch.optim.Adam(red.parameters(), lr=config.TASA_ADAM)
+    for ficha in gen.generar(problema, modulo, semilla, seleccion,
+                             dispositivo, vocabulario):
+        red = ficha["red"]
         redes.append(EstadoRed(
-            etiqueta=receta["etiquetas"][indice], red=red,
-            optimizador=optimizador, recorta=receta["recortan"][indice],
-            umbral=umbral))
+            indice=ficha["indice"], variante=ficha["variante"],
+            etiqueta=ficha["etiqueta"], color=ficha["color"], red=red,
+            optimizador=torch.optim.Adam(red.parameters(),
+                                         lr=config.TASA_ADAM),
+            copias=[copiar_pesos(red)]))
 
-    _igualar_punto_de_partida(modulo, redes)
-
-    for estado in redes:
-        estado.copias.append(_copiar_pesos(estado.red))
-
-    par = Par(
+    enj = Enjambre(
         problema=problema, perilla=perilla, modulo=modulo, semilla=semilla,
-        dispositivo=dispositivo,
+        seleccion=tuple(seleccion), dispositivo=dispositivo,
         epocas_max=epocas if epocas else config.EPOCAS[problema],
         redes=tuple(redes),
         linea_base_perdida=_linea_base_en_unidades_de_la_perdida(problema, d),
@@ -306,64 +258,43 @@ def crear_par(problema: str, perilla: int, modulo: str, semilla: int,
         entrada_prueba=d.entrada_prueba, objetivo_prueba=d.objetivo_prueba)
 
     if problema != "texto":
-        par.entrada_entrenamiento = d.entrada_entrenamiento
-        par.objetivo_entrenamiento = d.objetivo_entrenamiento
+        enj.entrada_entrenamiento = d.entrada_entrenamiento
+        enj.objetivo_entrenamiento = d.objetivo_entrenamiento
     if problema == "parentesis":
         # El conjunto del doble de longitud se construye una vez y se evalúa en
         # cada época: es la lección de que la red no aprendió la regla, sino
-        # algo que funciona hasta la longitud que vio (spec §4.2).
-        par.datos_doble = datos.mover(
+        # algo que funciona hasta la longitud que vio (spec §5.2).
+        enj.datos_doble = datos.mover(
             datos.cargar_parentesis(semilla, 2 * perilla), dispositivo)
-    return par
-
-
-def _igualar_punto_de_partida(modulo: str, redes: list) -> None:
-    """Copia de la red A a la red B lo que el módulo exige que sea idéntico.
-
-    En Recorte, todo: las dos redes son la misma arquitectura y la única
-    diferencia tiene que ser el recorte. Si partieran de pesos distintos, parte
-    de lo que el alumno viera sería la diferencia entre dos inicializaciones.
-
-    En Inicialización, la capa de salida y la incrustación: así las dos redes
-    difieren solo en la capa recurrente, que es lo que el módulo compara. Los
-    pesos de entrada no se copian, porque la gaussiana estrecha de la IRNN es
-    parte de lo que la define (D8, y la decisión de esta subtarea).
-
-    En Celda no se copia nada: una RNN simple de 64 unidades y una LSTM de 32 no
-    tienen pesos que se correspondan."""
-    a, b = redes
-    if modulo == config.MODULO_RECORTE:
-        b.red.load_state_dict(a.red.state_dict())
-    elif modulo == config.MODULO_INICIALIZACION:
-        b.red.salida.load_state_dict(a.red.salida.state_dict())
-        if a.red.incrustacion is not None:
-            b.red.incrustacion.load_state_dict(a.red.incrustacion.state_dict())
+    return enj
 
 
 # ── Avanzar una época ────────────────────────────────────────────────────────
 
-def terminado(par: Par) -> bool:
-    """El par terminó cuando ninguna de las dos redes sigue activa."""
-    return all(e.estado != config.ESTADO_ACTIVA for e in par.redes)
+def terminado(enj: Enjambre) -> bool:
+    """La corrida terminó cuando ninguna red sigue activa, porque agotaron sus
+    épocas o porque divergieron (spec §8.8)."""
+    return all(e.estado != config.ESTADO_ACTIVA for e in enj.redes)
 
 
-def _datos_de_epoca(par: Par) -> tuple:
-    """Los datos de entrenamiento de esta época, compartidos por las dos redes.
+def _datos_de_epoca(enj: Enjambre) -> tuple:
+    """Los datos de entrenamiento de esta época, compartidos por todas las
+    redes.
 
     En el texto se muestrean diez mil ventanas nuevas cada época, así que la red
-    recorre todo el corpus a lo largo de las épocas sin que el tope limite lo
-    que ve (spec §4.4). En los otros tres problemas el conjunto es fijo y lo
-    único que cambia por época es el orden."""
-    if par.problema == "texto":
-        g = datos.generador_texto(par.semilla, par.perilla, par.epoca)
-        return par.datos_problema.muestrear_entrenamiento(g)
-    return par.entrada_entrenamiento, par.objetivo_entrenamiento
+    recorre todo el corpus a lo largo de las épocas (spec §5.4). En los otros
+    tres problemas el conjunto es fijo y lo único que cambia por época es el
+    orden."""
+    if enj.problema == "texto":
+        g = datos.generador_texto(enj.semilla, enj.perilla, enj.epoca)
+        return enj.datos_problema.muestrear_entrenamiento(g)
+    return enj.entrada_entrenamiento, enj.objetivo_entrenamiento
 
 
 def _norma_gradiente(red: nn.Module) -> float:
-    """Norma del gradiente respecto a todos los parámetros, antes de cualquier
-    recorte. Se calcula aquí y no se toma del valor que devuelve el recorte,
-    para que el número sea el mismo en las redes que recortan y en las que no."""
+    """Norma del gradiente respecto a todos los parámetros. Se calcula aquí y
+    no se toma de ninguna otra parte, para que el número sea el mismo en todas
+    las redes."""
     total = 0.0
     for p in red.parameters():
         if p.grad is not None:
@@ -371,14 +302,20 @@ def _norma_gradiente(red: nn.Module) -> float:
     return math.sqrt(total)
 
 
-def _entrenar_una_epoca(par: Par, estado: EstadoRed, entrada: torch.Tensor,
+def _entrenar_una_epoca(enj: Enjambre, estado: EstadoRed, entrada: torch.Tensor,
                         objetivo: torch.Tensor, orden: torch.Tensor) -> dict:
     """Una época de una red, en el orden de lotes que se le pasa. Devuelve las
     cifras de la época: la pérdida media de entrenamiento, la pérdida y la
-    métrica de prueba, y la mediana sobre los lotes de la norma del gradiente.
+    métrica de prueba, la mediana sobre los lotes de la norma del gradiente y
+    los segundos que costó.
 
     La mediana y no la media, porque un solo lote con el gradiente explotado
-    arrastraría la media y la curva diría que explotó toda la época."""
+    arrastraría la media y la curva diría que explotó toda la época.
+
+    El cronómetro incluye la evaluación sobre el conjunto de prueba, como en
+    TalleCNN: es una pasada más por época y por red, y "tiempo por época" tiene
+    que decir lo que la época cuesta de verdad."""
+    inicio_reloj = time.perf_counter()
     estado.red.train()
     normas, suma_perdida, total = [], 0.0, 0
 
@@ -387,35 +324,34 @@ def _entrenar_una_epoca(par: Par, estado: EstadoRed, entrada: torch.Tensor,
         x, y = entrada[indices], objetivo[indices]
 
         estado.optimizador.zero_grad(set_to_none=True)
-        perdida = _perdida(par.problema, estado.red(x), y)
+        perdida = _perdida(enj.problema, estado.red(x), y)
         perdida.backward()
         normas.append(_norma_gradiente(estado.red))
-        if estado.recorta:
-            nn.utils.clip_grad_norm_(estado.red.parameters(), estado.umbral)
         estado.optimizador.step()
 
         suma_perdida += float(perdida) * indices.numel()
         total += indices.numel()
 
-    perdida_prueba, metrica = evaluar(par, estado.red,
-                                       par.entrada_prueba, par.objetivo_prueba)
+    perdida_prueba, metrica = evaluar(enj, estado.red,
+                                      enj.entrada_prueba, enj.objetivo_prueba)
     cifras = {
-        "epoca": par.epoca,
+        "epoca": enj.epoca,
         "perdida_entrenamiento": suma_perdida / total,
         "perdida_prueba": perdida_prueba,
         "metrica_prueba": metrica,
         "norma_gradiente": statistics.median(normas),
     }
-    if par.problema == "parentesis":
+    if enj.problema == "parentesis":
         _, cifras["acierto_doble"] = evaluar(
-            par, estado.red, par.datos_doble.entrada_prueba,
-            par.datos_doble.objetivo_prueba)
+            enj, estado.red, enj.datos_doble.entrada_prueba,
+            enj.datos_doble.objetivo_prueba)
+    cifras["segundos"] = time.perf_counter() - inicio_reloj
     return cifras
 
 
-def _verificar_divergencia(par: Par, estado: EstadoRed) -> str:
+def _verificar_divergencia(enj: Enjambre, estado: EstadoRed) -> str:
     """Decide si la red divergió y por qué, con los tres criterios de la
-    especificación (§7). Devuelve el motivo, o la cadena vacía si sigue sana.
+    especificación (§9.2). Devuelve el motivo, o la cadena vacía si sigue sana.
 
     El orden importa. La pérdida no finita va primero porque es lo más barato y
     porque con una pérdida que es NaN cualquier comparación devuelve falso: si
@@ -430,12 +366,11 @@ def _verificar_divergencia(par: Par, estado: EstadoRed) -> str:
     El de razón pide ADEMÁS que la pérdida nueva quede por encima de la línea
     base del problema, y eso es lo que corrige D56. Sin esa condición, una red
     que ya resolvió el problema y rebota se marcaba como divergente: en el
-    barrido de la suma, ocho de diez IRNN con T=25 se marcaron al pasar de 1e-4
-    a 1e-3, con la pérdida de prueba por debajo de 0.01, es decir después de
-    aprender. Una red que salta pero sigue por debajo de la línea base está
-    rebotando, no divergiendo, y marcarla la deja en rojo y sin entrenar en un
-    panel donde de hecho había ganado. El umbral de pérdida mínima no basta:
-    con él, el salto de 1e-4 a 1e-3 pasaba igual."""
+    barrido de la suma, ocho de diez redes con T=25 se marcaron al pasar de 1e-4
+    a 1e-3, es decir después de aprender. Una red que salta pero sigue por
+    debajo de la línea base está rebotando, no divergiendo, y marcarla la deja
+    en rojo y sin entrenar en un panel donde de hecho había ganado. El umbral de
+    pérdida mínima no basta: con él, el salto de 1e-4 a 1e-3 pasaba igual."""
     historial = estado.historial
     if not historial:
         return ""
@@ -445,48 +380,49 @@ def _verificar_divergencia(par: Par, estado: EstadoRed) -> str:
         return "pérdida no finita"
     if any(not torch.isfinite(p).all() for p in estado.red.parameters()):
         return "pesos no finitos"
-    if perdida > config.FACTOR_DIVERGENCIA_BASE * par.linea_base_perdida:
+    if perdida > config.FACTOR_DIVERGENCIA_BASE * enj.linea_base_perdida:
         return "pérdida muy por encima de la línea base"
     if len(historial) >= 2:
         anterior = historial[-2]["perdida_entrenamiento"]
         if (perdida > anterior * config.FACTOR_DIVERGENCIA_RATIO
                 and perdida > config.PERDIDA_MINIMA_RATIO
-                and perdida > par.linea_base_perdida):
+                and perdida > enj.linea_base_perdida):
             return "la pérdida se multiplicó de una época a la siguiente"
     return ""
 
 
-def avanzar_epoca(par: Par) -> list:
+def avanzar_epoca(enj: Enjambre) -> list:
     """Avanza una época las redes que siguen activas y devuelve sus cifras, una
     por red que completó la época.
 
-    Las dos redes reciben los mismos datos y el mismo orden de lotes. Cuando una
-    diverge deja de entrenar y la otra sigue: en las llamadas siguientes se
-    salta sin error, así que quien llama no tiene que llevar la cuenta."""
-    if terminado(par):
+    Todas las redes reciben los mismos datos y el mismo orden de lotes. Cuando
+    una diverge deja de entrenar y las demás siguen: en las llamadas siguientes
+    se salta sin error, así que quien llama no tiene que llevar la cuenta
+    (spec §9.2)."""
+    if terminado(enj):
         return []
 
-    par.epoca += 1
-    entrada, objetivo = _datos_de_epoca(par)
-    g = datos.generador(par.semilla, par.perilla, f"orden/{par.epoca}")
+    enj.epoca += 1
+    entrada, objetivo = _datos_de_epoca(enj)
+    g = datos.generador(enj.semilla, enj.perilla, f"orden/{enj.epoca}")
     # El orden se sortea en la CPU y se mueve: así la misma semilla da la misma
     # permutación en los dos dispositivos.
-    orden = torch.randperm(entrada.shape[0], generator=g).to(par.dispositivo)
+    orden = torch.randperm(entrada.shape[0], generator=g).to(enj.dispositivo)
 
     cifras_epoca = []
-    for estado in par.redes:
+    for estado in enj.redes:
         if estado.estado != config.ESTADO_ACTIVA:
             continue
-        cifras = _entrenar_una_epoca(par, estado, entrada, objetivo, orden)
+        cifras = _entrenar_una_epoca(enj, estado, entrada, objetivo, orden)
         estado.historial.append(cifras)
         cifras_epoca.append(cifras)
 
-        motivo = _verificar_divergencia(par, estado)
+        motivo = _verificar_divergencia(enj, estado)
         if motivo:
             estado.estado = config.ESTADO_DIVERGENTE
             estado.motivo = motivo
             continue
-        estado.copias.append(_copiar_pesos(estado.red))
-        if par.epoca >= par.epocas_max:
+        estado.copias.append(copiar_pesos(estado.red))
+        if enj.epoca >= enj.epocas_max:
             estado.estado = config.ESTADO_TERMINADA
     return cifras_epoca

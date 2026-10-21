@@ -46,18 +46,17 @@ PERILLAS = {
 }
 
 # ── Tamaños de las redes ─────────────────────────────────────────────────────
-# La RNN simple lleva 64 unidades en todos los módulos y problemas. La LSTM se
-# ajusta para que el total de parámetros de las dos casi coincida, y así la
-# ventaja de la LSTM no se pueda atribuir a su tamaño (spec §3.1): con 32
-# unidades en los tres problemas de entrada pequeña, y con 36 en el texto,
-# donde la incrustación y la capa de salida pesan mucho más.
-UNIDADES_RNN = 64
-UNIDADES_LSTM = {
-    "suma":       32,
-    "parentesis": 32,
-    "manchas":    32,
-    "texto":      36,
-}
+# Todas las celdas llevan las mismas unidades, en todos los módulos y en todos
+# los problemas: son las de la red base (spec §3.1). El número de parámetros de
+# una GRU o de una LSTM de 64 unidades es mayor que el de una RNN simple de 64,
+# y eso no cuenta como segunda diferencia: es consecuencia de la celda y se
+# muestra en el panel de resumen (D87). La objeción de que una celda gana por
+# tener más parámetros la responde el módulo Unidades.
+#
+# Reemplaza a los tamaños de D6, donde la LSTM llevaba 32 unidades en la suma,
+# los paréntesis y las manchas y 36 en el texto para que el conteo de
+# parámetros de las dos casi coincidiera.
+UNIDADES_BASE = 64
 
 # Dimensión de la entrada de la capa recurrente. En la suma y los paréntesis
 # son dos canales; en las manchas, el valor del mes. En el texto la entrada de
@@ -79,14 +78,8 @@ DIM_SALIDA = {
     "manchas":    1,
 }
 
-# La incrustación del texto es igual en las dos redes (spec §4.4).
+# La incrustación del texto se copia de la base en todas las redes (D88).
 DIM_INCRUSTACION = 16
-
-# Desviación estándar de los pesos de entrada de la IRNN. Es el valor del
-# artículo que la define, Le, Jaitly y Hinton (2015, arXiv:1504.00941): la
-# matriz recurrente es la identidad, los sesgos son cero y los pesos no
-# recurrentes salen de una gaussiana de media cero y esta desviación.
-DESVIACION_ENTRADA_IRNN = 0.001
 
 # Problemas cuya pérdida se calcula en todos los pasos y no solo al final de la
 # secuencia (spec §7). Solo el texto.
@@ -109,47 +102,41 @@ DISPOSITIVO_GPU = "cuda"
 # ventana dice cuál se está usando.
 DISPOSITIVO_POR_OMISION = DISPOSITIVO_GPU
 
+# Cuántas redes caben a la vez en cada dispositivo (D83, spec §4). Es un
+# máximo y no una meta: ningún módulo de esta versión pasa de cuatro valores,
+# así que el tope solo se alcanza si alguna vez se añade uno con más. La barra
+# global lo dice junto al dispositivo.
+TOPE_ENJAMBRE_GPU = 8
+TOPE_ENJAMBRE_CPU = 4
+
+
+def tope_enjambre(dispositivo: str) -> int:
+    """Cuántas redes se pueden entrenar a la vez en este dispositivo."""
+    if dispositivo not in (DISPOSITIVO_CPU, DISPOSITIVO_GPU):
+        raise ValueError(f"dispositivo desconocido: {dispositivo!r}")
+    return (TOPE_ENJAMBRE_GPU if dispositivo == DISPOSITIVO_GPU
+            else TOPE_ENJAMBRE_CPU)
+
+
 # ── Entrenamiento ────────────────────────────────────────────────────────────
-# Los tres módulos. Cada uno fija qué es lo único que cambia entre las dos
-# redes del par (spec §3).
+# Los módulos. Cada uno es un hiperparámetro de la base, y las redes del
+# enjambre difieren solo en su valor (spec §4). En esta etapa existe Celda;
+# Unidades, Inicialización y Activación entran después, y Capas al final.
 MODULO_CELDA = "celda"
-MODULO_INICIALIZACION = "inicializacion"
-MODULO_RECORTE = "recorte"
-MODULOS = (MODULO_CELDA, MODULO_INICIALIZACION, MODULO_RECORTE)
+MODULOS = (MODULO_CELDA,)
 
 # El orden de los lotes es una permutación nueva en cada época, compartida por
-# las dos redes (spec §7). El tamaño del lote está dentro del rango que la
-# especificación propone, de 64 a 128.
+# todas las redes del enjambre (spec §9.1). El tamaño del lote está dentro del
+# rango que la especificación propone, de 64 a 128.
 TAMANIO_LOTE = 128
 
-# Adam en los módulos Celda e Inicialización. En Recorte se usa descenso de
-# gradiente estocástico porque es el régimen en que se introdujo el recorte:
-# Adam normaliza el tamaño del paso y enmascara buena parte de la explosión
-# (spec §3.3).
+# Adam es el entorno y no una variable: el mismo optimizador y la misma tasa en
+# todos los módulos y en todos los problemas (spec §2, §3.2). Sin recorte del
+# gradiente, sin decaimiento de pesos y sin apagado de unidades.
 TASA_ADAM = 1e-3
 
-# ⚠️ PROVISIONALES, se calibran en la Etapa 2. La tasa del descenso de
-# gradiente estocástico y el umbral de recorte salen de §2.3, con el protocolo
-# de la especificación: la tasa se elige una vez y lo que el alumno mueve es la
-# perilla, para que la explosión aparezca por longitud y no por un
-# hiperparámetro ajustado para producirla.
-TASA_SGD_RECORTE = 0.01          # PROVISIONAL
-UMBRAL_RECORTE = 1.0             # PROVISIONAL
-
-# El umbral de recorte del módulo Inicialización, que es otra constante aunque
-# hoy valga lo mismo. Allí las dos redes recortan con el mismo umbral (spec
-# §3.2) y lo que cambia entre ellas es la inicialización; aquí el recorte es
-# parte del montaje y no lo que se estudia, así que este valor no es
-# provisional: con él están medidas las corridas de Inicialización.
-#
-# Por qué no comparten constante. La de arriba se recalibra cuando se revise el
-# módulo Recorte, que es de lo que va; si fueran la misma, Inicialización
-# cambiaría de comportamiento sin que nadie lo decidiera y sus mediciones
-# dejarían de valer.
-UMBRAL_RECORTE_INICIALIZACION = 1.0
-
-# Épocas por problema; el número es fijo y las dos redes corren todas las que
-# les tocan salvo que una diverja. Las de la suma salen del barrido de §2.1 y
+# Épocas por problema; el número es fijo y todas las redes corren las que
+# les tocan salvo que alguna diverja. Las de la suma salen del barrido de §2.1 y
 # §2.2 y ya no son provisionales: con el sesgo de olvido en uno, T=100 despega
 # en todas las semillas entre las épocas 26 y 40, y con T=200 la mediana de
 # despegue es 56, así que con sesenta el alumno ve que la LSTM también tiene un
@@ -178,8 +165,8 @@ FACTOR_DIVERGENCIA_RATIO = 10.0  # PROVISIONAL
 PERDIDA_MINIMA_RATIO = 1e-3      # PROVISIONAL
 
 # Estados en que termina una red. No hay parada por convergencia ni estado de
-# no convergido: las dos corren las épocas fijadas, y una red atascada en la
-# línea base termina normal y conserva sus números (spec §7).
+# no convergido: todas corren las épocas fijadas, y una red atascada en la
+# línea base termina normal y conserva sus números (spec §9.2).
 ESTADO_ACTIVA = "activa"
 ESTADO_DIVERGENTE = "divergente"
 ESTADO_TERMINADA = "terminada"
@@ -248,7 +235,10 @@ ANCHO_DEF, ALTO_DEF = 1280, 800
 ANCHO_MIN, ALTO_MIN = 1100, 720
 
 BARRA_H = 60            # alto de la barra global
-ALTO_MODULOS = 26       # alto de la fila de módulos y de los tres botones
+ALTO_MODULOS = 26       # alto de la fila de módulos y de los botones
+# El botón principal es más ancho que los de módulo: su etiqueta más larga es
+# "Entrenar enjambre", que con 120 px se cortaba por la derecha.
+ANCHO_BOTON_PRINCIPAL = 160
 
 PROP_HORIZONTAL = 0.60  # ancho de la columna izquierda sobre el total
 # La fila de arriba se llevaba 0.65, luego 0.58 y ahora 0.55: los paneles de
@@ -311,13 +301,11 @@ PROBLEMA_DEFECTO = "suma"
 NOMBRE_PERILLA = {"suma": "T", "parentesis": "L", "manchas": "W", "texto": "T"}
 
 # El valor de la perilla con que arranca cada problema. El pequeño del control:
-# con T=10 las dos redes de Celda bajan de la línea base, que es la primera cosa
+# con T=10 las tres redes de Celda bajan de la línea base, que es la primera cosa
 # que el alumno tiene que ver antes de subir la perilla.
 PERILLA_DEFECTO = {"suma": 10, "parentesis": 20, "manchas": 12, "texto": 25}
 
-ETIQUETAS_MODULO = {MODULO_CELDA: "Celda",
-                    MODULO_INICIALIZACION: "Inicialización",
-                    MODULO_RECORTE: "Recorte"}
+ETIQUETAS_MODULO = {MODULO_CELDA: "Celda"}
 MODULO_DEFECTO = MODULO_CELDA
 
 SEMILLA_DEFECTO = 42
@@ -333,7 +321,7 @@ TIMEOUT_JOIN_VISUAL_S = 5.0
 
 # ── El panel de curvas ──────────────────────────────────────────────────────
 # El panel lleva dos gráficas, una encima de otra: arriba la pérdida de prueba
-# de las dos redes y abajo la mediana por época de la norma del gradiente
+# de todas las redes y abajo la mediana por época de la norma del gradiente
 # respecto a todos los parámetros (spec §6). La de arriba se lleva la mayor
 # parte del alto porque es la que trae la lección; la de abajo solo tiene que
 # dejar ver si el gradiente crece y dónde queda el umbral de recorte.
@@ -349,7 +337,7 @@ SEPARACION_GRAFICAS_PANEL2 = 22   # píxeles entre las dos, para el eje de arrib
 # ("1.23e-3" en la escala logarítmica).
 MARGEN_IZQ_PANEL2 = 62
 MARGEN_DER_PANEL2 = 12
-MARGEN_SUP_PANEL2 = 48          # el título, las dos redes y una fila por recta
+MARGEN_SUP_PANEL2 = 48          # el título, las redes y una fila por recta
 MARGEN_SUP_GRAFICA_BAJA = 32    # dos filas: el título y el rótulo del umbral
 MARGEN_INF_PANEL2 = 20
 
@@ -389,15 +377,30 @@ SEPARACION_ETIQUETA_EJE = 5
 DECIMALES_ETIQUETA_Y = 3
 DECIMALES_MAX_ETIQUETA_Y = 5
 
-# Las dos redes del par conservan su color en todos los paneles y en los tres
-# módulos: la red A el azul y la red B el naranja. El mapa de gradiente y la
-# matriz de memoria usarán los mismos, para que el alumno no tenga que volver a
-# aprender qué curva es cuál al mirar otro panel.
-COLOR_RED_A = (55, 138, 221, 255)
-COLOR_RED_B = (232, 131, 42, 255)
-COLORES_RED = (COLOR_RED_A, COLOR_RED_B)
+# El color de cada red, por módulo y por valor. Cada red lo conserva en todos
+# los paneles, para que el alumno no tenga que volver a aprender qué curva es
+# cuál al mirar otro panel (spec §8.7).
+#
+# La base lleva el mismo azul en todos los módulos, porque es la red de
+# referencia y está en todos. Celda es un módulo de categorías, así que sus
+# tres valores llevan colores distintos y no un degradado; los degradados son
+# para los módulos de valores en orden, como Unidades. Los colores salen de las
+# paletas de §11 de TalleCNN, para que las dos herramientas de la suite se vean
+# como una.
+#
+# Ningún color tiene dos papeles: el rojo de la divergencia y el rosa del cero
+# exacto del mapa no están aquí.
+COLOR_BASE = (55, 138, 221, 255)          # #378ADD
+PALETA_CELDA = (
+    COLOR_BASE,                            # RNN simple, la base
+    (232, 131, 42, 255),                   # GRU, naranja #E8832A
+    (123, 94, 167, 255),                   # LSTM, violeta #7B5EA7
+)
 
 GROSOR_CURVA = 2.0
+# La curva de la red seleccionada va más gruesa, que es como se resalta en los
+# paneles de curvas (spec §8.4, §8.7).
+GROSOR_CURVA_SELECCIONADA = 3.5
 RADIO_PUNTO_CURVA = 2.5
 
 # Las líneas de referencia: las dos rectas de la suma, el umbral de recorte y la
@@ -414,7 +417,6 @@ HUECO_GUION = 4.0
 # de una red que suma los números sin mirar las marcas (datos.py).
 TEXTO_LINEA_BASE_SUMA = "predecir la media"
 TEXTO_LINEA_SIN_MARCAS = "sumar todo sin mirar las marcas"
-TEXTO_UMBRAL_RECORTE = "umbral de recorte"
 TEXTO_DIVERGIO = "divergió"
 TITULO_GRAFICA_PERDIDA = "pérdida de prueba"
 TITULO_GRAFICA_GRADIENTE = "norma del gradiente (mediana por época)"
@@ -440,17 +442,40 @@ LADO_MARCA_FUERA = 5.0
 
 # ── El mapa de gradiente ────────────────────────────────────────────────────
 # El panel 1 lleva un mapa de calor por red, uno encima del otro con el eje de
-# los pasos alineado, y debajo una gráfica con g_t de la época actual de las dos
-# redes (spec §5).
-PROP_MAPAS_PANEL1 = 0.70    # alto de los dos mapas sobre el total del panel
-SEPARACION_MAPAS = 26       # píxeles entre un mapa y el siguiente
+# los pasos alineado, y debajo una gráfica con g_t de la época actual de todas
+# las redes (spec §6.2, §6.3).
+PROP_MAPAS_PANEL1 = 0.70    # alto de los mapas sobre el total del panel
+SEPARACION_MAPAS = 26       # píxeles entre el último mapa y la gráfica de g_t
+# Entre un mapa y el siguiente basta con la fila donde va el nombre de la red
+# de abajo, más un par de píxeles. Con los 26 de la separación de abajo, tres
+# mapas perdían veinte píxeles de alto que sí caben en el dibujo.
+SEPARACION_ENTRE_MAPAS = 16
+# Por debajo de esto un mapa o la gráfica de la señal de error no son un dibujo
+# pequeño: son un dibujo que no se puede leer, y entonces el panel dice que no
+# cabe en lugar de pintar una franja de un píxel.
+ALTO_MINIMO_MAPA = 4
+ALTO_MINIMO_GRAFICA_GT = 10
+
+# Grosor del marco de la red seleccionada y de las demás. La seleccionada se
+# resalta en todos los paneles (spec §8.7), y en el mapa lo que la resalta es
+# su marco: pintarla de otro color le quitaría el suyo, que es lo que dice de
+# qué red es.
+GROSOR_MARCO_SELECCIONADA = 2.0
+GROSOR_MARCO_MAPA = 1.0
+
+# Cuántos factores por paso caben sobre la gráfica de la señal de error, uno
+# por renglón, con el título en la fila de encima. La geometría del panel
+# reserva ese alto, así que con más redes que filas las que no caben se quedan
+# fuera antes que taparse unas a otras. Son cuatro porque ningún módulo de esta
+# versión pasa de cuatro valores (spec §4).
+FILAS_FACTOR_PANEL1 = 4
 
 MARGEN_IZQ_PANEL1 = 62
 MARGEN_DER_PANEL1 = 12
 MARGEN_SUP_PANEL1 = 34      # cabe la banda de títulos y leyendas
 MARGEN_INF_PANEL1 = 20
 
-# El rango de la escala de color, en log10 de g_t. Es común a las dos redes y
+# El rango de la escala de color, en log10 de g_t. Es común a todas las redes y
 # fijo durante la corrida, para que dos filas de dos mapas distintos con el
 # mismo color signifiquen lo mismo.
 #
@@ -469,7 +494,7 @@ MARGEN_INF_PANEL1 = 20
 #   las épocas 21 a 25 se vea. Con el piso en -10 la LSTM saturaría del 6.6 al
 #   10.2 % y taparía parte de ese recorrido; con el piso en -20 no saturaría
 #   nada, pero su recorrido útil se quedaría en el 55 % de la escala y la
-#   gradación se perdería. Con T=10 ningún valor de ninguna de las dos redes
+#   gradación se perdería. Con T=10 ningún valor de ninguna de las dos celdas
 #   llega al piso, así que los dos mapas salen encendidos en todos los pasos.
 PISO_MAPA_GRADIENTE = -12.0
 TECHO_MAPA_GRADIENTE = 0.5
@@ -492,12 +517,15 @@ PALETA_GRADIENTE = (
 # pequeño (D79).
 COLOR_CERO_EXACTO = (230, 60, 160, 255)
 
-# El tamaño de las dos texturas del mapa, una por red. Se crean una sola vez con
-# el mayor tamaño que cualquier problema puede necesitar y después se dibuja
-# solo el trozo que toca: recrear una textura con el mismo nombre es lo que en
-# TalleCNN lanzaba "Alias already exists" (I26).
+# El tamaño de las texturas del mapa, una por red. Se crean una sola vez, tantas
+# como redes caben en el dispositivo más generoso, y con el mayor tamaño que
+# cualquier problema puede necesitar; después se dibuja solo el trozo que toca.
+# Recrear una textura con el mismo nombre es lo que en TalleCNN lanzaba "Alias
+# already exists" (I26), y por eso se crean todas al arrancar aunque el módulo
+# del momento use menos.
 ANCHO_TEXTURA_MAPA = 200    # el mayor T de todas las perillas
 ALTO_TEXTURA_MAPA = 201     # las mayores épocas de un problema, más la cero
+TEXTURAS_MAPA = TOPE_ENJAMBRE_GPU
 
 # Los dos estados de la LSTM entre los que elige el selector del mapa.
 ESTADO_OCULTO = "h"
@@ -522,16 +550,6 @@ TEXTO_FACTOR_PASO = ("época {epoca} · ×{factor:.2f} por paso hacia atrás "
                      "(t={inicio} a {fin})")
 TEXTO_PANEL1_SIN_DATOS = "sin filas todavía"
 
-# ── La inicialización de la compuerta de olvido de la LSTM ──────────────────
-# El sesgo total de la compuerta de olvido, el mismo en todas las unidades. Con
-# el valor por omisión de PyTorch, que ronda el cero, la compuerta arranca medio
-# abierta y la celda pierde la mitad de lo que guarda en cada paso. Con el sesgo
-# en uno arranca abierta en un 73 %, y en el barrido de la suma eso cambia el
-# resultado: con T=100 aprenden antes de la época 40 las diez semillas, contra
-# cuatro de diez con la inicialización por omisión (D48). Vale para todos los
-# problemas y se revisa al medir cada uno.
-SESGO_OLVIDO_LSTM = 1.0
-
 # ── La matriz de memoria ────────────────────────────────────────────────────
 # Qué canal de la entrada de la suma lleva el número. El otro lleva la marca, y
 # la matriz de memoria no lo mira: la red es sensible a la marca en cualquier
@@ -540,10 +558,10 @@ SESGO_OLVIDO_LSTM = 1.0
 CANAL_NUMERO_SUMA = 0
 
 # ── El panel de una muestra: la matriz de memoria ───────────────────────────
-# Las dos matrices van lado a lado, la red A a la izquierda y la red B a la
-# derecha, con el eje del paso de la entrada (s) en horizontal y el del estado
-# (t) en vertical. El triángulo s > t queda vacío: ahí la entrada todavía no
-# había ocurrido y la derivada es cero por construcción, no por medición.
+# La matriz es de la red seleccionada y ocupa el panel, con el eje del paso de
+# la entrada (s) en horizontal y el del estado (t) en vertical. El triángulo
+# s > t queda vacío: ahí la entrada todavía no había ocurrido y la derivada es
+# cero por construcción, no por medición.
 MARGEN_IZQ_PANEL3 = 44
 MARGEN_DER_PANEL3 = 12
 MARGEN_SUP_PANEL3 = 34      # el título y la leyenda de la escala; el nombre
@@ -557,7 +575,7 @@ MARGEN_INF_PANEL3 = 42
 SEPARACION_MATRICES = 34    # píxeles entre la matriz de la izquierda y la otra
 
 # El rango de la escala de color, en log10 del valor de la matriz. Es común a
-# las dos redes y fijo, para que el mismo color signifique lo mismo en las dos.
+# todas las redes y fijo, para que el mismo color signifique lo mismo en todas.
 #
 # De dónde salen los dos números. Medidos por Claude Code en la suma con T=50 y
 # el módulo Celda, sobre tres muestras del lote de sonda y los dos estados de la
@@ -586,12 +604,12 @@ LADO_TEXTURA_MATRIZ = 200   # el mayor T de todas las perillas
 COLOR_SIN_MEDIR = (228, 230, 234, 255)
 
 # La época no va en el título sino con el nombre de cada red, por lo mismo que
-# en la gráfica de la señal de error: las dos matrices pueden ser de épocas
-# distintas si una red divergió.
+# en la gráfica de la señal de error: si la red seleccionada divergió, sus pesos
+# son los de su última época válida y no los de la época del enjambre.
 TITULO_PANEL3_MATRIZ = "matriz de memoria · {estado}"
 TEXTO_RED_Y_EPOCA = "{etiqueta} · época {epoca}"
 TEXTO_BOTON_MATRIZ = "Calcular la matriz"
-TEXTO_PANEL3_SIN_MATRIZ = "pulsa «Calcular la matriz» con el par detenido"
+TEXTO_PANEL3_SIN_MATRIZ = "pulsa «Calcular la matriz» con el enjambre detenido"
 TEXTO_PANEL3_CALCULANDO = "calculando la matriz de memoria..."
 # Qué es cada eje de una vista, en una sola línea bajo el área. Los dos ejes van
 # en la misma línea y no uno en cada borde: el nombre del eje vertical, escrito
@@ -609,7 +627,7 @@ N_LOTE_SONDA = 64
 # recordar solo la marca cercana y adivinar la otra, así que bajar de aquí exige
 # haber usado las dos marcas. Es el criterio del barrido de la Etapa 2, y el que
 # el panel de resumen reporta; "superar la línea base" no sirve, porque en la
-# suma las dos redes cruzan 1/6 en las primeras épocas al llegar a la meseta de
+# suma todas las redes cruzan 1/6 en las primeras épocas al llegar a la meseta de
 # 1/6 - 1/(3T) (D60).
 UMBRAL_APRENDE = 0.05
 
@@ -631,9 +649,14 @@ VISTA_COMPUERTAS = "compuertas"
 VISTAS = (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS)
 ETIQUETAS_VISTA = {VISTA_MATRIZ: "matriz de memoria",
                    VISTA_ESTADO: "estado por unidad",
-                   VISTA_COMPUERTAS: "compuertas de la LSTM"}
+                   VISTA_COMPUERTAS: "compuertas"}
+# Las compuertas que cada celda tiene (spec §7.3). La LSTM, la de entrada y la
+# de olvido; la GRU, la de reinicio y la de actualización. La RNN simple no
+# tiene ninguna, y entonces la vista no existe.
 ETIQUETAS_COMPUERTA = {"entrada": "compuerta de entrada",
-                       "olvido": "compuerta de olvido"}
+                       "olvido": "compuerta de olvido",
+                       "reinicio": "compuerta de reinicio",
+                       "actualizacion": "compuerta de actualización"}
 
 # La matriz de memoria se dibuja vez y media más ancha que alta. Con el área
 # cuadrada los números del eje de los pasos no caben y el dibujo queda pequeño,
@@ -642,15 +665,22 @@ PROPORCION_MATRIZ = 1.5
 
 TITULO_PANEL3_ESTADO = "estado de cada unidad en cada paso · {estado}"
 TITULO_PANEL3_COMPUERTAS = "compuertas de {red}, por unidad y paso · época {epoca}"
+# Lo que se escribe cuando la red seleccionada no tiene compuertas.
+TEXTO_PANEL3_SIN_COMPUERTAS = "{etiqueta} no tiene compuertas"
 TEXTO_PANEL3_SIN_EPOCA = "sin épocas todavía"
 TEXTO_EJES_UNIDADES = "columnas: paso (t)   ·   filas: una por unidad"
 
 # ── La vista de los eigenvalores ────────────────────────────────────────────
-# El panel de resumen lleva, debajo de su tabla, un plano complejo por red con
-# los eigenvalores de su matriz recurrente y un círculo punteado de radio igual
-# a su mayor valor singular. Solo donde ninguna de las dos redes es LSTM, es
-# decir en los módulos Inicialización y Recorte: la LSTM no tiene una sola
-# matriz que gobierne su memoria, así que en Celda el panel queda como estaba.
+# El panel de resumen lleva, debajo de su tabla, dos planos complejos de la red
+# SELECCIONADA: uno con los pesos de la época cero y otro con los de la época
+# actual (spec §7.4). En cada uno van los eigenvalores de su matriz recurrente,
+# el círculo unitario y un círculo punteado de radio igual a su mayor valor
+# singular.
+#
+# Existe solo si la red seleccionada tiene una sola matriz recurrente, que es
+# el caso de la RNN simple. La LSTM y la GRU apilan varias —cuatro y tres
+# compuertas—, y ninguna de ellas gobierna sola lo que la red conserva, así que
+# con una de las dos seleccionada la vista no existe y lo dice (D65).
 
 # Hasta dónde llega el plano: `RADIO_PLANO_ESPECTRO` unidades del eje real y del
 # imaginario desde el cero hasta el borde. Es fijo y el mismo en los dos planos,
@@ -743,6 +773,14 @@ MINIMO_CUMULO_ROTULADO = 8
 TEXTO_CUMULO = "×{cuenta}"
 TEXTO_PANEL4_SIN_ESPECTRO = "sin épocas todavía"
 TEXTO_PANEL4_SIN_SITIO = "la ventana es demasiado baja para los dos planos"
+# Qué se escribe cuando la red seleccionada no tiene una sola matriz
+# recurrente. Se dice y no se deja el hueco en blanco: callar se leería como
+# que la vista está rota (D65).
+TEXTO_PANEL4_SIN_MATRIZ_UNICA = (
+    "{etiqueta} apila varias matrices recurrentes: no hay espectro")
+# El rótulo de cada plano, dentro de él: de qué época son los pesos.
+TEXTO_PLANO_EPOCA_CERO = "época 0"
+TEXTO_PLANO_EPOCA_ACTUAL = "época {epoca}"
 
 # ── La muestra con que arranca el panel de una muestra ──────────────────────
 # La media de la suma de dos uniformes en [0, 1], que es lo que predice una red
@@ -752,7 +790,7 @@ TEXTO_PANEL4_SIN_SITIO = "la ventana es demasiado baja para los dos planos"
 # Por qué no se arranca en la muestra cero. En la corrida de Miguel con T=100 y
 # semilla 42, la muestra cero suma 0.9992, casi la media, y la RNN simple —que
 # no aprendió y predice cerca de la media— acertaba con 1.058: la pantalla
-# enseñaba a las dos redes dando el resultado bueno por razones distintas. Con
+# enseñaba a todas las redes dando el resultado bueno por razones distintas. Con
 # la regla, la muestra de arranque es una en la que predecir la media se ve
 # mal. La cumple una de cada cuatro muestras del conjunto de prueba —el 25.1 %
 # con la semilla 42 y el 24.8 % con la 0—, aunque del lote de sonda, que son
@@ -764,16 +802,23 @@ DISTANCIA_MUESTRA_INICIAL = 0.5
 # nombre más largo se cortaba y se leía "compuertas de la L".
 ANCHO_SELECTOR_VISTA = 210
 
-# El rótulo del tiempo por época, que es el de la época del par y no el de cada
-# red: el bucle entrena las dos una tras otra dentro de la misma época y no las
-# cronometra por dentro.
-TEXTO_TIEMPO_EPOCA = "tiempo por época del par: {tiempo}"
+# ── La tabla del panel de resumen ───────────────────────────────────────────
+# Una fila por red y una columna por cifra, no al revés. Con dos redes las dos
+# disposiciones cabían; con ocho, una columna por red no cabe en el ancho del
+# panel, que es el 40 % de la ventana.
+#
+# Las columnas se alinean contando caracteres y no con espaciadores, porque la
+# fuente por omisión de Dear PyGui es de paso fijo: cada carácter mide
+# ANCHO_CHAR_ROTULO píxeles, así que una fila rellenada a un ancho fijo cae
+# exactamente bajo su rótulo. Los anchos son los de la cifra más larga que cada
+# columna puede llevar.
+ANCHOS_TABLA_PANEL4 = (18, 9, 13, 13, 9)
+ROTULOS_TABLA_PANEL4 = ("", "prueba", "aprendió", "parámetros", "s/época")
 
-# Cuánto se le deja de ancho a la columna de una red en la tabla del resumen.
-# Con esto las líneas largas —el motivo de una divergencia— se parten en dos en
-# lugar de salirse del panel; sin ello, "pérdida muy por encima de la línea
-# base" se cortaba en "...de la línea bas".
-ANCHO_COLUMNA_TABLA = 132
+# El tiempo por época es de cada red y no del enjambre: el panel 4 lo da por red
+# (spec §8.6) y es consecuencia del valor de cada una, como el número de
+# parámetros. El bucle cronometra cada red por dentro de la época.
+TEXTO_TIEMPO_EPOCA = "{tiempo} s"
 
 # Lo que se escribe donde iría un número que todavía no hay. Un guion corriente
 # y no una raya larga: la fuente por omisión de Dear PyGui no tiene la raya
@@ -800,7 +845,7 @@ SEPARADOR_PARTES = "   ·   "
 # ── La escala de la vista del estado ────────────────────────────────────────
 # El tope de la escala de color del estado, uno por estado y simétrico alrededor
 # del cero porque la paleta pone el blanco ahí. Es fijo durante la corrida y
-# común a las dos redes: antes seguía a los datos de cada época, así que el
+# común a todas las redes: antes seguía a los datos de cada época, así que el
 # mismo color significaba una cosa en la época 3 y otra en la 40, y una unidad
 # que crecía se veía igual de intensa todo el rato.
 #
