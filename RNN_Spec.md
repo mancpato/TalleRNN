@@ -1,192 +1,385 @@
-# TalleRNN — Especificación (borrador v0.3)
+# TalleRNN — Especificación
 
-26 de septiembre de 2026 · Miguel Ángel Norzagaray Cosío
+Versión 1.0 · 20 de octubre de 2026 · Miguel Ángel Norzagaray Cosío
+
+Especificación de arranque: no se mantiene al día. El avance va en el "Dónde estamos" del `CLAUDE.md` del proyecto y en `PROGRESO.md`, y lo que se aparte de este documento va a `DECISIONES.md`. Las referencias a "la especificación" en las decisiones D1 a D84 son a la versión 0.3, en el commit `6ef2eb9`.
 
 ## 1. Propósito
 
-TalleRNN hace observable cómo viaja la información a través del tiempo en una red recurrente, y por qué una red con compuertas (LSTM) recuerda lo que una RNN simple olvida. El fenómeno central es el desvanecimiento del gradiente al propagarse hacia atrás en el tiempo (retropropagación a través del tiempo, BPTT).
+TalleRNN hace observable cómo viaja la información a través del tiempo en una red recurrente, y por qué unas redes conservan lo que otras olvidan. El fenómeno central es el desvanecimiento del gradiente al retropropagar a través del tiempo. La señal de error que llega a un paso lejano es un producto de muchos factores, uno por cada paso intermedio, y si esos factores son menores que uno, la señal se apaga.
 
-La herramienta respeta la firma de la suite: dos redes entrenan en paralelo y difieren en una sola cosa. Cada problema tiene una perilla, la longitud de la dependencia, que hace aparecer y desaparecer la ventaja de la red con compuertas. Así la misma pantalla enseña cuándo gana la LSTM y cuándo no, sin presentarla como superior en general.
+Como en el resto de la suite, un enjambre de redes entrena a la vez, y las redes difieren en un solo hiperparámetro (§2). Son hasta ocho redes en la GPU y hasta cuatro en la CPU. Cada problema tiene una perilla, la longitud de la dependencia, que hace aparecer y desaparecer las diferencias entre las redes. La misma pantalla enseña cuándo importa una diferencia y cuándo no, sin presentar ninguna red como mejor en general.
+
+TalleRNN está pensada para estudio personal o en parejas más que para proyectarse en clase.
 
 El alumno debe salir con tres ideas:
 
-1. La RNN simple aprende dependencias cortas igual que la LSTM.
-2. Al alargar la dependencia, la RNN simple se queda en la línea base porque la señal de error no llega a los primeros pasos.
-3. Las compuertas no son la única salida: con otra inicialización, la RNN simple también resuelve el problema de la suma (§3).
+1. Con una dependencia corta, la RNN simple aprende igual que las redes con compuerta.
+2. Al alargar la dependencia, la RNN simple se queda en la línea base, porque la señal de error no llega a los primeros pasos.
+3. Las redes con compuerta no nacen conservando la señal: al empezar, se les apaga casi como a la RNN simple. Lo que las distingue es que aprenden a conservarla.
 
-Cada problema se lee en tres niveles, uno por panel: si la red aprende (curvas), qué pasa con el gradiente durante la retropropagación (mapa de calor) y qué representa por dentro (inspección).
+Cada módulo agrega su propia lección (§4).
 
-## 2. Qué se hereda de TalleCNN y qué no
+Cada problema se lee en tres niveles: si la red aprende (las curvas), hasta dónde llega la señal de error a lo largo de los pasos (el mapa de gradiente), y qué hace la red por dentro (las vistas de la red seleccionada).
 
-Se hereda el esqueleto: Python, PyTorch y Dear PyGui; el hilo de entrenamiento separado de la interfaz, que nunca toca la interfaz ni el estado de la aplicación; las colas de eventos y de paquetes visuales con su clave (token y época); la frontera de módulos interfaz → aplicación → estados, con estados sin importar torch; la barra global con semilla y dado; los botones de módulo; el hilo visual, que calcula lo que se dibuja a partir de una copia de los pesos; el tratamiento del modelo divergente en el panel de resumen; Detener y Reanudar.
+## 2. El principio del enjambre
 
-No se heredan Grad-CAM, la galería de mapas de características ni el carrete de imágenes. Tampoco los procesos de carga de datos: los cuatro problemas caben en memoria como tensores, así que TalleRNN baraja e indexa sin DataLoader con procesos. Con eso desaparecería la clase de problemas de fork, forkserver, calentamiento y spawn en Windows que costó TalleCNN (inferido, sin medir).
+Las redes del enjambre son idénticas salvo en un hiperparámetro, para que lo que se vea se pueda atribuir a él. No se aceptan entrenamientos con más de un hiperparámetro modificado. TalleRNN aplica el principio con tres reglas:
 
-Tampoco hace falta ajustar un tope de modelos según el hardware: siempre son dos.
+1. Hay una configuración base, completa y visible en pantalla, que es la misma para todas las redes y en todos los módulos (§3).
+2. Un módulo es un hiperparámetro, y las redes difieren solo en su valor. Cada red se construye a partir de una copia de la base hecha con la semilla, y se le cambia solo lo que su valor cambia (D85). Lo que el valor no toca empieza igual en todas. Por ejemplo, al cambiar el tipo de celda, la capa de salida se copia de la base, y en el texto también la incrustación (D88).
+3. Lo que resulta de cambiar el valor se muestra, pero no cuenta como segunda diferencia: el número de parámetros, el tamaño de lo que pasa de un paso al siguiente y el tiempo por época (D87).
 
-La disposición de paneles y el tratamiento del divergente se contrastaron con TalleCNN en el inventario del plan (§0.2): se conservan la rejilla de 2 por 2 y sus proporciones; el Panel 3, que en TalleCNN tiene los controles del módulo, aquí es de inspección.
+Convenciones que vienen de TalleRNA, TalleRNAmulti y TalleCNN:
 
-## 3. Modelo de comparación y módulos
+- La base se escribe en la barra global en notación compacta, junto con los valores del módulo activo (§8.2).
+- El optimizador es el entorno y no una variable: Adam en toda la aplicación, con la misma tasa en todos los módulos.
+- Si cambiar un hiperparámetro arrastra a otro, el otro se fija. En el módulo Celda, las tres celdas conservan las 64 unidades de la base aunque su número de parámetros sea distinto.
+- El valor de la base está entre los valores de cada módulo, para que la red de referencia esté siempre en pantalla.
+- Cada red se rotula por su valor ("GRU", "128 unidades"), y lo que resulta de ese valor se muestra en el panel 4.
+- Una excepción al principio se declara en pantalla, como el módulo Variantes de TalleCNN y el módulo Experimentos de TalleRNA. Esta versión de TalleRNN no tiene excepciones.
 
-Siempre entrenan dos redes, A y B, con los mismos datos y el mismo orden de lotes, a partir de la misma semilla. Cada módulo fija qué es lo único que cambia entre ellas. La perilla del problema (§4) es global: afecta a las dos por igual y es lo que el alumno mueve entre corridas.
+Todas las redes comparten la semilla, los datos y el orden de los lotes en cada época. Misma semilla no quiere decir mismo punto de partida: cuando dos redes tienen formas distintas, como dos celdas o dos tamaños, sus pesos iniciales no se corresponden. Lo que la semilla garantiza es que la corrida completa se puede repetir.
 
-Misma semilla no quiere decir mismo punto de partida. Cuando las dos redes son de tipos distintos, cada una consume números aleatorios a su manera y sus pesos iniciales no se corresponden. Lo que la semilla garantiza es que la corrida completa se puede repetir.
+## 3. La red base y el entorno de entrenamiento
 
-| Módulo | Red A | Red B | Qué debe ver el alumno |
+### 3.1 La red base
+
+La base es una RNN simple (`nn.RNN`) con activación tanh, 64 unidades y una capa, con los pesos y sesgos que PyTorch da por omisión (D85).
+
+Con esa inicialización, cada entrada de la matriz recurrente es uniforme entre −1/√H y 1/√H, donde H es el número de unidades. Su varianza es 1/(3H), y el radio del disco donde caen los eigenvalores es √(H · 1/(3H)) = 1/√3 ≈ 0.58, sin importar H. Por eso, al nacer, la señal de error se multiplica por algo cercano a 0.58 en cada paso hacia atrás, cualquiera que sea el número de unidades (D44). Es un número que se explica en clase.
+
+La parte recurrente es la misma en los cuatro problemas. Lo que cambia con el problema es la entrada y la capa de salida:
+
+| Problema | Entrada en cada paso | Salida |
+| --- | --- | --- |
+| Suma | dos números: el valor y la marca | un número, al final |
+| Paréntesis | el símbolo leído | un logit, al final (D7) |
+| Manchas | un número | un número, al final |
+| Texto | incrustación de dimensión 16 | un logit por símbolo del vocabulario, en cada paso |
+
+Si al verlo correr el texto muestra que 64 unidades no bastan para que se vea su lección, pasa a ser una arquitectura documentada, con su razón escrita, como EMNIST-Letters y SVHN en TalleCNN.
+
+### 3.2 El entorno de entrenamiento
+
+- Adam con sus valores por omisión y tasa 1e-3, la misma en todos los módulos. Un problema puede llevar su propia tasa solo si al verlo correr lo pide; mientras tanto, la de los otros tres problemas es provisional.
+- Lotes de 128.
+- Sin recorte del gradiente, sin decaimiento de pesos y sin apagado de unidades.
+- Un número fijo de épocas por problema: 60 en la suma (D49); en los otros tres, provisional.
+
+## 4. Módulos
+
+Un módulo es un hiperparámetro de la base. Sus valores se eligen con casillas: mínimo dos, y como máximo el tope del dispositivo, hasta ocho redes en la GPU y hasta cuatro en la CPU (D83). El tope es un máximo, no una meta: ningún módulo de esta versión pasa de cuatro valores.
+
+Los botones de módulo van en el orden de la tabla, y la aplicación abre en Celda.
+
+| Módulo | Valores | Base | Lo que debe ver el alumno |
 | --- | --- | --- | --- |
-| Celda | RNN simple (tanh), 64 unidades | LSTM, 32 unidades | Con perilla pequeña, las dos curvas bajan de la línea base. Con perilla grande, la RNN simple se queda en ella y su mapa de gradiente se apaga hacia los primeros pasos |
-| Inicialización | RNN simple (tanh), inicialización por defecto | IRNN: RNN simple con ReLU, matriz recurrente identidad, sesgos en cero y pesos de entrada pequeños (Le, Jaitly y Hinton, 2015) | En la suma, la IRNN resuelve lo que la RNN por defecto no resuelve |
-| Recorte | RNN simple sin recorte de gradiente | La misma con recorte | Al crecer T, la norma del gradiente de la red sin recorte crece hasta que diverge; la red con recorte sigue entrenando |
+| Celda | RNN simple, GRU, LSTM | RNN simple | Con una dependencia corta aprenden las tres; con una larga, solo las de compuerta. Al nacer, la señal se apaga casi igual en las tres; las de compuerta aprenden a conservarla |
+| Unidades | 16, 32, 64, 128 | 64 | Más unidades no alargan la memoria: ninguna RNN simple aprende la dependencia larga, ni la de 128, que tiene casi los parámetros de la LSTM de 64 |
+| Inicialización | matriz recurrente por omisión, ortogonal, identidad | por omisión | Empezar con una matriz que conserva la señal no basta: al nacer la señal llega casi entera a los primeros pasos, y el entrenamiento la vuelve a apagar |
+| Activación | tanh, ReLU | tanh | ReLU aprende antes las dependencias cortas, pero puede explotar; tanh no explota |
+| Capas | 1, 2, 3 | 1 | Por ver (§4.5) |
 
-Los dos primeros módulos preguntan cómo conservar una dependencia larga. El tercero es de otra clase: pregunta qué pasa cuando el gradiente crece en lugar de desvanecerse. La interfaz no debe presentarlos como la misma comparación.
+Las lecciones de Celda, Inicialización y Activación están medidas en la suma (`experimentos/celdas_suma.py` y `experimentos/receta_irnn.py`). La de Unidades es una hipótesis y la de Capas está por ver. Un módulo cuya lección no se vea en pantalla se quita; el juicio es de Miguel.
 
-### 3.1 Celda: número de parámetros
+### 4.1 Celda
 
-Las dos redes tienen casi el mismo número total de parámetros (capa recurrente y capa de salida), para que la ventaja de la LSTM no se pueda atribuir a su tamaño. El total de cada red se muestra en el resumen. Los tamaños están en `config.py` y el conteo exacto lo comprueba `experimentos/verificar_modelos.py`.
+Las tres celdas llevan 64 unidades (D87) y se inician como las construye PyTorch. La LSTM no lleva el sesgo de olvido en uno de D48: con 64 unidades no cambia lo que aprende en la suma (`experimentos/celdas_suma.py`), y así la regla es la misma para todas las celdas. La capa de salida se copia de la base (D88).
 
-### 3.2 Inicialización
+La GRU tiene un solo estado, h_t = (1 − z_t)·n_t + z_t·h_{t−1}, donde z_t es la compuerta de actualización, la fracción del estado anterior que se conserva, y n_t es el candidato, calculado con tanh. La LSTM tiene dos estados, el oculto h_t y la celda c_t, y lo que la celda conserva de un paso al siguiente lo decide la compuerta de olvido f_t.
 
-Las dos redes entrenan con el mismo recorte de gradiente, con el mismo umbral. La IRNN es inestable en las primeras épocas sin recorte, y si solo una de las dos lo lleva, difieren en dos cosas. El valor exacto de los pesos de entrada de la IRNN se toma del artículo original.
+El número de parámetros es distinto en las tres y se muestra en el panel 4 como consecuencia. La objeción de que una celda gana por tener más parámetros la responde el módulo Unidades.
 
-Predicción para la suma, escrita antes de medir: la IRNN debería rivalizar con la LSTM incluso en T=200. La razón es que existe una solución exacta con dos unidades ReLU y una matriz recurrente cercana a la identidad; `experimentos/verificar_modelos.py` la construye a mano y comprueba que resuelve la suma. Si al medir la IRNN no se acerca a la LSTM, eso también es información (apunta a los pesos de entrada, al sesgo o al optimizador).
+### 4.2 Unidades
 
-Panel de inspección de este módulo: los eigenvalores de la matriz recurrente en el plano complejo, con el círculo unitario, al inicio y en la época actual. La frase que los acompaña: en la parte lineal de la red, los eigenvalores dentro del círculo hacen que el gradiente se encoja paso a paso y los de fuera que crezca; la IRNN empieza con todos en 1. Con tanh, las derivadas de la activación encogen el gradiente además de la matriz (§5), así que los eigenvalores no cuentan toda la historia.
+RNN simple con tanh de 16, 32, 64 y 128 unidades. Cambian el número de parámetros y el tamaño de lo que pasa de un paso al siguiente; las dos cosas se muestran como consecuencia. La RNN de 128 iguala a la LSTM de 64 en las dos: tiene casi los mismos parámetros, y pasa al paso siguiente 128 números, los mismos que h_t y c_t juntos.
 
-### 3.3 Recorte
+### 4.3 Inicialización
 
-Las dos redes entrenan con descenso de gradiente estocástico (SGD) en lugar de Adam, con una tasa fija, elegida una vez y documentada. Es el régimen en que se introdujo el recorte de gradiente; Adam normaliza el tamaño del paso y enmascara buena parte de la explosión. Lo que el alumno mueve es T, no la tasa: la explosión debe aparecer por longitud, no por un hiperparámetro ajustado para producirla. Si con la tasa elegida no aparece en ningún T del control, el módulo se revisa, no se fuerza.
+Cambia solo la matriz recurrente: la de PyTorch por omisión, una ortogonal sorteada con la semilla, o la identidad. La activación es tanh, y los sesgos y los pesos de entrada se quedan como en la base. La receta IRNN, que además cambia la activación, los sesgos y la escala de la entrada, no entra (D86).
 
-El umbral de recorte es fijo y se muestra en pantalla.
+### 4.4 Activación
 
-### 3.4 Descartados
+tanh y ReLU, los dos valores que admite `nn.RNN`. Las dos redes tienen los mismos pesos iniciales; solo cambia la activación. Una red con ReLU puede diverger: se marca y las demás siguen (§9.2).
 
-El módulo LSTM contra GRU (casi siempre empata), la ablación de la LSTM con compuerta de olvido fija en 1 (en la suma empata con la LSTM completa, porque una celda que nunca olvida es un acumulador) y el módulo sin recurrencia (siempre queda en la línea base; sirve como demostración inicial en clase, no como módulo).
+### 4.5 Capas
 
-## 4. Problemas
+Una, dos y tres capas apiladas. Entra al final, cuando los otros cuatro módulos ya funcionen en pantalla. En su etapa se decide de qué capa son el mapa de gradiente y las vistas de la red seleccionada, se extienden la sonda, la matriz de memoria y el espectro, que hoy aceptan una sola capa, y se mide si tres capas caben en el límite de tiempo en la CPU (§9.4).
+
+### 4.6 Descartados
+
+- **Recorte.** Con la base en tanh ninguna red diverge, así que no hay nada que recortar.
+- **La receta IRNN.** Cambia cuatro cosas a la vez y, sin recorte, no aprende la dependencia larga (D86).
+- **El sesgo de olvido en uno,** como valor del módulo Celda o como parte de la LSTM. Con 64 unidades no cambia lo que la LSTM aprende.
+- **La LSTM con la compuerta de olvido fija en uno.** En la suma empata con la LSTM completa, porque una celda que nunca olvida es un acumulador.
+- **Una red sin recurrencia.** Siempre queda en la línea base; sirve como demostración en clase, no como módulo.
+
+## 5. Problemas
 
 Cuatro problemas. Cada uno tiene una perilla que controla la longitud de la dependencia y una línea base calculable, para que "no aprendió" se vea como una curva pegada a una recta conocida.
 
-| Problema | Tipo | Perilla | Línea base | Qué se inspecciona |
-| --- | --- | --- | --- | --- |
-| Suma | Regresión al final de la secuencia | Longitud T | ECM de predecir la media: 1/6 ≈ 0.167 | Estado oculto y compuerta de entrada en las dos marcas |
-| Paréntesis balanceados | Clasificación al final | Longitud L | Acierto 50 %; entropía cruzada ln 2 ≈ 0.693 | Sonda lineal de la profundidad |
-| Manchas solares | Predicción a 12 meses | Ventana W de meses de contexto | Persistencia a 12 meses | Predicción contra la serie real en el tramo de prueba |
-| Texto | Predicción del siguiente carácter | Longitud T del contexto | Entropía de las frecuencias de caracteres, en bits por carácter | Muestras de texto generadas |
+| Problema | Tipo | Perilla | Línea base |
+| --- | --- | --- | --- |
+| Suma | Regresión al final de la secuencia | Longitud T | Error cuadrático de predecir la media: 1/6 ≈ 0.167 |
+| Paréntesis balanceados | Clasificación al final | Longitud L | Acierto del 50 %; entropía cruzada ln 2 ≈ 0.693 |
+| Manchas solares | Predicción a 12 meses | Ventana W de meses de contexto | Persistencia a 12 meses |
+| Texto | Predicción del siguiente carácter | Longitud T del contexto | Entropía de las frecuencias de caracteres, en bits por carácter |
 
-### 4.1 Suma (Hochreiter y Schmidhuber, 1997)
+La suma entra primero, con el enjambre. Los otros tres entran uno por uno después, en este orden: paréntesis, manchas y texto. Esta sección fija qué es cada problema: la tarea, la perilla, la línea base y los datos. Las épocas, la tasa de aprendizaje y los valores de la perilla de los otros tres son provisionales y se ajustan al verlos correr. La vista propia de cada uno se decide en su etapa, con la regla de §7: lo que es curva o número se dibuja para todas las redes, y lo que es mapa, solo para la seleccionada.
 
-La red lee una secuencia de T pares, un número y una marca, y al final suma los dos números marcados. Una marca cae en cada mitad, así que la distancia entre ellas crece con T. La línea base es 1/6, el error de predecir siempre la media.
+Los problemas sintéticos se generan como tensores en memoria y dependen solo de la semilla y de la perilla. Las manchas y el texto se leen de archivos que se distribuyen con el programa en `datos/`, con su atribución en `datos/ATRIBUCION.md`.
 
-Propuesta de valores de T: 10, 25, 50, 100, 200. El T donde la RNN simple deja de bajar de la línea base depende de la inicialización y del optimizador; la escala del control se fija después de medirlo. En el módulo Recorte puede hacer falta llegar a 500.
+### 5.1 Suma (Hochreiter y Schmidhuber, 1997)
 
-En el panel de inspección, la compuerta de entrada de la LSTM debería abrirse en las dos posiciones marcadas. Es una hipótesis verificable en pantalla.
+La red lee una secuencia de T pares, un número y una marca, y al final da la suma de los dos números marcados. Una marca cae en cada mitad de la secuencia, así que la distancia entre ellas crece con T. Se entrena con 10 000 secuencias y se prueba con 2 000.
 
-### 4.2 Paréntesis balanceados (Dyck-1)
+- Valores de T: 10, 25, 50, 100 y 200. Épocas: 60 (D49).
+- Dos rectas de referencia en las curvas: 1/6, "predecir la media", y 1/6 − 1/(3T), "sumar todo sin mirar las marcas", que es el error mínimo de una red que suma los T números sin usar la marca (D33).
+- Una red aprendió en la primera época en que su pérdida de prueba baja de 0.05. Ese umbral está por debajo de 1/12, el error de recordar solo la marca cercana, así que bajar de ahí exige haber usado las dos marcas (D60).
 
-La red lee una cadena de paréntesis de longitud L y al final dice si está balanceada. Todas las cadenas tienen la misma longitud L, así que la longitud no puede servir de atajo. Las dos clases van en proporción igual.
+### 5.2 Paréntesis balanceados (Dyck-1)
 
-La primera violación de una cadena no balanceada ocurre en la primera mitad, y después la cadena se recupera. Esa violación es la dependencia larga: la red tiene que recordar durante el resto de la cadena que algo ya falló. Como en la suma, la distancia crece con L.
+La red lee una cadena de paréntesis de longitud L y al final dice si está balanceada. Todas las cadenas tienen la misma longitud, así que la longitud no sirve de atajo, y las dos clases van en proporción igual. La salida es un solo logit con entropía cruzada binaria (D7).
 
-Líneas base: 50 % de acierto y entropía cruzada ln 2 ≈ 0.693. Las dos van en el panel de curvas, porque un modelo puede tener 50 % de acierto con una entropía cruzada menor que ln 2 (confianza mal calibrada), y eso se discute en clase.
+La primera violación de una cadena no balanceada ocurre en la primera mitad, y después la cadena se recupera. Esa violación es la dependencia larga: la red tiene que recordar durante el resto de la cadena que algo ya falló.
 
-Inspección: una sonda lineal, es decir, una regresión lineal de la profundidad real sobre el estado oculto, posición por posición. Se dibuja la profundidad real superpuesta a la que recupera la sonda, con el coeficiente R² de cada red. Se espera una diferencia mecánica: una unidad tanh de la RNN simple solo cuenta hasta una profundidad pequeña antes de saturarse en ±1, mientras que la celda de la LSTM acumula sin pasar por tanh y puede contar más.
+- La posición de la primera violación se sortea uniforme entre los pares menores que L/2, para que el primer símbolo no delate la clase (D1).
+- La profundidad máxima se iguala por construcción entre las dos clases (D2). La profundidad media sí distingue las clases, y se acepta, porque aprovecharla exige contar a lo largo de toda la cadena (D3).
+- Valores de L: 20, 40 y 80 (D4).
+- Las dos líneas base van en las curvas, el acierto del 50 % y la entropía cruzada ln 2, porque un modelo puede tener 50 % de acierto con una entropía cruzada menor que ln 2, y eso se discute en clase.
+- Además de la prueba con longitud L, se evalúa con longitud 2L y se reporta en el resumen: es la lección de que la red no aprendió la regla, sino algo que funciona hasta la longitud que vio.
+- La vista propuesta es una sonda lineal: una regresión de la profundidad real sobre el estado oculto, paso a paso, con su coeficiente R². Se espera que una unidad tanh de la RNN simple cuente solo hasta una profundidad pequeña antes de saturarse, mientras que la celda de la LSTM acumula sin pasar por tanh.
 
-Generalización en longitud: además de la prueba con longitud L, se evalúa con longitud 2L y se reporta en el resumen. Es la lección de que la red no aprendió la regla, sino algo que funciona hasta la longitud que vio.
+Queda como extensión, fuera de esta versión, Dyck-2, con dos tipos de paréntesis, que exige una pila y no solo un contador.
 
-Queda como extensión Dyck-2, con dos tipos de paréntesis, que exige una pila y no solo un contador.
+### 5.3 Manchas solares (serie mensual SILSO)
 
-### 4.3 Manchas solares (serie mensual SILSO)
+Serie del promedio mensual del número total de manchas, publicada por el SIDC de Bélgica, con datos desde 1749; son unos 3 300 valores. Se usan solo los valores definitivos. El ciclo de unos 11 años son unos 132 pasos.
 
-Serie del promedio mensual del número total de manchas, publicada por el SIDC de Bélgica, con datos mensuales desde 1749 ([SILSO](https://www.sidc.be/SILSO/infosnmtot)); son unos 3,300 valores. Se usan solo los valores definitivos (el archivo marca los provisionales). El ciclo de unos 11 años son unos 132 pasos.
+- La red ve una ventana de W meses y predice el valor 12 meses después. Predecir el mes siguiente sería casi suavizar la serie, y el ciclo nunca se pondría a prueba.
+- Valores de W: 12, 36, 66 y 132.
+- La partición es temporal, por la fecha del valor a predecir, y la prueba empieza con el ciclo 22.
+- La línea base es la persistencia a 12 meses: predecir que dentro de un año habrá lo mismo que hoy.
+- La métrica divide entre la varianza de la serie anterior a 1986-09, la misma para las cuatro ventanas (D5).
+- Es el problema donde la ventaja de las redes con compuerta puede no aparecer, o ser menor que la variación entre semillas. Eso cumple el principio de la suite de mostrar un caso donde la red especializada no gana; el dado sirve para ver cuánto varía el resultado entre semillas.
+- La vista propuesta es la predicción contra la serie real en el tramo de prueba.
 
-La red ve una ventana de W meses y predice el valor 12 meses después. Predecir el mes siguiente sería casi suavizar la serie: la persistencia es muy difícil de superar y el ciclo nunca se pone a prueba. Propuesta de ventanas: 12, 36, 66 y 132 meses.
+Los datos de SILSO se publican bajo CC BY-NC 4.0. El uso no comercial en clase cabe. El archivo se distribuye con la atribución al WDC-SILSO, Royal Observatory of Belgium, y el enlace a la licencia.
 
-La partición es temporal, por la fecha del valor a predecir, y empieza con el ciclo 22. La línea base es la persistencia a 12 meses: predecir que dentro de un año habrá lo mismo que hoy.
+### 5.4 Texto carácter a carácter
 
-Es el problema donde la ventaja de la LSTM puede no aparecer, o ser menor que la variación entre semillas. Eso cumple el principio de la suite de mostrar un caso donde la arquitectura especializada no gana; el dado sirve para mostrar en clase cuánto varía el resultado entre semillas.
+La red lee T caracteres y predice el siguiente. El corpus es el Quijote en su edición de Project Gutenberg, de dominio público, con un vocabulario de 92 símbolos. El último 10 % del libro se reserva para prueba.
 
-Licencia: los datos de SILSO se publican bajo CC BY-NC 4.0 ([política de datos](https://www.sidc.be/SILSO/datafiles)). El uso no comercial en clase cabe. El archivo se distribuye con el programa junto con un archivo de atribución al WDC-SILSO, Royal Observatory of Belgium, con el enlace a la licencia.
+- En cada época se muestrean ventanas nuevas del tramo de entrenamiento, así que la red recorre el corpus a lo largo de las épocas. Las curvas muestran la pérdida de entrenamiento y la de prueba, para ver que las redes no memorizan el libro.
+- Los caracteres entran por una incrustación de dimensión 16, que se copia de la base en todas las redes (D88).
+- El entrenamiento usa la pérdida de todos los pasos. Para que el mapa de gradiente sea comparable con el de los otros problemas, la sonda usa solo la pérdida del último carácter, y la pantalla lo dice junto al mapa: "gradiente de la pérdida del último carácter".
+- La vista propuesta son muestras de texto generadas por las redes; su longitud y su temperatura se deciden en su etapa.
+- Es el problema más vistoso: se ve a la red pasar de basura a palabras. El mismo corpus puede reutilizarse en TalleAttn.
 
-### 4.4 Texto carácter a carácter
+## 6. El gradiente a través del tiempo
 
-La red lee T caracteres y predice el siguiente, al estilo del char-RNN de Karpathy. El corpus es el Quijote en su edición de Project Gutenberg (texto de dominio público; revisar las condiciones de Gutenberg para redistribuir su archivo). El último 10 % del libro se reserva para prueba.
+La vista central de TalleRNN es la norma del gradiente de la pérdida respecto al estado oculto en cada paso:
 
-En cada época se muestrean ventanas nuevas del tramo de entrenamiento, así que la red recorre todo el corpus a lo largo de las épocas. No se espera que redes de este tamaño memoricen el libro; el panel de curvas muestra pérdida de entrenamiento y de prueba para comprobarlo.
+g_t = ‖∂L/∂h_t‖₂, con t = 1, …, T.
 
-Los caracteres entran por una capa de incrustación (embedding) de dimensión 16, igual en las dos redes.
+Aquí L es la pérdida de la secuencia y h_t el estado oculto en el paso t, tratado como variable intermedia: g_t es el gradiente que llega a h_t desde todos los pasos posteriores, no solo el directo. Es el equivalente del Grad-CAM de TalleCNN: muestra hasta dónde llega la señal de error.
 
-Es el problema más vistoso: en el panel de inspección se ve a la red pasar de basura a palabras. La línea base es la entropía de las frecuencias de caracteres, en bits por carácter. El mismo corpus puede reutilizarse en TalleAttn, lo que da continuidad a la suite.
+En la RNN simple, el gradiente pasa de un paso al anterior multiplicado por la jacobiana D_t W, donde W es la matriz recurrente y D_t la diagonal con las derivadas de la activación en el paso t. El gradiente que llega a un paso lejano es un producto de muchas de esas matrices, y por eso los eigenvalores de W no cuentan toda la historia (§7.4).
 
-A diferencia de los otros tres problemas, aquí el entrenamiento usa la pérdida en todos los pasos. Para que el mapa de gradiente sea comparable con el de los otros problemas, la sonda (§5) usa solo la pérdida del último carácter, y la pantalla lo dice junto al mapa: "gradiente de la pérdida del último carácter".
+### 6.1 La sonda
 
-## 5. Visualización central: el gradiente a través del tiempo
+La sonda es el cálculo de g_t.
 
-La visualización central es la norma del gradiente de la pérdida respecto al estado oculto en cada paso t, para las dos redes lado a lado. Es el equivalente del Grad-CAM de TalleCNN: muestra hasta dónde llega la señal de error.
+- Se calcula para todas las redes en cada época, y una vez antes de entrenar, en el hilo visual y en la CPU (D19), con la copia de los pesos de la época y sin paso del optimizador.
+- Usa siempre las primeras 64 muestras del conjunto de prueba (D14). La pérdida se suma sobre ellas en lugar de promediarse (D13), y g_t es la media de las normas de las 64. La norma se calcula en doble precisión (D79).
+- Llama la capa paso a paso: un gancho sobre la salida de la capa completa da cero en todos los pasos menos el último. La red queda en modo de entrenamiento, porque cuDNN no retropropaga una capa recurrente en modo de evaluación (D18).
+- En la LSTM se calcula también respecto a la celda c_t, con la derivada total, que incluye el camino de c_t a h_t dentro del mismo paso (D16). La GRU tiene un solo estado.
+- En el texto usa solo la pérdida del último carácter (§5.4).
+- El cálculo vive en `sonda.py`.
 
-$$
-g_t = \left\| \frac{\partial L}{\partial h_t} \right\|_2, \qquad t = 1, \dots, T
-$$
+g_t vale cero exactamente cuando el gradiente es cero en todas las componentes de las 64 muestras, en la aritmética del programa, que redondea a cero lo que baja de 2⁻¹²⁶ (D82).
 
-Aquí L es la pérdida de toda la secuencia y h_t se trata como variable intermedia: g_t es el gradiente que llega a h_t desde todos los pasos posteriores, no solo el directo.
+### 6.2 El mapa
 
-En la RNN simple con tanh, el gradiente pasa de un paso al anterior multiplicado por la matriz jacobiana D_t W, donde W es la matriz recurrente y D_t es diagonal con las derivadas de tanh. El gradiente que llega a un paso lejano es un producto de muchas de esas matrices. Por eso los eigenvalores de W no cuentan toda la historia (§3.2).
+- Un mapa de calor por red: en horizontal el paso t, en vertical la época, y el color es log10 g_t.
+- Los mapas de todas las redes van uno encima del otro, con el eje de los pasos alineado y dibujado una sola vez (D39).
+- La época cero, antes de entrenar, es la fila de arriba, y cada época nueva agrega una fila debajo (D40). Así se separa lo que produce la arquitectura recién iniciada de lo que produce el entrenamiento.
+- La escala de color es común a todas las redes y fija durante la corrida, de 1e-12 a 1e0.5 (D43).
+- Un g_t que vale cero exacto se pinta de un rosa propio, fuera de la rampa, y la leyenda lo dice (D41, D79). Es distinto de ser pequeño.
+- La fila de la época en que una red diverge se marca, y sus filas anteriores se conservan.
+- Cada mapa lleva el rótulo del valor de su red, y el de la red seleccionada se resalta (§8.7).
+- Si hay alguna LSTM, un selector cambia sus mapas entre h_t y c_t.
 
-Se dibuja como un mapa de calor por red: el eje horizontal es el paso t, el vertical la época, y el color es log10 de g_t. La escala es la misma para las dos redes y fija durante la corrida, con un piso fijo. En la RNN simple se espera una franja que se apaga hacia los primeros pasos hasta quedar en el piso; en la LSTM, una franja más pareja. Una curva de g_t de la época actual, en escala logarítmica, acompaña a cada mapa, junto con la tasa de decaimiento observada (la pendiente de log g_t). Esa tasa no es el radio espectral de la matriz recurrente: incluye las derivadas de la activación.
+### 6.3 La señal de error de la época actual
 
-La LSTM tiene dos estados, h_t y la celda c_t, y el camino por donde el gradiente viaja lejos es principalmente la celda. Para la LSTM, un selector junto a su mapa cambia entre el gradiente respecto a h_t (el que se compara con la RNN simple) y respecto a c_t (el que explica por qué la LSTM conserva la señal).
+Debajo de los mapas, con el mismo eje de los pasos, va g_t de la época actual de todas las redes, en escala logarítmica.
 
-La sonda se calcula antes de la primera época, así que la primera fila del mapa muestra el flujo del gradiente antes de entrenar, con los pesos iniciales. Eso separa lo que produce la arquitectura inicializada de lo que produce el entrenamiento.
+- El piso es el de la escala del mapa. Los valores que bajan de él se marcan con un triángulo en el borde inferior, en rosa si son cero, con una fila de marcas por red (D84).
+- Cada red lleva su factor por paso: 10 elevado a menos la pendiente del ajuste de log10 g_t contra t, sin los ceros exactos. Dice por cuánto se multiplica la señal en cada paso hacia atrás, y se escribe en palabras: "×0.57 por paso hacia atrás" (D42, D44).
+- El factor por paso no es el radio espectral de W: incluye las derivadas de la activación.
 
-### 5.1 Lo que la interfaz necesita saber
+Cada época es una fila del mapa, y una fila que falte deja un hueco permanente. Por eso el hilo visual atiende todas las peticiones en orden y no descarta ninguna (D30).
 
-La sonda usa un lote fijo de 64 muestras del conjunto de prueba, el mismo en todas las épocas y en las dos redes, y g_t es la media de las normas sobre ese lote. Corre en el hilo visual, con la copia de los pesos que el hilo de entrenamiento manda al final de cada época, y sin paso del optimizador.
+## 7. Las vistas de la red seleccionada
 
-Es determinista y se recalcula; no se guarda. Si se detiene la corrida a mitad de época, esa época no tiene fila en el mapa.
+Debajo del mapa y de la señal de error (§8.3), el panel 1 muestra el detalle de una sola red, la seleccionada, como TalleCNN muestra los mapas de características del modelo seleccionado. Un selector elige entre cuatro vistas: la matriz de memoria, el estado, las compuertas y el espectro. Las tres primeras comparten el eje de los pasos con los mapas, y señalan debajo las posiciones que importan en la muestra, como las dos marcas de la suma (D57).
 
-Cómo se calcula está en `sonda.py`, y `experimentos/verificar_sonda.py` lo compara contra diferencias finitas.
+- El estado, las compuertas y el espectro se calculan en cada época, en el hilo visual, y viajan en el paquete de la época (D58). La matriz de memoria se pide a mano y en reposo (D53).
+- Cambiar la red seleccionada o la muestra pide además la época actual, para que el cambio se vea sin esperar a la siguiente (D58). La red seleccionada viaja por el mismo mecanismo que la muestra.
+- Las escalas de las cuatro vistas son fijas durante la corrida y comunes a todas las redes. Así, al pasar de una red a otra con un clic, el mismo color significa lo mismo.
+- Cada rótulo de época dice la de los pesos de su red, que en una red divergida es su última época válida (D12, D78).
 
-## 6. Paneles
+### 7.1 La muestra
 
-Propuesta de cuatro paneles, a contrastar con la disposición real de TalleCNN.
+La muestra se elige entre las del lote de sonda. En la suma arranca en la primera cuya suma se aleje de uno en más de 0.5, para que una red que predice la media no parezca acertar (D69). Junto al selector, una línea dice las marcas de la muestra, su objetivo y lo que predice la red seleccionada.
 
-| Panel | Contenido |
-| --- | --- |
-| 1. Gradiente en el tiempo | Los dos mapas de calor de §5, con su curva de la época actual y la tasa de decaimiento. Para la LSTM, selector entre h_t y c_t |
-| 2. Curvas de entrenamiento | Pérdida y métrica de prueba de las dos redes por época, con las líneas base del problema como rectas horizontales. Debajo, la norma del gradiente respecto a todos los parámetros (mediana de los lotes de cada época), en escala logarítmica, con el umbral de recorte marcado cuando aplica |
-| 3. Inspección | Suma: estado oculto de una muestra con las dos marcas señaladas, y la compuerta de entrada de la LSTM. Paréntesis: profundidad real y la recuperada por la sonda lineal, con su R². Manchas: predicción y serie real en el tramo de prueba. Texto: muestras generadas por las dos redes. En el módulo Inicialización, además, los eigenvalores de la matriz recurrente (§3.2) |
-| 4. Resumen | Como en TalleCNN: métrica final, parámetros, tiempo por época y el tratamiento del divergente. Además, la época en que cada red superó la línea base por primera vez y, en paréntesis, el acierto con longitud 2L |
+### 7.2 La matriz de memoria
 
-La norma del gradiente respecto a todos los parámetros complementa al mapa de calor: el mapa muestra cómo se desvanece el gradiente a lo largo del tiempo; la curva muestra cuándo explota en conjunto. No son fenómenos simétricos, y verlos juntos en el módulo Recorte es parte de la lección.
+La entrada (t, s) de la matriz es la norma de Frobenius de la jacobiana del estado del paso t respecto a la entrada del paso s (D21): cuánto depende lo que la red tiene en el paso t de lo que leyó en el paso s. Es la única vista que separa olvidar por distancia de no saber qué guardar (D25). Contiene el mismo producto de jacobianas que el gradiente, recorrido en el otro sentido.
 
-Barra global: selector de problema, control de la perilla (T, L o W, según el problema), semilla con dado y texto de las dos arquitecturas con su número de unidades. Cambiar de problema o de perilla regenera los datos y solo se permite en reposo, igual que el dado.
+- Se calcula por muestra y no se promedia: en la suma cada muestra tiene sus marcas en otras posiciones (D20).
+- Cada problema elige qué componentes de la entrada entran en la norma (D23); en la suma, el canal del número (D27).
+- En la LSTM va respecto a h_t, con el mismo selector entre h_t y c_t del mapa; los dos estados se calculan de una vez (D28, D53).
+- Cuesta segundos por red, así que se pide con un botón, en reposo, y se calcula en la CPU, en el hilo visual (D26, D53).
+- La escala va de 1e-3 a 1e1 (D54). El triángulo s > t, donde la entrada todavía no había ocurrido, va en un gris propio, distinto del piso de la escala y del rosa del cero (D55).
+- El cálculo vive en `memoria.py` y recibe una función que convierte la secuencia de entradas en la secuencia de estados, no una red (D22, D52).
 
-## 7. Datos, entrenamiento y cómputo
+### 7.3 El estado y las compuertas
 
-Los problemas sintéticos se generan como tensores en memoria y dependen solo de la semilla y de la perilla. Las manchas solares y el texto se leen de archivos que se distribuyen con el programa.
+- Mapas de unidad contra paso, nunca promediados: el promedio mezcla las pocas unidades que conservan con las que no (D59).
+- La escala es ±1.2 para el estado oculto y ±8 para la celda de la LSTM (D70).
+- Las compuertas existen en las celdas que las tienen: en la LSTM, la de entrada y la de olvido; en la GRU, la de reinicio y la de actualización.
+- El cálculo vive en `inspeccion.py`.
 
-- Valores de partida: una capa recurrente, Adam con tasa 1e-3 (SGD en el módulo Recorte), lotes de 64 a 128, sin recorte salvo en los módulos Inicialización y Recorte.
-- El número de épocas es fijo por problema y se fija al medir.
+### 7.4 El espectro
 
-Divergencia: cuando una red diverge, deja de entrenar y la otra sigue. Su mapa de calor conserva las filas de las épocas válidas y marca la fila de la divergencia; en el resumen recibe el tratamiento de TalleCNN (sin números, marca roja). Es el momento central del módulo Recorte. No hay estados de convergido ni de no convergido: las dos redes corren las épocas fijadas, y una red atascada en la línea base termina normal y conserva sus números. El criterio está en `config.py` y sus umbrales se revisan en la Etapa 2.
+Dos planos complejos de la red seleccionada, uno con los pesos de la época cero y otro con los de la época actual. En cada uno van los eigenvalores de la matriz recurrente como puntos, el círculo unitario y el mayor valor singular como círculo punteado (D67). Todos los eigenvalores caen dentro de ese círculo, y la distancia entre la nube y él es lo que explica BasicRNA: la matriz puede estirar en un paso y encoger a la larga. Junto a los planos van las cifras del mayor módulo de los eigenvalores y del mayor valor singular.
 
-CPU por defecto. Con redes tan pequeñas la GPU probablemente no gana, y en CPU las corridas son reproducibles entre máquinas: un alumno puede repetir en casa lo que vio en clase. La GPU queda como opción explícita, con aviso de que reaparece la no determinación de cuDNN que se vio en TalleCNN. Los tiempos se miden en la PCU.
+- Si el círculo del mayor valor singular no cabe en el plano, queda su marca en el borde y la cifra (D76).
+- Varios eigenvalores en el mismo punto llevan su cuenta (D75).
+- No lleva frase que explique los eigenvalores, porque los explica BasicRNA. Sí lleva una leyenda con una muestra de cada marca (D68).
+- Existe solo en las redes con una sola matriz recurrente: la RNN simple, con cualquier activación, número de unidades o inicialización. La LSTM y la GRU apilan varias matrices, y la vista lo dice (D65).
+- El cálculo vive en `espectro.py`.
 
-## 8. Decisiones abiertas
+## 8. La interfaz
 
-Todas se resuelven midiendo o al implementar:
+### 8.1 Disposición
 
-1. Escala de la perilla en la suma: en qué T se separan las dos redes.
-2. Número de épocas por problema.
-3. Tasa de SGD del módulo Recorte y umbral de recorte, con el protocolo de §3.3.
-4. Costo de la sonda contra el de la época, en la PCU.
+Cuatro paneles en una rejilla de dos por dos, como el resto de la suite.
 
-## 9. Cambios respecto a v0.2
+```
++----------------------------------+------------------------+
+| 1  Gradiente a través del tiempo | 2  Curvas              |
+|    mapas de todas las redes      |    pérdida             |
+|    señal de error, época actual  |    norma del gradiente |
+|    -- red seleccionada --        |                        |
+|    memoria, estado, compuertas,  |                        |
+|    espectro                      |                        |
++----------------------------------+------------------------+
+| 3  Controles del módulo          | 4  Estadísticas        |
+|    botón, casillas, colores      |    contadores, tabla   |
++----------------------------------+------------------------+
+```
 
-- IRNN: se corrige la solución exacta de la suma (la matriz recurrente no es la identidad, sino [[0, 0], [1, 1]]), con la fórmula completa y verificada numéricamente. Las dos redes del módulo Inicialización llevan el mismo recorte.
-- Recorte: SGD con tasa fija, T como lo único que se mueve, y la curva de la norma del gradiente respecto a todos los parámetros en el panel 2.
-- Celda: parámetros totales iguales, con la tabla por problema; en el texto, incrustación de dimensión 16 y LSTM de 35 unidades.
-- Gradiente: selector h_t / c_t para la LSTM, lote de sonda de 64 muestras, la época cero como "antes de entrenar" y la aclaración sobre el jacobiano D_t W.
-- Paréntesis: longitud fija, negativos construidos directamente, comprobaciones del generador, R² de la sonda y generalización a 2L.
-- Manchas solares: tramo de prueba desde el ciclo 22 (unos 470 objetivos), solo valores definitivos, línea base sobre los mismos objetivos.
-- Texto: ventanas nuevas en cada época, último 10 % para prueba, aviso en pantalla de que el gradiente es el del último carácter.
-- CPU por defecto; tratamiento de la divergencia.
+Si falta espacio, las vistas se dibujan más pequeñas.
+
+### 8.2 Botones de módulo y barra global
+
+- Arriba, una fila de botones con aspecto de pestañas, uno por módulo, y el logo a la derecha. Son botones y no pestañas porque Dear PyGui no deja deshabilitar una pestaña (I30 de TalleCNN).
+- La barra global lleva el problema, la perilla y la semilla con el dado. A la derecha va la base en notación compacta, con los valores del módulo activo, el dispositivo y el tope. Por ejemplo, en el módulo Unidades:
+
+  `RNN tanh(H) -> Lineal(1) · H = 16, 32, 64, 128 · Adam 1e-3 · lote 128 · GPU (tope 8)`
+
+  La fuente de Dear PyGui solo cubre el latín-1, así que la flecha se escribe `->` y no se usa "∈".
+- El problema, la perilla, el módulo y la semilla solo se cambian en reposo (D31).
+
+### 8.3 Panel 1: el gradiente a través del tiempo
+
+Arriba, los mapas de todas las redes (§6.2). Debajo, la señal de error de la época actual (§6.3). Abajo, las vistas de la red seleccionada (§7). Todo lo que tiene el paso en horizontal va alineado: una columna es el mismo paso en los mapas, en la señal de error y en el estado.
+
+### 8.4 Panel 2: las curvas
+
+- La pérdida de prueba de cada red por época, con las líneas base del problema como rectas horizontales. En la suma son dos (D33); en los paréntesis van la pérdida y el acierto (§5.2); en el texto, también la pérdida de entrenamiento (§5.4).
+- La escala vertical es lineal y fija, de cero a 1.12 veces la línea base. Lo que se sale por arriba se marca con un triángulo en el borde superior (D34, D37).
+- El eje de las épocas va de cero al número de épocas de la corrida y no se mueve (D36).
+- Los títulos, las leyendas y los rótulos de las rectas van en una banda encima del área de dibujo (D38).
+- Debajo, la norma del gradiente respecto a todos los parámetros, la mediana de los lotes de cada época, en escala logarítmica. Su eje incluye los valores finitos de una red divergida (D77).
+- La curva de la red seleccionada va más gruesa, y la que está bajo el cursor se resalta, como en TalleCNN (D146 a D148 de TalleCNN).
+
+### 8.5 Panel 3: los controles del módulo
+
+- El botón principal, con las etiquetas de TalleCNN según el estado (§8.8): Entrenar enjambre, Detener, Continuar y Reiniciar. Junto a él, un segundo Reiniciar que solo se ve con la corrida detenida (D31). Detener termina la época en curso antes de parar (D32).
+- Una casilla por valor del módulo. Cada una lleva el cuadro del color de su red, su pérdida de prueba de la última época y una marca verde si aprendió o roja si divergió. Mínimo dos marcadas; marcar más del tope se rechaza con un aviso. Las reglas viven en el motor, no en la interfaz (D158 a D163 de TalleCNN). Solo se cambian en reposo.
+- Debajo, una línea con lo que queda fijo de la base, como en TalleRNAmulti.
+
+### 8.6 Panel 4: las estadísticas
+
+- Arriba, los contadores de TalleRNA con las palabras de TalleRNN: aprendió, divergió, no aprendió y todavía no (D60, D80), y la mejor red, la de menor pérdida de prueba final.
+- Debajo, una tabla con una fila por red: la época en que aprendió, la pérdida final, el número de parámetros, el tamaño de lo que pasa de un paso al siguiente, el factor por paso y el tiempo por época. En los paréntesis, además, el acierto con longitud 2L (§5.2).
+- Una red divergida recibe el tratamiento de TalleCNN: sin números y con la marca roja.
+- Al pie, la zona de avisos de TalleCNN.
+
+### 8.7 Selección y colores
+
+- Una red se selecciona con un clic en su casilla, en su curva o en su mapa, en cualquier momento. La seleccionada se resalta en todos los paneles. Al abrir y al regenerar el enjambre, la seleccionada es la base.
+- Cada red conserva su color en todos los paneles. Los módulos de valores en orden (Unidades, Capas) usan un degradado; los de categorías (Celda, Inicialización, Activación), colores distintos. La base lleva el mismo azul, `#378ADD`, en todos los módulos.
+- El rojo `#E24B4A` queda para la divergencia, y el rosa del mapa para el cero exacto. Ningún color tiene dos papeles, como en TalleCNN.
+
+### 8.8 Estados
+
+Los de TalleCNN: reposo, entrenando, detenido y terminado. TalleRNN no tiene convergencia, así que la corrida está terminada cuando todas las redes agotaron sus épocas o divergieron. Las épocas son fijas por problema: no hay control de épocas máximas ni botones para agregar épocas, porque el eje vertical del mapa de gradiente son las épocas de la corrida.
+
+## 9. Entrenamiento, divergencia y cómputo
+
+### 9.1 Datos y azar
+
+Los datos son tensores en memoria; no hay DataLoader con procesos. Todas las redes comparten los datos y la permutación de cada época. Lo que se sortea, como la permutación y las ventanas del texto, se sortea en la CPU y después se mueve adonde estén los datos, así que la misma semilla ve las mismas muestras en el mismo orden en cualquier dispositivo (D17).
+
+### 9.2 Entrenamiento y divergencia
+
+- En cada época, cada red activa recorre todos los lotes, y al final se copian sus pesos para el hilo visual. De la época en que una red diverge no se guarda copia (D12).
+- Las épocas son fijas y no hay parada por convergencia: una red termina sus épocas o diverge. Una red atascada en la línea base termina normal y conserva sus números.
+- Una red diverge si su pérdida es NaN o infinita, si pasa de 10 veces la línea base, o si se multiplica por 10 de una época a la siguiente y queda por encima de la línea base y de un mínimo (D11, D56). La que diverge deja de entrenar y las demás siguen.
+- La norma del gradiente respecto a todos los parámetros es la mediana sobre los lotes de cada época.
+
+### 9.3 Dispositivo y aritmética
+
+- El entrenamiento usa la GPU si existe y calcula, comprobado con una operación al arrancar, y la CPU si no. `--cpu` fuerza la CPU, y la barra global dice cuál se usa (D50). El tope del enjambre es ocho redes en la GPU y cuatro en la CPU (D83).
+- La sonda y las vistas se calculan en la CPU aunque el entrenamiento vaya en la GPU (D19).
+- Los subnormales de float32 se redondean a cero en todo el proceso. `main` lo pide antes de la primera operación con tensores y antes de levantar ningún hilo, porque solo cambia el hilo que lo pide y los hilos nuevos heredan su modo (D82). No cambia lo que las redes aprenden, y evita que en la CPU el gradiente desvanecido cueste más tiempo que el útil. Si PyTorch no acepta el redondeo, el programa lo avisa por consola y sigue.
+
+### 9.4 Límite de tiempo
+
+Una corrida completa no dura más que el peor caso de TalleCNN en la CPU, unos 28.6 minutos (D81). Es el límite con que se decide cuántas redes y qué valores de la perilla caben en cada dispositivo. La suma cabe en todo lo medido. Cada uno de los otros problemas se revisa en su etapa, con `experimentos/costo_enjambre.py`.
+
+## 10. Lo que se reutiliza de TalleCNN
+
+TalleRNN usa la misma pila que TalleCNN: Python 3.11, PyTorch 2.5.1 y Dear PyGui 2.3.1, en su propio entorno de conda, `tallernn`.
+
+Ya heredado:
+
+- El hilo de entrenamiento separado de la interfaz, que nunca toca Dear PyGui ni el estado de la aplicación.
+- La frontera interfaz → aplicación → estados, con estados sin importar torch.
+- La gestión manual de los callbacks de Dear PyGui (D118 de TalleCNN).
+- El tratamiento del divergente en el resumen.
+
+Se reutiliza ahora, sin rediseñarla, la maquinaria del enjambre:
+
+- la generación del enjambre por módulo, con el tope por dispositivo y la misma semilla para todos (§5 de TalleCNN);
+- las casillas, con el mínimo de dos, el rechazo al pasar del tope y las reglas en el motor (D158 a D163 de TalleCNN);
+- el hilo visual, con sus dos colas, la clave que viaja sin interpretarse, la clave de petición separada de la de repintado, el cierre ordenado de los dos hilos y el aviso si el hilo visual muere (§13.3 a §13.6 de TalleCNN);
+- la selección de una red con un clic (D146 a D148 de TalleCNN);
+- las paletas por módulo, sin un color en dos papeles (§11 de TalleCNN).
+
+Una diferencia: el hilo visual de TalleCNN drena su cola y se queda con la última petición; el de TalleRNN no descarta ninguna, porque cada época es una fila del mapa (D30). Lo que sí se descarta es lo que pertenece a un enjambre que ya no existe, por la clave completa y vaciando la cola al rehacer el enjambre. Por eso la red seleccionada no viaja en la clave, como el modelo seleccionado de TalleCNN, sino como la muestra elegida (§7).
+
+No se heredan el Grad-CAM, la galería de mapas de características, el carrete de imágenes, el deslizador de épocas, el criterio de convergencia ni el DataLoader con procesos.
+
+Las conductas verificadas de las bibliotecas, de TalleCNN y de TalleRNN, están en el `CLAUDE.md` del proyecto.
+
+## 11. Decisiones abiertas
+
+- **Capas** (§4.5): de qué capa son el mapa y las vistas, la extensión del hilo visual a varias capas y el costo de tres capas en la CPU.
+- **Paréntesis, manchas y texto** (§5): épocas, tasa, valores de la perilla, vista propia con varias redes y costo frente al límite de tiempo (§9.4). El texto puede pasar a arquitectura documentada (§3.1).
+- **Windows:** comprobar que el redondeo de subnormales alcanza a todos los hilos.

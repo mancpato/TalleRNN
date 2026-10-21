@@ -1,117 +1,77 @@
 # TalleRNN — Plan de trabajo
 
-26 de septiembre de 2026 · Miguel Ángel Norzagaray Cosío
+Versión 1.0 · 20 de octubre de 2026 · Miguel Ángel Norzagaray Cosío
 
-El plan es de arranque: no se mantiene al día. El avance va en "Dónde estamos" del CLAUDE.md del proyecto y en `PROGRESO.md`. La especificación de referencia es `RNN_Spec.md` (v0.3).
+Plan de arranque: no se mantiene al día. El avance va en el "Dónde estamos" del `CLAUDE.md` del proyecto y en `PROGRESO.md`. La especificación de referencia es `RNN_Spec.md`, versión 1.0.
 
-Cada etapa cierra con un hito: algo que se ve al abrir el programa, o que imprime un arnés. Las subtareas se numeran §etapa.subtarea.
+Las etapas se nombran con letras y las subtareas con la letra y un número (§A.1), para no confundirlas con la numeración del plan anterior, que usan los encabezados de `DECISIONES.md` y las entradas de `PROGRESO.md`.
 
-El orden sigue una idea: primero el cálculo sin interfaz y las mediciones que cierran las decisiones abiertas de la especificación (§8 de la spec), porque fijan constantes que la interfaz usa: la escala de la perilla, las épocas, los tamaños. Después se trae el esqueleto de TalleCNN, y al final los paneles, en este orden: curvas, gradiente, inspección y resumen. Las curvas van primero porque son la forma más rápida de ver en pantalla que el par entrena.
+## Cómo se trabaja
 
-## Etapa 0 — Arranque
+- Se construye y se ve correr. Los ajustes salen de lo que Miguel ve en pantalla, y cada etapa cierra con un hito que se ve al abrir el programa.
+- Un arnés de medición entra solo cuando algo no se puede juzgar en pantalla, como el costo de una corrida frente al límite de tiempo (§9.4 de la especificación).
+- Los detalles visuales se corrigen dentro del siguiente prompt funcional, nunca en prompts solo de retoques. Desde la Etapa C solo se corrige lo que impide leer la pantalla; lo cosmético se junta para la Etapa G.
+- La documentación no lleva más tiempo que el desarrollo.
 
-**§0.1 Repositorio y entorno.** Repositorio TalleRNN, hermano de TalleCNN. Entorno conda propio (`tallernn`) creado a partir del `environment.yml` de TalleCNN, para que las dos herramientas se distribuyan por separado. Directorio `datos/` con el CSV mensual de SILSO y el Quijote de Project Gutenberg, y un `ATRIBUCION.md` con la atribución y la licencia de cada uno.
+## De dónde se parte
 
-**§0.2 Inventario de lo reutilizable.** Claude Code lee los módulos de TalleCNN y entrega, sin editar nada, una tabla: archivo, qué se copia tal cual, qué se adapta, qué no se usa. En la misma lectura contrasta la disposición de paneles y el tratamiento del divergente con `TalleCNNspec.md` (pendientes de §2 de la spec). Con la tabla se decide el reparto de archivos de TalleRNN y se corrige la sección "Archivos" del CLAUDE.md del proyecto.
+- La suma funciona completa con el par de redes: los cuatro paneles, la sonda, la matriz de memoria, el estado y las compuertas, el espectro y el resumen (hitos 4 y 5 de `PROGRESO.md`).
+- El programa ya construye la GRU, y `inspeccion.py` y `espectro.py` la aceptan (`b44264f`).
+- La receta IRNN desarmada y las tres celdas están medidas en la suma (`experimentos/receta_irnn.py`, `experimentos/celdas_suma.py`). Lo que había que medir sin interfaz está medido.
 
-**Hito 0.** El entorno importa torch y dearpygui; la tabla de inventario está revisada y el CLAUDE.md del proyecto tiene la lista de archivos definitiva.
+## Etapa A — El enjambre en la suma, con el módulo Celda
 
-## Etapa 1 — Núcleo de cálculo, sin interfaz
+El par se cambia por el enjambre, con la maquinaria de TalleCNN (§10 de la especificación), en un solo problema y con un solo módulo.
 
-Todo en funciones que no conocen la interfaz; el hilo de la Etapa 3 las llamará.
+**§A.1 El motor del enjambre.** La generación del enjambre del módulo Celda a partir de la base, con las reglas de §2. Las casillas con sus reglas en el motor y el tope por dispositivo. El entrenamiento de las N redes en cada época, con la divergencia por red. El hilo visual, con la sonda de todas las redes y las vistas de la seleccionada. Lo que en el código supone exactamente dos redes sale aquí, al hacerlo, y no en un inventario aparte.
 
-**§1.1 Datos.** Los cuatro problemas como tensores en memoria, dependientes solo de la semilla y la perilla, con sus líneas base calculadas aquí.
-- Suma: marcas en la primera y la segunda mitad.
-- Paréntesis: negativos construidos directamente (spec §4.2). Las cuatro comprobaciones del generador se hacen una vez, con un arnés de medición, para cada L del control.
-- Manchas: solo valores definitivos, partición por fecha del objetivo (prueba desde el ciclo 22), normalización con el entrenamiento, persistencia a 12 meses sobre los mismos objetivos.
-- Texto: vocabulario del corpus, 90/10, ventanas nuevas en cada época.
+El primer prompt es de sesión nueva de Claude Code. Lleva en sus lecturas la especificación nueva y los módulos del enjambre de TalleCNN junto con los de TalleRNN, y las líneas "Decisión:" que dejan sin efecto lo que la especificación reemplaza.
 
-**§1.2 Modelos.** RNN simple, LSTM, IRNN, capa de salida y la incrustación del texto. Tamaños por problema desde `config.py`. Conteo de parámetros totales, comprobado en Python contra la tabla de §3.1 de la spec.
+**§A.2 Panel 1.** Los mapas de todas las redes, uno encima del otro; la señal de error de la época actual de todas; y abajo, las vistas de la red seleccionada con su selector de cuatro vistas. El espectro pasa del panel 4 al panel 1.
 
-**§1.3 Entrenamiento del par.** Sin DataLoader. Permutación nueva por época, compartida por las dos redes. Adam o SGD según el módulo, recorte según el módulo, detección de divergencia por red (NaN o infinito, pérdida mayor que 10 veces la línea base, o multiplicada por 10 de una época a la siguiente), copia de los pesos de las dos redes al final de cada época, y la mediana por época de la norma del gradiente respecto a todos los parámetros.
+**§A.3 Paneles 2, 3 y 4, y la barra global.** Las curvas de todas las redes, con la seleccionada resaltada. El panel 3 de controles, con las casillas y sus colores. El panel 4 con los contadores y la tabla por red. La selección con un clic. La barra global con la notación de la base.
 
-**§1.4 Sonda.** Gradiente paso a paso respecto a h_t, y a c_t en la LSTM, con el lote fijo de 64 muestras (spec §5.1). Es un fallo silencioso: un arnés con un control negativo, el de la spec (T=10; el camino paso a paso da gradientes distintos de cero en los primeros pasos y el hook sobre la capa completa da ceros). El resultado pasa a "Conductas verificadas" del CLAUDE.md.
+**Hito A.** En la suma, con el módulo Celda, el enjambre de RNN simple, GRU y LSTM entrena, se detiene y continúa. Se ven sus tres mapas, sus curvas y su resumen, y con un clic se cambia la red cuyo detalle se ve. Miguel lo recorre con T pequeña y grande.
 
-**§1.5 Arnés de consola.** `experimentos/par.py`: entrena el par con un problema, un módulo y una perilla dados, e imprime por época la pérdida de cada red, la línea base y g_t en el primer y el último paso. Es la herramienta de toda la Etapa 2.
+## Etapa B — Los otros módulos en la suma
 
-**Hito 1.** Con el arnés, en la suma y el módulo Celda: con T=10 las dos redes bajan de 1/6; con T grande la RNN simple se queda en 1/6 y la LSTM no. La sonda pasa su control negativo.
+**§B.1 Unidades:** 16, 32, 64 y 128, con su degradado de color.
 
-## Etapa 2 — Mediciones que cierran la especificación
+**§B.2 Inicialización:** la matriz recurrente por omisión, ortogonal o identidad, con tanh.
 
-Todas con el arnés de §1.5, en la PCU y en CPU. Cada una fija una constante en `config.py` y deja una línea en `PROGRESO.md`. Son arneses de medición para decidir un diseño, no de verificación.
+**§B.3 Activación:** tanh y ReLU.
 
-**§2.1 Escala de T en la suma.** En qué T se separan la RNN simple y la LSTM. En la misma corrida se contrasta la predicción de la spec: la IRNN debería rivalizar con la LSTM en T=200.
+**Hito B.** Miguel recorre los cuatro módulos en la suma, con T pequeña y grande. Un módulo cuya lección no se vea en pantalla se quita (§4 de la especificación).
 
-**§2.2 Épocas por problema.**
+## Etapa C — Paréntesis
 
-**§2.3 Recorte.** Tasa de SGD y umbral de recorte, con el protocolo de §3.3 de la spec: la tasa se elige una vez y lo que se mueve es T. Si no hay explosión en ningún T del control, el módulo se revisa conmigo, no se fuerza.
+Los datos ya existen. Al verlo correr se fijan las épocas, la tasa, los valores de L y su vista propia con varias redes (§5.2 de la especificación). El costo se revisa frente al límite de tiempo con `experimentos/costo_enjambre.py`.
 
-**§2.4 Texto.** Tamaño del vocabulario y de la LSTM para igualar parámetros.
+**Hito C.** Los paréntesis corren en los cuatro módulos y Miguel los recorre.
 
-**§2.5 Costo.** Tiempo de la sonda contra el de la época, y CPU contra GPU, en la suma con T=200. Decide si la sonda va en cada época o cada N.
+## Etapa D — Manchas solares
 
-**Hito 2.** Las decisiones abiertas de la spec están cerradas y sus valores en `config.py`. Si una medición contradice la especificación (por ejemplo, que la IRNN no resuelva la suma), se decide conmigo antes de pasar a la Etapa 3.
+Como la Etapa C, con su vista propia (§5.3 de la especificación).
 
-## Etapa 3 — Esqueleto heredado de TalleCNN
+**Hito D.** Las manchas corren en los cuatro módulos y Miguel las recorre.
 
-Lo que se copia y lo que se adapta sale de la tabla de §0.2.
+## Etapa E — Texto
 
-**§3.1 Estados, aplicación e interfaz.** Estados de la aplicación, hilo de entrenamiento, colas con su clave (token y época), fronteras entre módulos. Se quita lo propio de imágenes.
+Como la Etapa C, con su vista propia (§5.4 de la especificación). Aquí se ve también si 64 unidades bastan o si el texto pasa a ser una arquitectura documentada (§3.1).
 
-**§3.2 Barra global.** Selector de problema, control de la perilla con los valores de cada problema, semilla con dado, texto de las dos arquitecturas con su número de unidades. Los cambios solo se permiten en reposo. La carga cede un fotograma entre fases, como en TalleCNN.
+**Hito E.** El texto corre en los cuatro módulos y Miguel lo recorre.
 
-**§3.3 Botones de los tres módulos.**
+## Etapa F — Capas
 
-**§3.4 Hilos conectados.** El hilo de entrenamiento llama al entrenamiento de §1.3 y al final de cada época manda la copia de los pesos. El hilo visual, adaptado de `visualizador.py` de TalleCNN, reconstruye las dos redes con esa copia y calcula la sonda de §1.4. Detener y Reanudar. Cuando una red diverge, deja de entrenar y la otra sigue.
+Se decide de qué capa son el mapa de gradiente y las vistas de la red seleccionada. Se extienden la sonda, la matriz de memoria y el espectro a varias capas, y se mide si tres capas caben en el límite de tiempo en la CPU (§4.5 de la especificación).
 
-**Hito 3.** Desde la interfaz se eligen problema, módulo y perilla; el par entrena, se detiene y se reanuda. Los paneles están vacíos, salvo una línea de texto con la época y la pérdida de cada red.
+**Hito F.** El módulo Capas corre en los cuatro problemas y Miguel lo recorre. Si su lección no se ve, se quita.
 
-Verificación: abriendo el programa. Si se toca el filtrado de paquetes por clave, un control negativo, y no más.
+## Etapa G — Homogeneización y distribución
 
-## Etapa 4 — Curvas y gradiente
+- La pasada cosmética, con lo que se juntó desde la Etapa C.
+- El `environment.yml` con las versiones fijadas.
+- Windows en la PCU, y Linux y Windows en la laptop. En Windows se comprueba que el redondeo de subnormales alcanza a todos los hilos.
+- El paquete para alumnos: un archivo comprimido que se descarga, un programa de configuración, y listo en pocos pasos.
 
-**§4.1 Panel 2, curvas.** Pérdida y métrica de prueba por época, rectas de línea base (dos en paréntesis), pérdida de entrenamiento y de prueba en el texto, y debajo la norma del gradiente respecto a todos los parámetros, con el umbral de recorte marcado cuando aplica.
-
-**§4.2 Panel 1, mapas de calor.** Una textura por red; escala compartida y fija con piso; fila de la época cero; fila de la divergencia marcada; curva de la época actual con la tasa de decaimiento.
-
-**§4.3 Selector y leyendas.** Selector entre h_t y c_t para la LSTM. En el texto, la leyenda "gradiente de la pérdida del último carácter".
-
-**Hito 4.** Es el hito central de la herramienta. En la suma, módulo Celda, con T grande: el mapa de la RNN simple se apaga hacia los primeros pasos y su curva se queda en la línea base; los de la LSTM no.
-
-## Etapa 5 — Inspección
-
-Los datos de inspección (activaciones, compuertas, la regresión de la sonda lineal, los eigenvalores, el texto generado) se calculan en el hilo visual, con la copia de los pesos de la época, y viajan en el paquete visual; la interfaz solo dibuja.
-
-**§5.1 Suma.** Estado oculto de una muestra con las dos marcas señaladas, y la compuerta de entrada de la LSTM.
-
-**§5.2 Paréntesis.** Profundidad real y la recuperada por la sonda lineal, con su R².
-
-**§5.3 Manchas.** Predicción y serie real en el tramo de prueba.
-
-**§5.4 Texto.** Muestras generadas por las dos redes. La longitud de la muestra y la temperatura se deciden en la subtarea.
-
-**§5.5 Módulo Inicialización.** Eigenvalores de la matriz recurrente con el círculo unitario, al inicio y en la época actual, con la frase de §3.2 de la spec.
-
-**Hito 5.** Cada problema muestra su inspección. Las dos hipótesis de la spec (la compuerta de entrada se abre en las marcas; la LSTM cuenta mejor que la RNN simple) se observan o se descartan, y se anota en `PROGRESO.md` quién lo observó.
-
-## Etapa 6 — Resumen y recorrido completo
-
-**§6.1 Panel 4.** Métrica final, parámetros totales, tiempo por época, época en que cada red superó la línea base, acierto con longitud 2L en paréntesis, y el tratamiento del divergente de TalleCNN.
-
-**§6.2 Recorrido.** Las doce combinaciones de cuatro problemas y tres módulos, cada una con una perilla pequeña y una grande. Lo que la spec dice que "debe ver el alumno" en cada módulo se confirma o se anota.
-
-**Hito 6.** El programa completo corre en la PCU con Linux.
-
-## Etapa 7 — Portabilidad y distribución
-
-Lo que salga de la prueba de TalleCNN en Windows se aplica aquí antes de empezar.
-
-**§7.1** `environment.yml` fijado.
-
-**§7.2** Windows nativo en la PCU; la laptop con Linux y con Windows.
-
-**§7.3** Opción GPU, con el aviso de no determinación.
-
-**§7.4** Paquete para alumnos: un archivo comprimido que se descarga, un programa de configuración, y listo en pocos pasos.
-
-**Hito 7.** Corre en las dos máquinas y en los dos sistemas, y un alumno lo instala desde el paquete.
+**Hito G.** TalleRNN corre en las dos máquinas y en los dos sistemas, y un alumno lo instala desde el paquete.
