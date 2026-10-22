@@ -757,3 +757,63 @@ poda.
   color para saber de quién es el factor que se está leyendo. El nombre va en
   rojo si la red divergió, como en todos los paneles, y el trazo conserva el
   color de la red.
+
+## Etapa A, §A.3 — los paneles 2, 3 y 4 y la banda de arriba
+
+- **D111** — La línea que dice qué problema se resuelve va junto al selector del
+  problema, en el segundo renglón de la barra global, y la que dice qué varía el
+  módulo va en el panel de controles. Es una prueba: se verá en pantalla si una
+  línea basta o si hace falta otra cosa. La explicación completa va en el
+  `README.md` de la Etapa G, que es lo que el alumno lee antes de abrir el
+  programa.
+- **D112** — Los valores de la señal de error que quedan por debajo del piso se
+  marcan con una tira por red debajo del área de la gráfica, del color de su red
+  y en el rosa del cero exacto donde g_t vale cero. Se aparta de D84 en la forma
+  y no en lo que dice. Es una prueba. Los triángulos que D84 puso decían lo
+  mismo y no se leían: con T=200 en la época cero las tres redes caen bajo el
+  piso en casi todos los pasos —149, 136 y 140 de 200, medido—, y tres filas de
+  triángulos de cinco píxeles de lado, uno por paso, formaban una banda continua
+  en la que no se distinguía ni qué red ni dónde.
+- **D113** — La época actual va como número grande entre las dos gráficas del
+  panel de curvas, pegada a la derecha, y la leyenda de la señal de error la
+  omite salvo en una red cuya época no es la actual, que es la que divergió
+  (D78). Con eso sale del programa el renglón de texto de arriba del panel de
+  curvas, que decía la época y la pérdida de cada red: la época se lee de un
+  vistazo desde lejos y las pérdidas están en la tabla del panel 4, que es donde
+  se comparan en columna.
+- **D114** — La fila de abajo se lleva los píxeles que su contenido pide y no
+  una proporción del alto: `ALTO_FILA_INFERIOR`, hoy 206, y todo lo que sobra va
+  a la de arriba. Los dos lados son de distinta naturaleza —abajo hay texto y
+  controles, que ocupan lo que ocupan, y arriba dibujos que se leen mejor cuanto
+  más altos sean—, y con una proporción había que recalcularla cada vez que el
+  contenido de abajo cambiaba. Deja sin efecto el reparto de D107.
+- **D115** — El clic que selecciona una red en su casilla es el clic en su
+  cuadro de color, no en la casilla misma: el de la casilla es el que marca y
+  desmarca, y una casilla no puede ser los dos gestos. Precisa §8.7 de la
+  especificación, que pide "un clic en su casilla" sin decir dónde. El cuadro de
+  una casilla desmarcada no selecciona nada, porque ahí no hay red, y se pinta
+  en gris para decirlo.
+- **D116** — El eje de los pasos del panel 1 se dibuja una sola vez y al pie de
+  todo, debajo de la gráfica de la señal de error y de sus tiras. Estaba
+  dibujado dos veces —debajo del último mapa y debajo de la gráfica— y las dos
+  veces en sitios distintos de la columna: el marco de la gráfica ponía las
+  marcas en el borde derecho de la columna de cada paso y los mapas en su
+  centro. Con una sola vez el panel gana 20 píxeles de alto, que en la ventana
+  mínima son siete por mapa: los mapas pasan de cinco a doce, medido.
+- **D117** — En la gráfica de la señal de error, el paso t se dibuja en el
+  CENTRO de su columna y no en su borde derecho. La columna del paso t de un
+  mapa va de (t-1)/T a t/T del ancho, así que su centro cae en (t-0.5)/T, y es
+  ahí donde tiene que caer el punto de la curva para que una columna sea el
+  mismo paso en los mapas y en la señal (spec §8.3). Con T=200 la diferencia era
+  de un píxel y medio y no se veía; con T=10 son veintinueve píxeles en la
+  ventana mínima, media columna, y el paso 1 de la curva caía sobre la frontera
+  entre las columnas 1 y 2 de los mapas. La alineación que §A.2 verificó era la
+  de los extremos del eje, no la de cada paso.
+- **D118** — El resalte de la red bajo el cursor es solo del panel de curvas, y
+  la selección sigue siendo de los cuatro paneles. La gráfica de la señal de
+  error también dibuja una curva por red y podría resaltarla, pero vive en el
+  panel 1 con los mapas, y repintarla cada vez que el ratón pasa de una curva a
+  otra obliga a rellenar las texturas de los tres mapas, que es lo caro del
+  fotograma: nueve o diez milisegundos de los dieciséis que hay a sesenta
+  fotogramas por segundo, medido por Claude Code cronometrando cada paso del
+  fotograma. La selección se repinta una vez y dura hasta el clic siguiente.

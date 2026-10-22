@@ -47,10 +47,15 @@ _entre_fases = None
 # motor: es memoria de lo pintado, no una segunda fuente de verdad.
 _pintado = {}
 
-# Cuántos píxeles de ancho tiene la línea que resume la corrida para repartirse
-# en renglones. Lo fija `al_redimensionar`, que es quien conoce el tamaño de la
-# ventana, y nace en cero porque esa función corre al construirla.
-_ancho_texto_estado = 0
+# El ancho de la ventana, que `al_redimensionar` deja aquí para quien necesita
+# empujar algo contra el borde derecho: los dos textos de la barra global y el
+# logo de la fila de módulos. Nace en cero porque esa función corre al construir
+# la ventana.
+_ancho_ventana = 0
+
+# El ancho del logo ya escalado, o el del hueco que se le reserva mientras su
+# archivo no exista. Lo deja `construir_fila_modulos`.
+_ancho_logo = 0
 
 
 # ── Geometría ────────────────────────────────────────────────────────────────
@@ -62,15 +67,24 @@ def calcular_geometria(ancho: int, alto: int) -> dict:
     Del alto de la ventana se descuentan dos bandas fijas, la barra global y la
     fila de módulos, y lo que queda se reparte entre las dos filas de paneles.
     Esas dos bandas son alto que los cuatro paneles dejan de tener: aquí se
-    reparte todo lo que sobra y no hay holgura de la que tirar."""
+    reparte todo lo que sobra y no hay holgura de la que tirar.
+
+    La fila de abajo se lleva los píxeles que pide su contenido, no una
+    proporción, y todo lo que sobra va a la de arriba. Los dos lados son de
+    distinta naturaleza: abajo hay texto y controles, que ocupan lo que ocupan y
+    no mejoran con más sitio, y arriba dibujos que se leen mejor cuanto más
+    altos sean. En una ventana más baja que la mínima la de abajo se quedaría
+    con todo, así que se le deja a la de arriba al menos la mitad; no puede
+    pasar, porque el tamaño mínimo de la ventana lo impide, y la guarda está
+    para que si alguien baja ese mínimo el panel 1 no desaparezca."""
     alto_disponible = alto - config.BARRA_H - config.ALTO_MODULOS - 2
     ancho_izquierda = int(ancho * config.PROP_HORIZONTAL)
-    alto_superior = int(alto_disponible * config.PROP_VERTICAL)
+    alto_inferior = min(config.ALTO_FILA_INFERIOR, alto_disponible // 2)
     return {
         "ancho_izq": ancho_izquierda,
         "ancho_der": ancho - ancho_izquierda,
-        "alto_sup": alto_superior,
-        "alto_inf": alto_disponible - alto_superior,
+        "alto_sup": alto_disponible - alto_inferior,
+        "alto_inf": alto_inferior,
     }
 
 
@@ -300,8 +314,18 @@ def _texto_semilla(semilla: int) -> str:
 
 
 def construir_barra_global(ancho: int) -> None:
-    """La barra global: el selector de problema, la perilla, la semilla con su
-    dado y el texto de las arquitecturas del enjambre.
+    """La barra global, en dos renglones dentro del alto que ya tenía: arriba el
+    selector de problema, la perilla y la semilla con su dado, y a la derecha la
+    base en notación compacta; abajo, la línea que dice qué resuelve el problema
+    y, a la derecha, el dispositivo con su tope (spec §8.2).
+
+    Por qué dos renglones. En uno, al angostar la ventana, lo último de la fila
+    se salía del borde y desaparecía sin aviso: lo primero que se perdía era el
+    dispositivo con su tope, que es justo lo que el alumno no puede deducir de
+    nada de lo que ve. Con dos renglones sobra sitio en la ventana mínima:
+    medido, los controles acaban en el píxel 472 y la notación de la base mide
+    553, así que al primer renglón le quedan 59 píxeles libres, y al segundo,
+    que lleva la línea del problema y el dispositivo, 192.
 
     Se construye una vez y vive toda la sesión; ni esta barra ni la fila de
     módulos se rehacen nunca. El motivo es un fallo mudo: un control reconstruido
@@ -318,9 +342,7 @@ def construir_barra_global(ancho: int) -> None:
         with dpg.group(horizontal=True):
             dpg.add_spacer(width=16)
             with dpg.group():
-                # Centrado vertical dentro de una barra de 60 px: sin esto los
-                # controles se pegan al borde de arriba.
-                dpg.add_spacer(height=(config.BARRA_H - 24) // 2)
+                dpg.add_spacer(height=4)
                 with dpg.group(horizontal=True):
                     dpg.add_text("problema:", color=config.COLOR_ATENUADO)
                     dpg.add_combo(
@@ -345,36 +367,79 @@ def construir_barra_global(ancho: int) -> None:
                     dpg.add_spacer(width=6)
                     dpg.add_button(tag="btn_dado", label="Dado", width=52,
                                    height=22, callback=_cb_dado)
-                    dpg.add_spacer(width=16)
-                    # Nace vacío: las arquitecturas se leen del enjambre, que
-                    # todavía no existe cuando se construye la ventana. Lo
-                    # rellena la sincronización en cuanto está cargado.
-                    dpg.add_text("", tag="txt_arquitecturas",
+                    # Los dos espaciadores que empujan a la derecha lo de cada
+                    # renglón nacen con el mínimo y los mide
+                    # `_ajustar_espaciadores_barra`: su ancho depende del de la
+                    # ventana y del texto que llevan detrás, y las dos cosas
+                    # cambian mientras el programa corre.
+                    dpg.add_spacer(width=24, tag="sp_base")
+                    # Nace vacío: la notación lee el módulo activo, y la
+                    # sincronización la escribe en el primer fotograma.
+                    dpg.add_text("", tag="txt_base",
                                  color=config.COLOR_ATENUADO)
-                    dpg.add_spacer(width=16)
-                    # Qué dispositivo se está usando. El alumno tiene que poder
-                    # saberlo sin mirar la consola: en la GPU la corrida no se
-                    # repite dígito a dígito (D50).
+                with dpg.group(horizontal=True):
+                    # Qué resuelve el problema, junto a su selector. Es una
+                    # prueba: se verá en pantalla si una línea basta.
+                    dpg.add_text(config.TEXTO_PROBLEMA.get(
+                        orq.motor.problema, ""), tag="txt_que_problema",
+                        color=config.COLOR_TEXTO)
+                    dpg.add_spacer(width=24, tag="sp_dispositivo")
+                    # Qué dispositivo se está usando y cuántas redes caben en
+                    # él. El alumno tiene que poder saberlo sin mirar la
+                    # consola: en la GPU la corrida no se repite dígito a
+                    # dígito (D50).
                     dpg.add_text(orq.texto_dispositivo(),
                                  tag="txt_dispositivo",
                                  color=config.COLOR_ATENUADO)
 
 
-def construir_fila_modulos() -> None:
-    """La fila de los botones de módulo y, a su derecha, el botón principal.
+def _cargar_logo():
+    """La textura del logo escalada al alto de la fila de módulos, como
+    `(etiqueta de la textura, ancho)`, o `(None, ancho reservado)` si el archivo
+    todavía no existe.
 
-    El botón va aquí y no en un panel porque mientras el panel de abajo a la
-    izquierda sea de inspección los controles de la corrida no tienen panel
-    propio; vuelven al panel 3 con la disposición nueva (spec §8.1).
+    El archivo lo hace Claude en la web y puede no estar: entonces su sitio se
+    reserva y queda vacío, y no se avisa de nada ni por pantalla ni por consola.
+    Es un adorno, y un programa que se queja de que le falta un adorno enseña a
+    ignorar sus avisos.
+
+    Un archivo que esté pero no se pueda leer sí se dice por consola: ahí hay
+    algo roto que alguien puso, y callarlo deja el hueco vacío sin explicación.
+    Se escala guardando la proporción, como el de TalleCNN."""
+    if not config.RUTA_LOGO.exists():
+        return None, config.ANCHO_HUECO_LOGO
+    try:
+        from PIL import Image
+        import numpy as np
+        imagen = Image.open(config.RUTA_LOGO).convert("RGBA")
+        ancho_original, alto_original = imagen.size
+        ancho = max(1, int(config.ALTO_LOGO * ancho_original / alto_original))
+        imagen = imagen.resize((ancho, config.ALTO_LOGO), Image.LANCZOS)
+        datos = np.asarray(imagen).flatten().astype("float32") / 255.0
+    except Exception as e:
+        print(f"[logo] {config.RUTA_LOGO} existe pero no se pudo cargar: {e}")
+        return None, config.ANCHO_HUECO_LOGO
+    with dpg.texture_registry():
+        textura = dpg.add_static_texture(ancho, config.ALTO_LOGO, datos)
+    return textura, ancho
+
+
+def construir_fila_modulos() -> None:
+    """La fila de los botones de módulo y, a su derecha, el logo (spec §8.2).
+
+    El botón principal ya no está aquí: se fue al panel 3 con los demás
+    controles de la corrida, que es su sitio en la disposición de la suite
+    (spec §8.5). Mientras el panel 3 era de inspección no tenía dónde ir.
 
     El tema del módulo activo no se enlaza aquí aunque se sepa cuál es: lo hace
     la sincronización en el primer fotograma, para que el resaltado tenga un solo
     escritor. Enlazarlo también aquí dejaría su caché creyendo que no ha pintado
     nada, y a partir de ahí las dos vías podrían discrepar sin que nada avise."""
-    global _tema_modulo_activo, _tema_modulo_inactivo
+    global _tema_modulo_activo, _tema_modulo_inactivo, _ancho_logo
     _tema_modulo_activo = construir_tema_modulo_activo()
     _tema_modulo_inactivo = construir_tema_modulo_inactivo()
 
+    textura, _ancho_logo = _cargar_logo()
     with dpg.group(horizontal=True, tag="grp_modulos"):
         dpg.add_spacer(width=16)
         for clave in config.MODULOS:
@@ -383,23 +448,233 @@ def construir_fila_modulos() -> None:
                            width=120, height=config.ALTO_MODULOS - 4,
                            callback=_cb_boton_modulo, user_data=clave)
             dpg.add_spacer(width=4)
-        dpg.add_spacer(width=24)
-        dpg.add_button(tag="btn_principal",
-                       label=estados.ETIQUETA_BOTON[estados.app.estado],
-                       width=config.ANCHO_BOTON_PRINCIPAL,
-                       height=config.ALTO_MODULOS - 4,
-                       callback=cb_boton_principal)
-        dpg.add_spacer(width=6)
-        # Visible solo cuando la corrida está detenida a medias, y nace oculto.
-        # Sin él, detener encierra al alumno: la perilla, el módulo, la semilla
-        # y las casillas solo se tocan en reposo, y desde detenido lo único que
-        # ofrece el botón principal es continuar, así que para cambiar de
-        # corrida habría que esperar a que se agoten las épocas. Cuando la
-        # corrida termina no hace falta, porque ahí el botón principal ya es
-        # Reiniciar y hace esto mismo (D31).
-        dpg.add_button(tag="btn_reiniciar", label="Reiniciar", width=100,
-                       height=config.ALTO_MODULOS - 4, show=False,
-                       callback=cb_boton_reiniciar)
+        # El espaciador que empuja el logo a la derecha, medido por
+        # `_ajustar_espaciadores_barra`.
+        dpg.add_spacer(width=24, tag="sp_logo")
+        if textura is not None:
+            dpg.add_image(textura, tag="img_logo", width=_ancho_logo,
+                          height=config.ALTO_LOGO)
+
+
+# ── El panel 3: los controles del módulo ─────────────────────────────────────
+# El botón principal con su segundo Reiniciar, una casilla por valor del módulo
+# y, debajo, las dos líneas que dicen qué varía y qué queda fijo (spec §8.5).
+#
+# Cada casilla lleva, en este orden: la casilla con el nombre de su valor, el
+# cuadro del color de su red, su pérdida de prueba de la última época y la marca
+# de que aprendió o divergió. El clic en la casilla marca y desmarca; el clic en
+# el cuadro del color selecciona esa red, que es lo que §8.7 pide del clic "en
+# su casilla". Son dos gestos distintos porque son dos cosas distintas, y la
+# casilla no puede ser las dos.
+#
+# Las reglas —mínimo dos redes, máximo el tope del dispositivo— viven en el
+# motor, en `enjambre.problema_seleccion`, y los rechazos salen por la zona de
+# avisos del panel 4 (D158 a D163 de TalleCNN). Las casillas nacen
+# deshabilitadas y solo se habilitan en reposo, pero eso es una señal y no la
+# barrera: deshabilitar no bloquea el clic (I27), así que quien lo rechaza es
+# `app.fijar_casilla`.
+#
+# Los nombres de los valores se rellenan con espacios a un ancho fijo en
+# caracteres para que el cuadro, la pérdida y la marca de todas las filas caigan
+# en la misma columna. La fuente por omisión es de paso fijo, así que rellenar
+# con espacios alinea exactamente.
+
+TAG_DIBUJO_CUADRO = "cuadro_casilla_{i}"
+TAG_HANDLERS_CUADRO = "handlers_cuadro_{i}"
+# Tantas casillas como valores puede tener un módulo de esta versión. Se crean
+# todas al construir el panel y se muestran las que el módulo activo tenga: un
+# widget reconstruido nace con su valor por omisión mientras la caché de lo
+# pintado cree haber pintado el anterior, y entonces la sincronización se salta
+# la escritura y la interfaz queda desfasada sin error (D101 de TalleCNN).
+CASILLAS_MAX = config.TOPE_ENJAMBRE_GPU
+
+
+def _cb_casilla(sender, app_data, user_data) -> None:
+    """Un clic en una casilla: marca o desmarca ese valor y rehace el enjambre.
+
+    Lo que el motor rechace —menos de dos redes, más que el tope, estar fuera
+    del reposo— deja el widget cambiado y el estado como estaba, y la
+    sincronización del fotograma siguiente lo devuelve a su sitio. Por eso la
+    casilla se repinta comparando contra el widget y no contra una caché (D162
+    de TalleCNN)."""
+    orq.fijar_casilla(user_data, bool(app_data), entre_fases=_entre_fases)
+
+
+def _cb_clic_cuadro(sender, app_data, user_data) -> None:
+    """Un clic en el cuadro de color de una casilla: selecciona esa red (spec
+    §8.7).
+
+    No hace nada si esa casilla está desmarcada: ahí no hay ninguna red que
+    seleccionar, y el cuadro se dibuja en gris para decirlo."""
+    filas = orq.valores_del_modulo()
+    if not 0 <= user_data < len(filas):
+        return
+    indice = filas[user_data]["indice"]
+    if indice is None:
+        return
+    orq.fijar_seleccionada(indice)
+
+
+def construir_panel3() -> None:
+    """Monta los controles del módulo dentro del panel 3: el botón principal con
+    su segundo Reiniciar, las casillas y las dos líneas de abajo.
+
+    Se construyen todas las casillas que un módulo de esta versión puede tener,
+    y se muestran las que el módulo activo use. Ni este panel ni la barra ni la
+    fila de módulos se rehacen nunca, por el fallo mudo de D101 de TalleCNN."""
+    with dpg.group(parent=config.TAG_PANEL3):
+        dpg.add_spacer(height=2)
+        with dpg.group(horizontal=True):
+            dpg.add_spacer(width=8)
+            dpg.add_button(tag="btn_principal",
+                           label=estados.ETIQUETA_BOTON[estados.app.estado],
+                           width=config.ANCHO_BOTON_PRINCIPAL,
+                           height=config.ALTO_MODULOS - 4,
+                           callback=cb_boton_principal)
+            dpg.add_spacer(width=6)
+            # Visible solo cuando la corrida está detenida a medias, y nace
+            # oculto. Sin él, detener encierra al alumno: la perilla, el módulo,
+            # la semilla y las casillas solo se tocan en reposo, y desde
+            # detenido lo único que ofrece el botón principal es continuar, así
+            # que para cambiar de corrida habría que esperar a que se agoten las
+            # épocas. Cuando la corrida termina no hace falta, porque ahí el
+            # botón principal ya es Reiniciar y hace esto mismo (D31).
+            dpg.add_button(tag="btn_reiniciar", label="Reiniciar", width=100,
+                           height=config.ALTO_MODULOS - 4, show=False,
+                           callback=cb_boton_reiniciar)
+        for i in range(CASILLAS_MAX):
+            with dpg.group(horizontal=True, tag=f"grp_casilla_{i}",
+                           show=False):
+                dpg.add_spacer(width=8)
+                dpg.add_checkbox(tag=f"chk_casilla_{i}", label="",
+                                 default_value=False, enabled=False,
+                                 callback=_cb_casilla, user_data=i)
+                dpg.add_spacer(width=4)
+                _construir_cuadro_color(i)
+                dpg.add_spacer(width=8)
+                dpg.add_text("", tag=f"txt_casilla_{i}",
+                             color=config.COLOR_TEXTO)
+        with dpg.group(horizontal=True):
+            dpg.add_spacer(width=8)
+            dpg.add_text(config.TEXTO_MODULO.get(orq.motor.modulo, ""),
+                         tag="txt_que_modulo", color=config.COLOR_TEXTO)
+        with dpg.group(horizontal=True):
+            dpg.add_spacer(width=8)
+            dpg.add_text("", tag="txt_base_fija", color=config.COLOR_ATENUADO)
+
+
+def _construir_cuadro_color(i: int) -> None:
+    """El cuadro de color de una casilla: una lista de dibujo pequeña con un
+    rectángulo relleno, centrado en el alto de un renglón de texto.
+
+    Es una lista de dibujo y no un texto coloreado porque es donde se hace clic
+    para seleccionar la red, y un rectángulo de dibujo no es un widget con
+    manejadores propios: el manejador va sobre la lista, como el de los mapas.
+    El color lo escribe la sincronización; nace en gris."""
+    lado = config.LADO_CUADRO_COLOR
+    alto = config.ALTO_LIENZO_CUADRO
+    y0 = (alto - lado) // 2
+    with dpg.drawlist(width=lado, height=alto,
+                      tag=TAG_DIBUJO_CUADRO.format(i=i)):
+        dpg.draw_rectangle((0, y0), (lado, y0 + lado),
+                           color=config.COLOR_ATENUADO,
+                           fill=config.COLOR_ATENUADO,
+                           tag=f"rect_casilla_{i}")
+    with dpg.item_handler_registry(tag=TAG_HANDLERS_CUADRO.format(i=i)):
+        dpg.add_item_clicked_handler(callback=_cb_clic_cuadro, user_data=i)
+    dpg.bind_item_handler_registry(TAG_DIBUJO_CUADRO.format(i=i),
+                                   TAG_HANDLERS_CUADRO.format(i=i))
+
+
+def _texto_de_casilla(fila) -> str:
+    """Lo que dice una casilla a la derecha de su cuadro: su pérdida de prueba
+    de la última época y, detrás, si aprendió o si divergió.
+
+    Una red divergida no da pérdida: son los números de unos pesos que
+    explotaron, y ponerlos al lado de los de las otras invita a compararlos como
+    si significaran algo (spec §8.6). Una casilla desmarcada no dice nada: no
+    tiene red."""
+    if fila is None:
+        return ""
+    ancho = config.ANCHO_PERDIDA_CASILLA
+    if fila["divergio"]:
+        # Donde iría la pérdida va el guion de los números que no hay, y la
+        # marca dice qué pasó. Escribir "divergió" en las dos columnas era
+        # decirlo dos veces en la misma línea.
+        return (config.TEXTO_SIN_DATO.rjust(ancho)
+                + "   " + config.TEXTO_MARCA_DIVERGIO)
+    perdida = (config.TEXTO_SIN_DATO if fila["perdida"] is None
+               else f"{fila['perdida']:.4f}")
+    marca = (config.TEXTO_MARCA_APRENDIO if fila["aprendio"] is not None
+             else "")
+    return perdida.rjust(ancho) + "   " + marca
+
+
+def sincronizar_panel3() -> None:
+    """Repinta las casillas del módulo activo y las dos líneas de abajo, una vez
+    por fotograma y con caché.
+
+    El valor de cada casilla se compara contra el widget y no contra la caché:
+    un clic que el motor rechazó cambió el widget y no el estado, y una caché
+    sobre el estado no se enteraría de que hay que devolverlo a su sitio (D162
+    de TalleCNN). Una casilla no se arrastra, así que leer el widget no pelea
+    con la mano del alumno.
+
+    Las casillas solo se habilitan en reposo, porque marcar rehace el enjambre
+    (D31). Es una señal: la barrera está en `app.fijar_casilla`."""
+    if not dpg.does_item_exist("chk_casilla_0"):
+        return
+    en_reposo = estados.en_reposo()
+    filas = orq.valores_del_modulo()
+    for i in range(CASILLAS_MAX):
+        hay = i < len(filas)
+        _escribir(f"show/casilla_{i}", hay,
+                  lambda v, n=i: dpg.configure_item(f"grp_casilla_{n}",
+                                                    show=v))
+        if not hay:
+            continue
+        fila = filas[i]
+        etiqueta = fila["etiqueta"].ljust(config.ANCHO_NOMBRE_CASILLA)
+        _escribir(f"label/casilla_{i}", etiqueta,
+                  lambda v, n=i: dpg.configure_item(f"chk_casilla_{n}",
+                                                    label=v))
+        _escribir(f"enabled/casilla_{i}", en_reposo,
+                  lambda v, n=i: dpg.configure_item(f"chk_casilla_{n}",
+                                                    enabled=v))
+        if dpg.get_value(f"chk_casilla_{i}") != fila["marcada"]:
+            dpg.set_value(f"chk_casilla_{i}", fila["marcada"])
+        # El cuadro va del color de su red si está marcada, y en gris si no:
+        # un color que no está en ninguna curva ni en ningún mapa diría que hay
+        # una red donde no la hay.
+        seleccionada = (fila["indice"] is not None
+                        and fila["indice"] == orq.motor.seleccionada)
+        color = (fila["color"] if fila["marcada"]
+                 else config.COLOR_DESHABILITADO_FONDO)
+        _escribir(f"color/casilla_{i}", (tuple(color), seleccionada),
+                  lambda v, n=i: _pintar_cuadro(n, v[0], v[1]))
+        _escribir(f"txt/casilla_{i}", _texto_de_casilla(fila["fila"]),
+                  lambda v, n=i: dpg.set_value(f"txt_casilla_{n}", v))
+        _escribir(f"colortxt/casilla_{i}",
+                  config.COLOR_DIVERGENTE
+                  if fila["fila"] and fila["fila"]["divergio"]
+                  else config.COLOR_TEXTO,
+                  lambda v, n=i: dpg.configure_item(f"txt_casilla_{n}",
+                                                    color=v))
+    _escribir("txt_que_modulo", config.TEXTO_MODULO.get(orq.motor.modulo, ""),
+              lambda v: dpg.set_value("txt_que_modulo", v))
+    _escribir("txt_base_fija",
+              config.TEXTO_BASE_FIJA.format(texto=orq.texto_base_fija()),
+              lambda v: dpg.set_value("txt_base_fija", v))
+
+
+def _pintar_cuadro(i: int, color, seleccionada: bool) -> None:
+    """Pinta el cuadro de color de una casilla, con un borde más grueso si su
+    red es la seleccionada: es el mismo resalte que el marco del mapa y la curva
+    más gruesa, para que la red seleccionada se reconozca en los cuatro paneles
+    (spec §8.7)."""
+    dpg.configure_item(f"rect_casilla_{i}", fill=color, color=(
+        config.COLOR_TEXTO if seleccionada else color),
+        thickness=(2.0 if seleccionada else 1.0))
 
 
 def construir_panel(tag: str, ancho: int, alto: int, titulo: str) -> None:
@@ -467,6 +742,7 @@ def construir_ventana_raiz(entre_fases=None) -> dict:
     construir_panel2()
     construir_mapas()
     construir_vistas()
+    construir_panel3()
     construir_panel4()
 
     construir_zona_aviso(config.TAG_PANEL4, g["ancho_der"])
@@ -526,10 +802,55 @@ def _sincronizar_barra() -> None:
               lambda v: dpg.set_value("txt_nombre_perilla", v))
     _escribir("txt_semilla", orq.motor.semilla,
               lambda v: dpg.set_value("txt_semilla", _texto_semilla(v)))
-    _escribir("txt_arquitecturas", orq.texto_arquitecturas(),
-              lambda v: dpg.set_value("txt_arquitecturas", v))
+    _escribir("txt_que_problema",
+              config.TEXTO_PROBLEMA.get(orq.motor.problema, ""),
+              lambda v: dpg.set_value("txt_que_problema", v))
+    _escribir("txt_base", orq.texto_base(),
+              lambda v: dpg.set_value("txt_base", v))
     _escribir("txt_dispositivo", orq.texto_dispositivo(),
               lambda v: dpg.set_value("txt_dispositivo", v))
+    _ajustar_espaciadores_banda()
+
+
+def _ajustar_espaciadores_banda() -> None:
+    """Empuja contra el borde derecho lo que va pegado a él: la notación de la
+    base y el dispositivo en la barra global, y el logo en la fila de módulos.
+
+    Cómo se mide. De cada fila se lee dónde acaba lo último que va por la
+    izquierda —el botón del dado, la línea del problema, el último botón de
+    módulo— y el espaciador se queda con lo que sobra hasta el borde menos lo
+    que mide lo de la derecha. El ancho del texto sale de contar caracteres,
+    porque la fuente es de paso fijo.
+
+    El espaciador nunca baja de su mínimo, y eso es deliberado: con una ventana
+    estrecha, un espaciador negativo empujaría el texto fuera del borde y lo que
+    se perdería sería justo lo que no se puede deducir de nada —el dispositivo y
+    su tope—. Es el mismo fallo que en TalleCNN sacaba el logo de la ventana al
+    angostarla (I25 de allí). Aquí, cuando no cabe, el texto se queda pegado a
+    lo de su izquierda en lugar de desaparecer.
+
+    Las tres filas se miden cada vez y no se guarda nada: el ancho de la ventana
+    y el texto de la derecha cambian mientras el programa corre, y el único
+    efecto de pasarse es poner tres anchos que ya estaban puestos."""
+    if not _ancho_ventana:
+        return
+    derecho = _ancho_ventana - config.MARGEN_DER_BANDA
+    for tag_spacer, tag_izquierda, ancho_derecha in (
+            ("sp_base", "btn_dado",
+             len(dpg.get_value("txt_base") or "") * config.ANCHO_CHAR_ROTULO),
+            ("sp_dispositivo", "txt_que_problema",
+             len(dpg.get_value("txt_dispositivo") or "")
+             * config.ANCHO_CHAR_ROTULO),
+            ("sp_logo", f"btn_modulo_{config.MODULOS[-1]}", _ancho_logo)):
+        if not (dpg.does_item_exist(tag_spacer)
+                and dpg.does_item_exist(tag_izquierda)):
+            continue
+        estado = dpg.get_item_state(tag_izquierda)
+        if "rect_max" not in estado:
+            continue
+        hueco = int(derecho - ancho_derecha - estado["rect_max"][0])
+        _escribir(f"ancho/{tag_spacer}", max(hueco, config.SEPARACION_MINIMA),
+                  lambda v, s=tag_spacer: dpg.configure_item(s, width=v))
 
 
 def _sincronizar_modulos() -> None:
@@ -570,16 +891,6 @@ def sincronizar_controles() -> None:
               lambda v: dpg.configure_item("btn_reiniciar", show=v))
 
 
-def sincronizar_estado() -> None:
-    """La línea de texto del panel de curvas: la época y la pérdida de prueba de
-    cada red, repartida en renglones que no parten ningún número."""
-    _escribir("txt_estado",
-              "\n".join(visual.partir_en_renglones(
-                  orq.partes_del_estado(), config.SEPARADOR_PARTES,
-                  _ancho_texto_estado, config.ANCHO_CHAR_ROTULO)),
-              lambda v: dpg.set_value("txt_estado", v))
-
-
 def sincronizar_aviso() -> None:
     """Pinta el aviso que el estado tenga registrado y muestra u oculta su
     franja. El texto lo escribe `estados.avisar` y el reloj lo lleva
@@ -604,41 +915,104 @@ def sincronizar_aviso() -> None:
 # reconstruible desde el motor.
 
 TAG_DIBUJO_PANEL2 = "dibujo_panel2"
+TAG_HANDLERS_PANEL2 = "handlers_panel2"
 
 _clave_panel2 = None       # la clave con que se pintó, o None
 _medida_panel2 = None      # (ancho, alto) con que se pintó
+# Las polilíneas de la gráfica de la pérdida tal como se dibujaron, como pares
+# (índice de la red, puntos en píxeles), con el token de vigencia del enjambre
+# con que se dibujaron. Son las que el clic y el cursor recorren: el dibujo y la
+# búsqueda leen la misma geometría (D147 de TalleCNN). Se guardan las de la
+# pérdida y no las del gradiente porque son las de arriba, las que se miran.
+_polilineas_panel2 = (None, ())
+# Qué red está bajo el cursor, o None. Es una preferencia de visualización y
+# vive aquí y no en el motor: no cambia nada de lo que se calcula y solo la mira
+# este panel, que es el único que la dibuja. La selección sí vive en el motor,
+# porque la miran los cuatro paneles y el hilo visual.
+_red_hover = None
 
 
 def construir_panel2() -> None:
-    """Monta, dentro del panel de las curvas y debajo de su cabecera, la línea
-    de estado y la lista de dibujo.
+    """Monta la lista de dibujo del panel de las curvas, debajo de su cabecera.
 
-    La línea de estado va aquí arriba y no en otro panel: dice la época y la
-    pérdida de cada red con sus cifras exactas, que es lo que la gráfica no
-    puede decir, y deja la época a la vista aunque todavía no haya curvas.
+    El panel ya no lleva su renglón de texto de arriba —"época 60/60 · RNN
+    simple: 0.0074 · ..."—: la época se dice con el número grande que va entre
+    las dos gráficas y las pérdidas de cada red están en la tabla del panel 4,
+    que es donde se comparan en columna. Ese renglón crecía con el número de
+    redes y con cuatro se partía en dos, y las dos cosas que decía estaban
+    mejor dichas en otro sitio.
 
     La lista de dibujo se crea una sola vez, con un tamaño de un píxel que el
     sincronizador corrige en el primer fotograma, y no se destruye nunca. Es la
     lección de TalleCNN: lo que se destruye y se recrea con el mismo nombre es
     lo que acaba lanzando "Alias already exists" o colocado en el sitio
-    equivocado. Lo que se vacía y se vuelve a llenar es su contenido."""
-    with dpg.group(parent=config.TAG_PANEL2):
-        dpg.add_spacer(height=4)
-        # El espaciador de la izquierda no es adorno: sin él la primera letra
-        # de la línea queda sobre el borde del panel, que es lo que Miguel vio
-        # en pantalla. El título del panel se separa con un espacio dentro de su
-        # propia cadena; aquí la cadena viene del motor y la separación tiene
-        # que estar en la disposición.
-        with dpg.group(horizontal=True):
-            dpg.add_spacer(width=8)
-            # Sin `wrap`: la línea llega ya repartida en renglones por
-            # `visual.partir_en_renglones`, que solo corta entre dos partes.
-            # El ajuste de Dear PyGui cortaba por donde le tocaba el píxel y
-            # partía la pérdida de la última red en dos.
-            dpg.add_text("", tag="txt_estado", wrap=-1,
-                         color=config.COLOR_TEXTO)
+    equivocado. Lo que se vacía y se vuelve a llenar es su contenido.
+
+    El manejador del clic se crea aquí, una vez y junto con la lista, como el de
+    los mapas: un clic en una curva selecciona su red (D148 de TalleCNN)."""
     dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_PANEL2,
                      parent=config.TAG_PANEL2)
+    with dpg.item_handler_registry(tag=TAG_HANDLERS_PANEL2):
+        dpg.add_item_clicked_handler(callback=_cb_clic_panel2)
+    dpg.bind_item_handler_registry(TAG_DIBUJO_PANEL2, TAG_HANDLERS_PANEL2)
+
+
+def _polilineas_vigentes():
+    """Las polilíneas del panel de curvas si se dibujaron para el enjambre que
+    hay ahora, o una tupla vacía.
+
+    Entre que el enjambre cambia y el repintado siguiente, las guardadas son del
+    anterior y sus índices pueden no existir ya. Es la misma guarda que las
+    áreas de los mapas usan para el clic."""
+    token, polilineas = _polilineas_panel2
+    if token != estados.app.token_visual:
+        return ()
+    return polilineas
+
+
+def _cb_clic_panel2(sender, app_data) -> None:
+    """Un clic en la lista de curvas: si cayó cerca de una curva, selecciona su
+    red (spec §8.7).
+
+    Es lo mismo que el clic en un mapa, con la misma disciplina: la geometría es
+    la que se dibujó y un clic lejos de toda curva no hace nada (D148 de
+    TalleCNN). La tolerancia existe porque una curva mide dos píxeles de grosor
+    y nadie acierta un píxel con el ratón."""
+    polilineas = _polilineas_vigentes()
+    if not polilineas:
+        return
+    x, y = dpg.get_drawing_mouse_pos()
+    indice = visual.curva_en_punto(polilineas, x, y,
+                                   config.TOLERANCIA_HOVER_PANEL2)
+    if indice is None or indice >= len(orq.motor.etiquetas):
+        return
+    orq.fijar_seleccionada(indice)
+
+
+def sincronizar_hover() -> None:
+    """Consulta una vez por fotograma qué curva está bajo el cursor y lo anota
+    si cambió. La llama el bucle de dibujo antes de que los paneles pinten, para
+    que el resalte se vea en el mismo fotograma (D146 de TalleCNN).
+
+    Solo se lee el punto con el ratón encima de la lista de curvas: así el punto
+    que `get_drawing_mouse_pos` devuelve es de esa lista y no de otra. Fuera de
+    ella no hay ninguna curva debajo, que es lo que apaga el resalte al salir.
+
+    Escribir solo cuando cambia no es un ahorro: es lo que evita que el panel se
+    repinte entero en cada fotograma en que el ratón se mueve un píxel dentro de
+    la misma curva."""
+    global _red_hover
+    nuevo = None
+    polilineas = _polilineas_vigentes()
+    if (polilineas and dpg.does_item_exist(TAG_DIBUJO_PANEL2)
+            and dpg.is_item_hovered(TAG_DIBUJO_PANEL2)):
+        x, y = dpg.get_drawing_mouse_pos()
+        indice = visual.curva_en_punto(polilineas, x, y,
+                                       config.TOLERANCIA_HOVER_PANEL2)
+        if indice is not None and indice < len(orq.motor.etiquetas):
+            nuevo = indice
+    if nuevo != _red_hover:
+        _red_hover = nuevo
 
 
 def _medir_panel2():
@@ -688,12 +1062,18 @@ def _clave_de_panel2():
     - qué red divergió y en qué época, que añade su marca vertical y pinta su
       nombre en rojo en la leyenda;
     - el número de épocas de la corrida, que fija el eje horizontal;
-    - cuál es la red seleccionada, que va con la curva más gruesa."""
+    - cuál es la red seleccionada, que va con la curva más gruesa;
+    - cuál está bajo el cursor, que va con la más gruesa de las tres;
+    - la época que lleva la corrida, que es el número grande de entre las dos
+      gráficas. Va aparte del número de puntos de las series porque una época
+      que todavía no ha cerrado ninguna red ya movió el número."""
     return (estados.app.token_visual,
             tuple(len(s) for s in orq.motor.series),
             tuple(sorted((i, e) for i, (e, _) in orq.motor.divergencias.items())),
             orq.motor.epocas_max,
-            orq.motor.seleccionada)
+            orq.motor.seleccionada,
+            _red_hover,
+            estados.app.epoca)
 
 
 def sincronizar_panel2() -> None:
@@ -704,7 +1084,7 @@ def sincronizar_panel2() -> None:
     gráficas con una curva por red y unos cientos de guiones, y solo cuando hay
     una época nueva o la ventana cambia de tamaño. Es lo que evita tener que
     vigilar que los ejes y las curvas no se separen."""
-    global _clave_panel2, _medida_panel2
+    global _clave_panel2, _medida_panel2, _polilineas_panel2
 
     if not dpg.does_item_exist(TAG_DIBUJO_PANEL2):
         return
@@ -729,9 +1109,13 @@ def sincronizar_panel2() -> None:
     try:
         area_perdida, area_gradiente = visual.dos_areas(ancho, alto)
     except RuntimeError as e:
+        # Sin áreas no hay curvas dibujadas, así que tampoco hay dónde hacer
+        # clic ni qué resaltar.
+        _polilineas_panel2 = (None, ())
         print(f"[panel2] no se puede dibujar: {e}")
         return
-    _dibujar_panel2(area_perdida, area_gradiente)
+    _polilineas_panel2 = (estados.app.token_visual,
+                          _dibujar_panel2(area_perdida, area_gradiente))
 
 
 # ── El dibujo del panel de curvas ────────────────────────────────────────────
@@ -750,14 +1134,22 @@ def _texto(x, y, texto, color, parent) -> None:
 
 
 def _marco(area, rango_x: int, suelo: float, techo: float, marcas_y,
-           etiqueta_y, parent) -> None:
+           etiqueta_y, parent, con_eje_x: bool = True) -> None:
     """El fondo, la rejilla, los dos ejes y sus etiquetas. Lo comparten todas
     las gráficas, que solo difieren en dónde caen las marcas del eje vertical y
     en cómo se rotulan.
 
     Las marcas llegan ya calculadas porque no se eligen igual en las dos
     escalas: en lineal se reparten por igual, y en logarítmica caen en la serie
-    1, 2, 5 por década, que es la que da números que se leen."""
+    1, 2, 5 por década, que es la que da números que se leen.
+
+    `con_eje_x` dice si el marco rotula el eje horizontal. La gráfica de la
+    señal de error no lo rotula aquí: su eje son los pasos, que es el mismo de
+    los mapas de encima, y el panel lo dibuja una sola vez al pie de todo, con
+    las marcas centradas en la columna de cada paso. Dibujarlo también aquí
+    escribía los mismos números dos veces en el mismo panel, y encima en dos
+    sitios distintos de la columna: el marco los pone en el borde derecho de la
+    columna y los mapas en su centro."""
     ancho_char = config.ANCHO_CHAR_ROTULO
     alto_linea = config.ALTO_LINEA_ROTULO
     sep = config.SEPARACION_ETIQUETA_EJE
@@ -792,11 +1184,13 @@ def _marco(area, rango_x: int, suelo: float, techo: float, marcas_y,
         _, y = visual.punto_a_pixel(0, valor, area, rango_x, suelo, techo)
         _texto(area.x0 - sep - len(texto) * ancho_char, y - alto_linea / 2,
                texto, config.COLOR_ATENUADO, parent)
+    if not con_eje_x:
+        return
     for epoca in marcas_x:
         texto = str(epoca)
         x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
-        _texto(x - len(texto) * ancho_char / 2, area.y1 + sep, texto,
-               config.COLOR_ATENUADO, parent)
+        _texto(x - len(texto) * ancho_char / 2, area.y1 + sep,
+               texto, config.COLOR_ATENUADO, parent)
 
 
 def _recta(area, valor: float, rango_x: int, suelo: float, techo: float,
@@ -833,45 +1227,39 @@ def _marca_divergencia(area, epoca: int, rango_x: int, suelo: float,
 
 
 def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
-           parent, color_cero=None, fila_marca: int = 0,
-           grosor: float = None) -> None:
+           parent, grosor: float = None) -> None:
     """La curva de una red, recortada contra la banda visible, con una marca
-    triangular en el borde en cada punto cuyo valor se sale: apuntando arriba
-    los que se pasan del techo y abajo los que no llegan al suelo.
+    triangular en el borde superior en cada punto que se pasa del techo.
 
-    La marca existe porque los dos ejes tienen el suyo fijo por fuera de los
-    datos: el de la pérdida va de cero a un poco más de la línea base (D37) y
-    el de la señal de error tiene el piso del color del mapa (D43). Sin ella,
-    una pérdida que explota o una señal de error que se desvanece por debajo del
-    piso desaparecerían del dibujo, o —peor— se quedarían aplastadas contra el
+    La marca existe porque el eje de la pérdida tiene el techo fijo por fuera de
+    los datos, en un poco más de la línea base (D37): sin ella, una pérdida que
+    explota desaparecería del dibujo, o —peor— se quedaría aplastada contra el
     borde como una línea plana que se lee como un valor constante que nadie
     midió.
 
-    `color_cero` es el color de la marca de un valor que es menos infinito, que
-    es lo que `visual.a_escala_log_sin_piso` devuelve para un cero exacto. La
-    pasa el panel del gradiente con el rosa del mapa, para que el paso donde
-    g_t vale cero se marque igual en la curva y en el mapa (D41, D79); donde no
-    se pasa, un cero se marca con el color de su red como cualquier otro valor
-    que se sale.
-
-    `fila_marca` es en qué renglón del borde inferior van las marcas de esta
-    curva: el cero pegado al borde, el uno justo encima, y así. Varias redes se
-    salen por abajo en los mismos pasos muy a menudo —con T=200 en la época 3,
-    la RNN simple en los pasos 1 a 153 y la LSTM en los 1 a 51— y la que se
-    dibuja después tapaba entera a la anterior, rosa del cero exacto incluido.
-    Un renglón por red las deja todas a la vista (D84). Arriba no hace falta:
-    ahí lo que se sale es una pérdida que explota, que le pasa a una red y no a
-    todas.
+    Por abajo no hay marca. La tuvo, en el panel de la señal de error, con un
+    renglón de triángulos por red (D84), y ahí ese renglón se cambió por una
+    tira por red debajo del área, que es la que ahora dice qué pasos quedan bajo
+    el piso. En el panel de curvas no hace falta ninguna de las dos cosas: el
+    suelo de la pérdida es cero y una pérdida no es negativa.
 
     `grosor` es con qué grosor va la línea; sin él, el de una curva corriente.
-    La curva de la red seleccionada va más gruesa (spec §8.4).
+    La curva de la red seleccionada va más gruesa y la que está bajo el cursor
+    aún más (spec §8.4, §8.7).
 
     Un tramo de un solo punto se dibuja como un círculo: una polilínea de un
     punto no dibuja nada, y la primera época es la que el alumno mira antes que
-    ninguna."""
+    ninguna.
+
+    Devuelve los tramos que dibujó, en píxeles, para que quien busque la curva
+    bajo el ratón recorra la misma geometría que se pintó (D147 de TalleCNN).
+    Son los tramos visibles y no la curva entera: donde la curva se sale de la
+    banda no hay nada dibujado, y ahí señalarla no debe seleccionarla."""
+    tramos_px = []
     for tramo in visual.recortar_por_banda(puntos, suelo, techo):
         pixeles = [visual.punto_a_pixel(e, v, area, rango_x, suelo, techo)
                    for e, v in tramo]
+        tramos_px.append(pixeles)
         if len(pixeles) == 1:
             dpg.draw_circle(pixeles[0], config.RADIO_PUNTO_CURVA,
                             color=color, fill=color, parent=parent)
@@ -884,18 +1272,13 @@ def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
     for epoca, valor in puntos:
         if math.isnan(valor):
             continue           # una época que divergió no marca nada
-        x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo, techo)
         if math.isfinite(valor) and valor > techo:
+            x, _ = visual.punto_a_pixel(epoca, suelo, area, rango_x, suelo,
+                                        techo)
             dpg.draw_triangle((x, area.y0), (x - lado, area.y0 + lado),
                               (x + lado, area.y0 + lado), color=color,
                               fill=color, parent=parent)
-        elif valor < suelo:
-            de_cero = color_cero is not None and valor == -math.inf
-            relleno = color_cero if de_cero else color
-            base = area.y1 - fila_marca * lado
-            dpg.draw_triangle((x, base), (x - lado, base - lado),
-                              (x + lado, base - lado), color=relleno,
-                              fill=relleno, parent=parent)
+    return tramos_px
 
 
 def _banda_leyenda(x, y, entradas, parent) -> float:
@@ -930,8 +1313,10 @@ def _banda_leyenda(x, y, entradas, parent) -> float:
     return x
 
 
-def _dibujar_panel2(area_perdida, area_gradiente) -> None:
-    """Dibuja las dos gráficas del panel de curvas con lo que haya en el motor.
+def _dibujar_panel2(area_perdida, area_gradiente) -> tuple:
+    """Dibuja las dos gráficas del panel de curvas con lo que haya en el motor,
+    y devuelve las polilíneas de la de arriba —pares de índice de red y puntos
+    en píxeles— para el clic y el cursor.
 
     La escala vertical de la pérdida es lineal y fija, de cero a un poco más de
     la línea base del problema, y las dos cosas son decisiones. Lineal porque en
@@ -971,9 +1356,18 @@ def _dibujar_panel2(area_perdida, area_gradiente) -> None:
     for indice in sorted(divergidas):
         epoca, _ = orq.motor.divergencias[indice]
         _marca_divergencia(area_perdida, epoca, rango_x, suelo, techo, dl)
-    for indice, puntos in enumerate(series_perdida):
-        _curva(area_perdida, puntos, rango_x, suelo, techo,
-               orq.motor.colores[indice], dl, grosor=_grosor_de(indice))
+    # Las curvas se dibujan en un orden y no en cualquiera: primero las demás y
+    # al final la seleccionada y la del cursor, para que la que hay que mirar
+    # quede encima de las que la cruzan.
+    polilineas = []
+    orden = sorted(range(len(series_perdida)),
+                   key=lambda i: (i == orq.motor.seleccionada,
+                                  i == _red_hover))
+    for indice in orden:
+        for tramo in _curva(area_perdida, series_perdida[indice], rango_x,
+                            suelo, techo, orq.motor.colores[indice], dl,
+                            grosor=_grosor_con_cursor(indice)):
+            polilineas.append((indice, tramo))
 
     # La banda de leyendas, encima del área y no dentro: el título y las redes
     # en la primera fila, las rectas de referencia en la segunda. Dentro las
@@ -1026,12 +1420,48 @@ def _dibujar_panel2(area_perdida, area_gradiente) -> None:
     for indice in sorted(divergidas):
         epoca, _ = orq.motor.divergencias[indice]
         _marca_divergencia(area_gradiente, epoca, rango_x, suelo_g, techo_g, dl)
-    for indice, puntos in enumerate(series_gradiente):
-        _curva(area_gradiente, puntos, rango_x, suelo_g, techo_g,
-               orq.motor.colores[indice], dl, grosor=_grosor_de(indice))
+    for indice in orden:
+        _curva(area_gradiente, series_gradiente[indice], rango_x, suelo_g,
+               techo_g, orq.motor.colores[indice], dl,
+               grosor=_grosor_con_cursor(indice))
 
     _texto(area_gradiente.x0, area_gradiente.y0 - 2 * alto_linea - 1,
            config.TITULO_GRAFICA_GRADIENTE, config.COLOR_ATENUADO, dl)
+
+    _numero_de_la_epoca(area_perdida, dl)
+    return tuple(polilineas)
+
+
+def _numero_de_la_epoca(area_perdida, parent) -> None:
+    """La época que lleva la corrida, como número grande entre las dos gráficas
+    y pegado al borde derecho, con la palabra "época" encima.
+
+    Dónde cabe y por qué ahí. El hueco entre las dos gráficas lo ocupan, arriba,
+    las etiquetas del eje de épocas de la de arriba, y abajo el título de la de
+    abajo, que empieza por la izquierda y mide 266 píxeles; a la derecha de ese
+    título queda sitio libre hasta el borde, y es donde va el número. Así no
+    tapa nada y queda en la mitad del panel, a la altura de los ojos cuando se
+    mira la corrida avanzar.
+
+    El ancho del número se calcula y no se mide: `get_text_size` mide al tamaño
+    de la fuente y no al del dibujo, y la fuente por omisión es de paso fijo y
+    escala con el tamaño, así que un carácter mide lo que mide a 13 por la razón
+    de los dos tamaños. Es una inferencia y no una medición; lo que la hace
+    segura es que el número se alinea por la derecha dentro de un hueco con
+    margen de sobra, así que errar unos píxeles no corta nada."""
+    ancho_char = (config.ANCHO_CHAR_ROTULO * config.TAM_TEXTO_EPOCA
+                  / config.TAM_TEXTO_ROTULO)
+    texto = str(estados.app.epoca)
+    x_derecha = area_perdida.x1
+    y_rotulo = area_perdida.y1 + config.ALTO_LINEA_ROTULO + 6
+    _texto(x_derecha - len(config.TEXTO_ROTULO_EPOCA)
+           * config.ANCHO_CHAR_ROTULO, y_rotulo, config.TEXTO_ROTULO_EPOCA,
+           config.COLOR_ATENUADO, parent)
+    dpg.draw_text((x_derecha - len(texto) * ancho_char,
+                   y_rotulo + config.ALTO_LINEA_ROTULO),
+                  texto, color=config.COLOR_TEXTO,
+                  size=config.TAM_TEXTO_EPOCA, parent=parent)
+
 
 # ── El panel 1, arriba: los mapas y la señal de error ────────────────────────
 # Un mapa de calor por red, uno encima de otro con el eje de los pasos alineado,
@@ -1414,7 +1844,7 @@ def _dibujar_mapas(areas, area_gt) -> None:
     dl = TAG_DIBUJO_MAPAS
     alto_linea = config.ALTO_LINEA_ROTULO
     pasos = orq.motor.perilla_cargada
-    primera, ultima = areas[0], areas[-1]
+    primera = areas[0]
 
     filas_por_red = [_filas_de(indice, _estado_mirado)
                      for indice in range(len(areas))]
@@ -1432,18 +1862,6 @@ def _dibujar_mapas(areas, area_gt) -> None:
         color = (config.COLOR_DIVERGENTE if indice in orq.motor.divergencias
                  else orq.motor.colores[indice])
         _texto(area.x0, area.y0 - alto_linea - 1, etiqueta, color, dl)
-
-    # El eje de los pasos va una sola vez, bajo el mapa de abajo: todos los
-    # mapas comparten las columnas, así que repetirlo sería decir lo mismo
-    # varias veces y robar alto a los de arriba.
-    for paso in visual.marcas_eje_x(pasos):
-        if paso == 0:
-            continue
-        x = ultima.x0 + (paso - 0.5) / pasos * (ultima.x1 - ultima.x0)
-        texto = str(paso)
-        _texto(x - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
-               ultima.y1 + config.SEPARACION_ETIQUETA_EJE, texto,
-               config.COLOR_ATENUADO, dl)
 
     # ── La gráfica de g_t de la época actual ─────────────────────────────────
     epoca = max(orq.motor.filas_sonda, default=0)
@@ -1468,9 +1886,16 @@ def _dibujar_mapas(areas, area_gt) -> None:
     # piso. Antes los ceros se descartaban y los pequeños se aplastaban, así que
     # la curva corría pegada al piso en lugar de salirse de él: con T=100 en la
     # época 21, la de la RNN simple del paso 1 al 42, que se lee como un valor
-    # constante que nadie midió. Lo que se sale por abajo lo marca `_curva` en
-    # el borde (D84).
-    puntos = [[(t + 1, visual.a_escala_log_sin_piso(v))
+    # constante que nadie midió. Lo que se sale por abajo lo dicen las tiras de
+    # debajo del área.
+    # El paso t va al CENTRO de su columna y no a su borde derecho: la columna
+    # del paso t del mapa va de (t-1)/T a t/T del ancho, así que su centro cae
+    # en (t-0.5)/T, y es ahí donde tiene que caer el punto de la curva para que
+    # la columna sea el mismo paso en los mapas y en la señal (spec §8.3). Con
+    # T=200 la diferencia es de un píxel y medio y no se ve; con T=10 son
+    # veintinueve píxeles en la ventana mínima, media columna, y el paso 1 de la
+    # curva caía sobre la frontera entre las columnas 1 y 2 de los mapas.
+    puntos = [[(t + 0.5, visual.a_escala_log_sin_piso(v))
                for t, v in enumerate(fila)] if fila else []
               for fila in series]
     # El piso del eje es el del color del mapa (D43), así que la curva y el mapa
@@ -1486,11 +1911,12 @@ def _dibujar_mapas(areas, area_gt) -> None:
     _marco(area_gt, pasos, suelo, techo,
            visual.marcas_eje_y_log(suelo, techo, area_gt.y1 - area_gt.y0,
                                    alto_linea),
-           visual.etiqueta_eje_y_log, dl)
+           visual.etiqueta_eje_y_log, dl, con_eje_x=False)
     for indice, p in enumerate(puntos):
         _curva(area_gt, p, pasos, suelo, techo, orq.motor.colores[indice], dl,
-               color_cero=config.COLOR_CERO_EXACTO, fila_marca=indice,
                grosor=_grosor_de(indice))
+    _tiras_bajo_el_piso(area_gt, puntos, pasos, dl)
+    _eje_de_los_pasos(area_gt, pasos, visual.alto_de_las_tiras(len(areas)), dl)
 
     # El factor por paso de cada red, un renglón por red encima de la gráfica.
     # Es la tasa de decaimiento de la especificación, dicha como factor y no
@@ -1511,7 +1937,13 @@ def _dibujar_mapas(areas, area_gt) -> None:
             continue
         factor, inicio, fin = ajuste
         color = orq.motor.colores[indice]
-        entradas.append((config.TEXTO_FACTOR_PASO.format(
+        # La época solo la dice la red cuya época no es la actual, que es la
+        # que divergió y se quedó en su última época válida (D78). En las demás
+        # sería el mismo número repetido, y ya está en grande en el panel de
+        # curvas.
+        plantilla = (config.TEXTO_FACTOR_PASO_EPOCA if epocas[indice] != epoca
+                     else config.TEXTO_FACTOR_PASO)
+        entradas.append((plantilla.format(
             red=orq.motor.etiquetas[indice], epoca=epocas[indice],
             factor=factor, inicio=inicio, fin=fin),
             config.COLOR_DIVERGENTE if indice in orq.motor.divergencias
@@ -1521,17 +1953,21 @@ def _dibujar_mapas(areas, area_gt) -> None:
     # que comparar entre ellas. Caben las cuatro filas que la geometría reserva,
     # que son las cuatro redes para las que el panel se diseña; con más, las que
     # no caben se quedan fuera antes que taparse unas a otras.
+    #
+    # El título va a la izquierda de la leyenda y en dos renglones, y la leyenda
+    # empieza detrás de él. Antes gastaba una fila entera encima, y esa fila es
+    # alto que con la ventana en su tamaño mínimo les hace falta a los mapas.
+    filas_banda = visual.filas_de_texto_de_los_mapas(len(areas))
+    y_banda = area_gt.y0 - filas_banda * alto_linea - 1
+    ancho_titulo = (max(len(linea) for linea in config.TITULO_GRAFICA_GT)
+                    * config.ANCHO_CHAR_ROTULO + 12)
+    for numero, linea in enumerate(config.TITULO_GRAFICA_GT):
+        _texto(area_gt.x0, y_banda + numero * alto_linea, linea,
+               config.COLOR_ATENUADO, dl)
     visibles_leyenda = entradas[:config.FILAS_FACTOR_PANEL1]
     for numero, entrada in enumerate(visibles_leyenda):
-        _banda_leyenda(area_gt.x0,
-                       area_gt.y0 - (len(visibles_leyenda) - numero)
-                       * alto_linea - 1,
-                       [entrada], dl)
-    # El título, encima de todos los factores: la geometría reserva una fila
-    # más que factores haya, y ésta es la de arriba.
-    _texto(area_gt.x0,
-           area_gt.y0 - (len(visibles_leyenda) + 1) * alto_linea - 1,
-           config.TITULO_GRAFICA_GT, config.COLOR_ATENUADO, dl)
+        _banda_leyenda(area_gt.x0 + ancho_titulo,
+                       y_banda + numero * alto_linea, [entrada], dl)
 
     if not any(series):
         texto = config.TEXTO_SIN_FILAS
@@ -1541,11 +1977,92 @@ def _dibujar_mapas(areas, area_gt) -> None:
                config.COLOR_ATENUADO, dl)
 
 
+def _eje_de_los_pasos(area, pasos: int, bajar: float, parent) -> None:
+    """El eje de los pasos del panel 1, una sola vez y al pie de todo: debajo de
+    la gráfica de la señal de error y de sus tiras.
+
+    Una sola vez porque todo lo que hay encima comparte las columnas —los mapas,
+    la señal de error y las vistas que tienen pasos—, así que un eje al pie los
+    rotula todos (D39, spec §8.3). Estaba dibujado dos veces, debajo del último
+    mapa y debajo de la gráfica, y las dos veces en sitios distintos de la
+    columna: una en su centro y otra en su borde derecho.
+
+    Las marcas van en el CENTRO de la columna de su paso, que es donde está el
+    paso en un mapa de calor: la columna del paso t va de (t-1)/T a t/T del
+    ancho. El paso cero no se rotula, porque no hay ninguna columna cero."""
+    if pasos < 1:
+        return
+    ancho = area.x1 - area.x0
+    y = area.y1 + bajar + config.SEPARACION_ETIQUETA_EJE
+    for paso in visual.marcas_eje_x(pasos):
+        if paso == 0:
+            continue
+        x = area.x0 + (paso - 0.5) / pasos * ancho
+        texto = str(paso)
+        _texto(x - len(texto) * config.ANCHO_CHAR_ROTULO / 2, y, texto,
+               config.COLOR_ATENUADO, parent)
+
+
+def _tiras_bajo_el_piso(area, puntos, pasos: int, parent) -> None:
+    """Las tiras de lo que cada red deja por debajo del piso de la escala: una
+    por red, debajo del área de la gráfica, del color de su red y en el rosa del
+    cero exacto donde g_t vale cero (D41, D79).
+
+    Sustituyen a los triángulos del borde inferior (D84), que decían lo mismo y
+    no se leían: con T=200 en la época cero las tres redes caen bajo el piso en
+    casi todos los pasos, y tres filas de triángulos de cinco píxeles, uno por
+    paso, formaban una banda continua en la que no se distinguía ni qué red ni
+    dónde. Una tira es una franja llena, y de un vistazo se ve qué tramo de la
+    secuencia tiene cada red apagado.
+
+    Una tira por red y en el orden de las redes, cada una en su propio renglón:
+    varias redes se apagan en los mismos pasos muy a menudo, y en un solo
+    renglón la que se dibujara después taparía entera a la anterior.
+
+    Los tramos los calcula `visual.tiras_bajo_el_piso` sobre los mismos puntos
+    que la curva dibuja, así que la tira y la curva no pueden discrepar sobre
+    qué pasos quedan fuera."""
+    if pasos < 1:
+        return
+    ancho = area.x1 - area.x0
+    y = area.y1 + config.SEPARACION_ANTES_TIRAS
+    for indice, serie in enumerate(puntos):
+        valores = [valor for _, valor in serie]
+        for inicio, fin, es_cero in visual.tiras_bajo_el_piso(
+                valores, config.PISO_MAPA_GRADIENTE):
+            x0 = area.x0 + inicio / pasos * ancho
+            x1 = area.x0 + (fin + 1) / pasos * ancho
+            color = (config.COLOR_CERO_EXACTO if es_cero
+                     else orq.motor.colores[indice])
+            dpg.draw_rectangle((x0, y), (x1, y + config.ALTO_TIRA),
+                               color=color, fill=color, parent=parent)
+        y += config.ALTO_TIRA + config.SEPARACION_TIRAS
+
+
 def _grosor_de(indice: int) -> float:
-    """El grosor con que se dibuja la curva de una red: la seleccionada va más
-    gruesa, en éste y en el panel de curvas (spec §8.4)."""
+    """El grosor con que se dibuja la curva de una red por su selección: la
+    seleccionada va más gruesa que las demás (spec §8.4, §8.7)."""
     return (config.GROSOR_CURVA_SELECCIONADA
             if indice == orq.motor.seleccionada else config.GROSOR_CURVA)
+
+
+def _grosor_con_cursor(indice: int) -> float:
+    """El grosor en el panel de curvas, donde además de la selección cuenta el
+    cursor: la red que está debajo es la más gruesa de las tres.
+
+    El cursor gana a la selección cuando son la misma red: lo que el alumno
+    quiere ver mientras mueve el ratón es cuál está señalando.
+
+    Solo lo usa el panel de curvas, y es deliberado. El resalte podría
+    verse también en la gráfica de la señal de error, que dibuja una curva por
+    red, pero esa gráfica vive en el panel 1 con los mapas, y repintarla cada
+    vez que el ratón pasa de una curva a otra obliga a rellenar las texturas de
+    todos los mapas, que es lo caro del fotograma. La selección sí se resalta en
+    los cuatro paneles, porque dura hasta el clic siguiente y se repinta una
+    vez."""
+    if indice == _red_hover:
+        return config.GROSOR_CURVA_HOVER
+    return _grosor_de(indice)
 
 
 def _leyenda_color(area, parent) -> None:
@@ -2426,9 +2943,21 @@ TAGS_FILA_PANEL4 = tuple(f"p4_fila{i}"
 
 
 def construir_panel4() -> None:
-    """Monta la tabla del resumen. Debajo de ella solo queda la zona de avisos,
-    que `construir_ventana_raiz` añade después."""
+    """Monta los contadores y la tabla del resumen. Debajo solo queda la zona de
+    avisos, que `construir_ventana_raiz` añade después.
+
+    Los contadores van encima de la tabla y en dos renglones: los cuatro de cómo
+    acabó cada red en el primero y la mejor red en el segundo. Los cinco en el
+    mismo medirían cien caracteres y el panel tiene sitio para sesenta y uno en
+    la ventana mínima."""
     with dpg.group(parent=config.TAG_PANEL4, tag=TAG_TABLA_PANEL4):
+        dpg.add_spacer(height=4)
+        with dpg.group(horizontal=True):
+            dpg.add_spacer(width=8)
+            dpg.add_text("", tag="p4_contadores", color=config.COLOR_TEXTO)
+        with dpg.group(horizontal=True):
+            dpg.add_spacer(width=8)
+            dpg.add_text("", tag="p4_mejor", color=config.COLOR_ATENUADO)
         dpg.add_spacer(height=4)
         with dpg.group(horizontal=True):
             dpg.add_spacer(width=8)
@@ -2495,12 +3024,24 @@ def _texto_aprendio(fila: dict) -> str:
 
 
 def sincronizar_panel4() -> None:
-    """Reescribe el resumen desde el motor, una vez por fotograma y con caché:
-    si nada cambió, no llama a Dear PyGui."""
+    """Reescribe los contadores y la tabla del resumen desde el motor, una vez
+    por fotograma y con caché: si nada cambió, no llama a Dear PyGui."""
     if not dpg.does_item_exist("p4_rotulos"):
         return
     if orq.motor.enjambre is None:
         return
+
+    cuenta = orq.contadores()
+    _escribir("p4_contadores", config.TEXTO_CONTADORES.format(**{
+        clave: cuenta[clave] for clave in
+        ("aprendio", "divergio", "no_aprendio", "todavia_no")}),
+        lambda v: dpg.set_value("p4_contadores", v))
+    mejor = cuenta["mejor"]
+    _escribir("p4_mejor",
+              config.TEXTO_MEJOR_RED.format(etiqueta=mejor["etiqueta"],
+                                            perdida=mejor["perdida"])
+              if mejor else config.TEXTO_MEJOR_RED_SIN_DATO,
+              lambda v: dpg.set_value("p4_mejor", v))
 
     filas = orq.resumen_redes()
     for numero, tag in enumerate(TAGS_FILA_PANEL4):
@@ -2537,11 +3078,13 @@ def al_redimensionar(ancho: int, alto: int) -> None:
     dpg.configure_item(config.TAG_PANEL4, width=g["ancho_der"],
                        height=g["alto_inf"])
     dpg.configure_item("cw_aviso", width=g["ancho_der"] - 20)
-    # Dónde parte cada línea que se ajusta al ancho de su panel. Ninguna de las
-    # dos usa el ajuste de Dear PyGui, que corta por donde le toca el píxel:
-    # las dos se parten entre sus partes, y lo que cambia aquí es el ancho con
-    # que se parten. Se pone aquí y no al construirlas porque depende del ancho
-    # de la ventana, y ese ancho cambia mientras el programa corre.
-    global _ancho_texto_estado, _ancho_texto_muestra
-    _ancho_texto_estado = g["ancho_der"] - config.MARGEN_TEXTO_PANEL
+    # Dónde parte la línea que caracteriza la muestra. No usa el ajuste de Dear
+    # PyGui, que corta por donde le toca el píxel: se parte entre sus partes, y
+    # lo que cambia aquí es el ancho con que se parte. Se pone aquí y no al
+    # construirla porque depende del ancho de la ventana, y ese ancho cambia
+    # mientras el programa corre. El ancho de la ventana se guarda por lo mismo:
+    # lo necesitan los espaciadores que empujan a la derecha la notación de la
+    # base, el dispositivo y el logo.
+    global _ancho_ventana, _ancho_texto_muestra
+    _ancho_ventana = ancho
     _ancho_texto_muestra = g["ancho_izq"] - config.MARGEN_TEXTO_PANEL

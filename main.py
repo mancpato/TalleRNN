@@ -143,6 +143,10 @@ def main():
     #                         hilo de entrenamiento, y dispara las transiciones;
     #   procesar_paquetes     guarda las filas del gradiente que el hilo visual
     #                         devolvió, y va después de mover la época;
+    #   sincronizar_hover     consulta una vez por fotograma qué curva está
+    #                         bajo el cursor, antes de que los paneles pinten,
+    #                         para que el resalte se vea en este fotograma y no
+    #                         en el siguiente (D146 de TalleCNN);
     #   las siete de ui       pintan lo que todo lo anterior dejó. Los mapas
     #                         antes que las vistas, que es el orden en que se
     #                         leen en pantalla.
@@ -157,10 +161,11 @@ def main():
         app.procesar_eventos()
         app.procesar_paquetes()
         ui.sincronizar_controles()
-        ui.sincronizar_estado()
+        ui.sincronizar_hover()
         ui.sincronizar_mapas()
         ui.sincronizar_vistas()
         ui.sincronizar_panel2()
+        ui.sincronizar_panel3()
         ui.sincronizar_panel4()
         ui.sincronizar_aviso()
         dpg.render_dearpygui_frame()

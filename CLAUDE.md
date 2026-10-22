@@ -49,6 +49,7 @@ entrenamiento.py  bucle del enjambre, divergencia, norma del gradiente, copias
 sonda.py          gradiente paso a paso respecto a h_t y c_t
 experimentos/     arneses de medición y de verificación
 datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
+recursos/         el logo; su archivo lo hace Claude en la web
 ```
 
 ## Fronteras
@@ -73,6 +74,10 @@ datos/            CSV de SILSO, el Quijote y ATRIBUCION.md
   mano y en reposo (D53).
 - Problema, perilla, módulo, semilla y casillas solo cambian en reposo; la red
   seleccionada y la muestra, en cualquier momento.
+- La red seleccionada vive en el motor, porque la miran los cuatro paneles y el
+  hilo visual; la red bajo el cursor vive en `ui.py`, porque solo la dibuja el
+  panel de curvas (D118). Lo mismo con el estado que se mira en la LSTM y la
+  vista elegida: son preferencias de visualización y no cambian ningún cálculo.
 - Todas las redes comparten datos, permutación por época y semilla; un módulo
   cambia una sola cosa entre ellas, y lo que su valor no toca se copia de la
   base (D85, D88).
@@ -203,38 +208,36 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: el panel 1 junta lo que se lee a lo largo de los pasos. De
-  arriba abajo van los mapas de todas las redes en el orden de las casillas, con
-  el nombre de cada una y el marco grueso en la seleccionada; la señal de error
-  de la época actual de todas, con una leyenda que dice el nombre de cada red
-  junto a su factor por paso; y debajo las vistas de la red seleccionada, con el
-  selector de cuatro vistas —matriz de memoria, estado, compuertas y espectro—,
-  la muestra con su línea y el botón de la matriz. Las tres vistas que tienen
-  pasos los llevan alineados con los mapas, porque los márgenes laterales son
-  del panel y no de cada parte (D105); las dos compuertas pasaron de ir lado a
-  lado a ir apiladas por lo mismo (D106). El espectro bajó del panel 4, que
-  ahora es su tabla y nada más (D92). Un clic en un mapa cambia la red
-  seleccionada en cualquier momento, entrenando o en reposo (D102). El panel 3
-  quedó vacío hasta §A.3. Último commit: el del panel 1 de §A.2, en la punta
-  de `main`.
-- Lo siguiente: §A.3 del plan, los paneles 2, 3 y 4 con la disposición nueva,
-  las casillas en pantalla con sus colores, el clic en una curva y en una
-  casilla, y la barra global con la notación de la base. Con ellos se cierra el
-  hito A.
-- Abierto: en la ventana mínima los mapas quedan muy bajos —once píxeles de
-  alto con las tres redes de Celda y seis con cuatro redes, con 61 épocas
-  dentro—, y el reparto del alto entre las dos filas de paneles
-  (`config.PROP_VERTICAL`, hoy 0.70) y entre las dos listas del panel 1
-  (`config.PROP_MAPAS_Y_SENAL`, hoy 0.67) está a falta de que Miguel lo ajuste
-  en pantalla; el panel 3 vacío se lleva 190 píxeles que §A.3 va a usar, y el
-  selector entre h_t y c_t se lleva 19 por ir en una fila para él solo. El panel
-  1 se diseña para cuatro redes y el caso de ocho no se atiende (D103). No hay
-  ninguna corrida completa de 60 épocas con la ventana abierta vista por Claude
-  Code; Miguel corrió cuatro, en la GPU con T=25 y T=200 y con `--cpu` con T=10
-  y T=200, con la disposición anterior. El hilo visual no admite la RNN de dos
-  capas: `sonda.reconstruir` no acepta su copia de pesos. Las épocas de los
-  otros tres problemas y los valores de sus perillas siguen provisionales en
-  `config.py`. El tiempo por época de una RNN tanh con
+- Dónde estamos: la ventana está completa. La barra global va en dos renglones
+  —el problema con la línea que dice qué resuelve, la perilla, la semilla con su
+  dado, la base en notación compacta y el dispositivo con su tope— y el logo
+  tiene su sitio reservado a la derecha de la fila de módulos, vacío hasta que
+  exista `recursos/logo_tallernn.png`. El panel 3 es el de los controles: el
+  botón principal con su segundo Reiniciar, una casilla por valor con su cuadro
+  de color, su pérdida y su marca, y las dos líneas de lo que varía y lo que
+  queda fijo. El panel 4 lleva los contadores, la mejor red, la tabla por red y
+  la zona de avisos. El panel 2 dibuja las curvas de todas las redes con la
+  seleccionada más gruesa y la del cursor aún más, y la época va de número
+  grande entre sus dos gráficas. Una red se selecciona con un clic en su mapa,
+  en su curva o en el cuadro de su casilla, y se resalta en los cuatro paneles.
+  La fila de abajo se lleva solo el alto que su contenido pide y el resto va a
+  los paneles 1 y 2 (D114). Último commit: el de §A.3, en la punta de `main`.
+- Lo siguiente: el recorrido de Miguel por la suma con el módulo Celda, con T
+  pequeña y grande, que es lo que cierra el hito A. Después la Etapa B: los
+  módulos Unidades, Inicialización y Activación, cada uno con su paleta y sus
+  valores, en la suma.
+- Abierto: en la ventana mínima los mapas del panel 1 quedan en doce píxeles de
+  alto con las tres redes de Celda y en cinco con cuatro redes, con 61 épocas
+  dentro; el reparto se ajusta con `config.ALTO_FILA_INFERIOR` y
+  `config.PROP_MAPAS_Y_SENAL`. Tres cosas entran como prueba y se juzgan en
+  pantalla: las líneas que dicen qué resuelve el problema y qué varía el módulo
+  (D111), las tiras de lo que queda bajo el piso de la señal de error (D112) y
+  el número grande de la época (D113). El archivo del logo no existe todavía. El
+  resalte del cursor es solo del panel de curvas (D118). No hay ninguna corrida
+  completa de 60 épocas con la ventana abierta vista por Claude Code. El hilo
+  visual no admite la RNN de dos capas: `sonda.reconstruir` no acepta su copia
+  de pesos. Las épocas de los otros tres problemas y los valores de sus perillas
+  siguen provisionales en `config.py`. El tiempo por época de una RNN tanh con
   T=200 no es constante a lo largo del entrenamiento, así que las proyecciones
   de `experimentos/costo_enjambre.py` hechas con la mediana de seis épocas son
   un techo donde no hay corrida completa. A eso se suma que esta máquina es un

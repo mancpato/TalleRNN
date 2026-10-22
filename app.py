@@ -977,49 +977,134 @@ def _recibir_matriz(paquete) -> None:
 # Lecturas, ninguna escritura. Viven aquí y no en `ui.py` porque la frontera del
 # proyecto es ui → app → estados: la interfaz pregunta y el motor responde.
 
-def texto_arquitecturas() -> str:
-    """Las redes del módulo con sus unidades y sus parámetros totales, para la
-    barra global (spec §8.2).
+def texto_base() -> str:
+    """La base en notación compacta con los valores del módulo activo, para la
+    barra global (spec §8.2). Por ejemplo, en el módulo Celda:
 
-    Se leen del enjambre que de verdad está cargado y no de `config`: hoy
-    coincidirían y dejarían de coincidir en cuanto alguien cambie una constante,
-    y un texto que miente desde el arranque es peor que no tenerlo."""
-    if motor.enjambre is None:
-        return ""
-    partes = []
-    for estado in motor.enjambre.redes:
-        partes.append(f"{estado.etiqueta}: {estado.red.unidades} u, "
-                      f"{modelos.contar_parametros(estado.red):,} par.")
-    return "   ·   ".join(partes)
+        RNN tanh(64)->Lineal(1) · celda = RNN simple, GRU, LSTM · Adam 1e-3 ·
+        lote 128
+
+    Qué dice y qué no. Dice la configuración base, que es la misma en todos los
+    módulos y en todos los problemas, y detrás el hiperparámetro que el módulo
+    varía con todos sus valores, estén marcados o no: lo que el alumno tiene que
+    poder leer de un vistazo es de qué enjambre se trata. Ya no dice las
+    unidades ni los parámetros de cada red, que es lo que esta línea llevaba
+    antes: los parámetros son consecuencia del valor de cada red y viven en la
+    tabla del panel 4, donde se comparan en columna (spec §8.6).
+
+    La flecha se escribe `->` y no una flecha de verdad: la fuente por omisión
+    de Dear PyGui llega hasta el final del latín-1 y la dibujaría como una
+    interrogación (spec §8.2).
+
+    Los valores salen de la tabla del módulo y no del enjambre cargado, así que
+    la línea dice lo mismo con una casilla desmarcada; la base sale de `config`,
+    que es donde está escrita."""
+    unidades = config.UNIDADES_BASE
+    salida = config.DIM_SALIDA.get(motor.problema, 1)
+    valores = ", ".join(v.etiqueta for v in gen.valores(motor.modulo))
+    # El separador es el corto y no el de tres espacios a cada lado de las
+    # demás líneas del programa: con ése la línea medía 637 píxeles y no cabía
+    # detrás de los controles en la ventana mínima, que deja 611.
+    return (f"RNN tanh({unidades})->Lineal({salida})"
+            f" · {config.SIMBOLO_MODULO[motor.modulo]} = {valores}"
+            f" · Adam {config.TASA_ADAM:g}"
+            f" · lote {config.TAMANIO_LOTE}")
 
 
-def partes_del_estado() -> list:
-    """La línea que resume la corrida, parte por parte: la época y la pérdida de
-    prueba de cada red.
+def texto_base_fija() -> str:
+    """Lo que queda igual en todas las redes del módulo activo, para la línea de
+    abajo del panel de controles (spec §8.5).
 
-    La pérdida de prueba y no la de entrenamiento, porque es la que se compara
-    con la línea base: la línea base es el error de predecir siempre la media,
-    medido sobre datos que la red no vio. De qué pérdida es el número no lo
-    dice esta línea sino el título de la gráfica que va justo debajo, "pérdida
-    de prueba": repetirlo por red dejaba la línea más ancha que el panel.
+    Es el complemento de la línea que dice qué varía: entre las dos está el
+    principio del enjambre, que las redes solo difieren en un hiperparámetro
+    (spec §2). Lo que el módulo varía no se repite aquí.
 
-    Devuelve las partes y no la línea armada, como la de la muestra, porque
-    quien la dibuja decide en cuántos renglones las reparte y los cortes solo
-    pueden caer entre dos partes: con tres redes el ajuste de línea de Dear
-    PyGui partía la última pérdida por dentro y dejaba "LSTM: 0." en un renglón
-    y "0390" en el siguiente, que se lee como dos números."""
-    if motor.enjambre is None:
-        return []
-    partes = [f"época {estados.app.epoca}/{motor.epocas_max}"]
-    for indice, etiqueta in enumerate(motor.etiquetas):
-        serie = motor.series[indice]
-        if indice in motor.divergencias:
-            partes.append(f"{etiqueta}: divergió")
-        elif not serie:
-            partes.append(f"{etiqueta}: sin épocas")
+    En el módulo Celda lo fijo son las unidades, la capa, la activación del
+    candidato y la capa de salida: las tres celdas llevan las 64 unidades de la
+    base (D87) y la capa de salida se copia de la base (D88)."""
+    if motor.modulo == config.MODULO_CELDA:
+        return (f"{config.UNIDADES_BASE} unidades, una capa, capa de salida "
+                f"copiada de la base, Adam {config.TASA_ADAM:g}, "
+                f"lote {config.TAMANIO_LOTE}")
+    return (f"Adam {config.TASA_ADAM:g}, lote {config.TAMANIO_LOTE}")
+
+
+def contadores() -> dict:
+    """Los contadores del panel de resumen: cuántas redes aprendieron, cuántas
+    divergieron, cuántas no aprendieron y de cuántas todavía no se puede decir,
+    más la mejor red y su pérdida (spec §8.6).
+
+    Los cuatro reparten las redes sin solaparse y sin dejar ninguna fuera, así
+    que su suma es el número de redes: cada red cae en uno y solo uno, por el
+    mismo orden con que `resumen_redes` decide lo que escribe en su fila.
+    Divergió gana a todo lo demás —una red que explotó no se mira para ver si
+    había aprendido antes—, y entre las que siguen, aprendió es haber bajado del
+    umbral en alguna época (D60); "no aprendió" solo se afirma con la corrida
+    terminada y el resto es "todavía no" (D80).
+
+    La mejor red es la de menor pérdida de prueba de la última época entre las
+    que no divergieron. Es `None` mientras ninguna tenga ninguna época: decir
+    cuál es la mejor antes de la primera época sería decir que la primera de la
+    lista lo es."""
+    filas = resumen_redes()
+    cuenta = {"aprendio": 0, "divergio": 0, "no_aprendio": 0, "todavia_no": 0}
+    mejor = None
+    for fila in filas:
+        if fila["divergio"]:
+            cuenta["divergio"] += 1
+        elif fila["aprendio"] is not None:
+            cuenta["aprendio"] += 1
+        elif fila["termino"]:
+            cuenta["no_aprendio"] += 1
         else:
-            partes.append(f"{etiqueta}: {serie[-1]['perdida_prueba']:.4f}")
-    return partes
+            cuenta["todavia_no"] += 1
+        if fila["divergio"] or fila["perdida"] is None:
+            continue
+        if mejor is None or fila["perdida"] < mejor["perdida"]:
+            mejor = fila
+    cuenta["mejor"] = mejor
+    return cuenta
+
+
+def valores_del_modulo() -> list:
+    """Una entrada por casilla del módulo activo, en el orden de su tabla: cómo
+    se llama su valor, su color, si está marcada y, cuando lo está, lo que su
+    red lleva hecho (spec §8.5).
+
+    Es por valor y no por red, y en eso se aparta de `resumen_redes`: las
+    casillas existen también para los valores desmarcados, que no tienen red.
+    Quien las dibuja no tiene que saber la correspondencia entre la posición de
+    una casilla y el índice de su red, que no es la identidad en cuanto hay una
+    casilla desmarcada (D160 de TalleCNN); la hace esta función.
+
+    `indice` es el de la red en el enjambre, o `None` si esa casilla no está
+    marcada o si el enjambre todavía no está cargado con esta selección."""
+    tabla = gen.valores(motor.modulo)
+    seleccion = motor.seleccion[motor.modulo]
+    filas = resumen_redes()
+    # La correspondencia entre casilla y red vale solo si el enjambre que hay
+    # cargado es el de esta selección. Entre que se marca una casilla y que el
+    # enjambre se rehace no pasa ningún fotograma —`fijar_casilla` lo rehace
+    # antes de volver—, pero la cuenta se comprueba igual: si no cuadra, las
+    # casillas se dibujan sin números en lugar de colgarle a una red los de
+    # otra.
+    marcados = gen.indices_marcados(seleccion)
+    cuadra = len(marcados) == len(filas)
+    salida = []
+    for variante, valor in enumerate(tabla):
+        fila = None
+        indice = None
+        if cuadra and seleccion[variante]:
+            indice = marcados.index(variante)
+            fila = filas[indice]
+        salida.append({
+            "etiqueta": valor.etiqueta,
+            "color": valor.color,
+            "marcada": bool(seleccion[variante]),
+            "indice": indice,
+            "fila": fila,
+        })
+    return salida
 
 
 def partes_de_la_muestra() -> list:

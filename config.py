@@ -19,6 +19,11 @@ RAIZ_PROYECTO = Path(__file__).parent
 RUTA_DATOS    = RAIZ_PROYECTO / "datos"
 RUTA_MANCHAS  = RUTA_DATOS / "SN_m_tot_V2.0.csv"
 RUTA_TEXTO    = RUTA_DATOS / "quijote.txt"
+# El logo de la suite, a la derecha de la fila de módulos. El archivo todavía no
+# existe: lo hace Claude en la web. Mientras no esté, su sitio queda reservado y
+# vacío, y el programa no avisa de nada; es un adorno y no una pieza.
+RUTA_RECURSOS = RAIZ_PROYECTO / "recursos"
+RUTA_LOGO     = RUTA_RECURSOS / "logo_tallernn.png"
 
 # ── Tamaño de los conjuntos ──────────────────────────────────────────────────
 # El tope de entrenamiento es el mismo de TalleCNN (spec §7). En el texto no
@@ -236,27 +241,47 @@ ANCHO_MIN, ALTO_MIN = 1100, 720
 
 BARRA_H = 60            # alto de la barra global
 ALTO_MODULOS = 26       # alto de la fila de módulos y de los botones
+
+# El logo, a la derecha de la fila de módulos (spec §8.2). Se carga del archivo
+# y se escala a este alto guardando la proporción, como el de TalleCNN; el alto
+# es el de los botones de la fila, para que no la haga más alta.
+#
+# Mientras el archivo no exista, su sitio se reserva con este ancho y queda
+# vacío. El ancho reservado es el de un logo de proporción dos y media a uno, y
+# se usa solo para eso: cuando el archivo esté, el ancho sale de la imagen.
+ALTO_LOGO = ALTO_MODULOS - 4
+ANCHO_HUECO_LOGO = int(ALTO_LOGO * 2.5)
+# Lo que se deja entre el borde derecho de la ventana y lo que va pegado a él:
+# el logo de la fila de módulos y los textos de la derecha de la barra global.
+MARGEN_DER_BANDA = 16
+# Lo menos que mide un espaciador de los que empujan algo a la derecha. Cuando
+# no cabe lo que lleva detrás, el espaciador se queda en esto y el texto se pega
+# a lo de su izquierda: un espaciador que creciera sin tope lo echaría fuera de
+# la ventana.
+SEPARACION_MINIMA = 16
 # El botón principal es más ancho que los de módulo: su etiqueta más larga es
 # "Entrenar enjambre", que con 120 px se cortaba por la derecha.
 ANCHO_BOTON_PRINCIPAL = 160
 
 PROP_HORIZONTAL = 0.60  # ancho de la columna izquierda sobre el total
-# La fila de arriba se llevaba 0.65, luego 0.58, luego 0.55 y ahora 0.70. El
-# alto cambió de lado al juntarse el panel 1: ahora ahí van los mapas de todas
-# las redes, la señal de error y las cuatro vistas de la red seleccionada, una
-# debajo de la otra, mientras que abajo quedan el panel de controles —vacío
-# hasta §A.3— y el del resumen, que es su tabla y nada más desde que el
-# espectro subió al panel 1 (D92).
+
+# La fila de abajo no se lleva una proporción del alto sino los píxeles que su
+# contenido pide, y todo lo que sobra va a la de arriba. El reparto cambió de
+# clase porque los dos lados son de distinta naturaleza: los paneles de abajo
+# son texto y controles, que ocupan lo que ocupan y no mejoran con más sitio,
+# mientras que los de arriba son dibujos que se leen mejor cuanto más altos
+# sean. Antes era una proporción —0.65, luego 0.58, 0.55 y 0.70—, y cada vez
+# que el contenido de abajo cambiaba había que volver a calcularla.
 #
-# De dónde sale el 0.70. Con la ventana en su tamaño mínimo, 1100×720, el alto
-# que los cuatro paneles reparten es de 632 píxeles. La fila de abajo necesita
-# 178: la cabecera del panel del resumen mide 27, su tabla 99 con cuatro redes
-# —cuatro píxeles de hueco y diecinueve por fila, con una fila de rótulos—, la
-# zona de avisos 40 y el margen interior 12. Con 0.70 le quedan 190, así que la
-# tabla cabe entera, y los 442 que sobran son para el panel 1, que es el que no
-# llega. Medido abriendo la ventana en su tamaño mínimo y leyendo lo que miden
-# los paneles y sus listas de dibujo.
-PROP_VERTICAL   = 0.70  # alto de la fila superior sobre el disponible
+# De dónde salen los 206 píxeles. Los pide el panel del resumen con cuatro
+# redes, que es el más alto de los dos: su cabecera, cuatro píxeles de hueco,
+# los dos renglones de contadores, otro hueco, cinco filas de tabla —la de
+# rótulos y una por red— y la zona de avisos, que mide 32 y va al pie. Medido
+# abriendo la ventana con cuatro redes forzadas: la zona de avisos acaba a 6
+# píxeles del borde de abajo del panel. El de controles pide 164 con cuatro
+# casillas —su cabecera, la fila del botón principal, cuatro casillas y las dos
+# líneas de abajo—, así que le sobran 42.
+ALTO_FILA_INFERIOR = 206
 
 TAG_BARRA  = "barra_global"
 TAG_PANEL1 = "panel1"
@@ -272,6 +297,22 @@ TITULO_PANEL1 = "Panel 1 · Gradiente en el tiempo"
 TITULO_PANEL2 = "Panel 2 · Curvas de entrenamiento"
 TITULO_PANEL3 = "Panel 3 · Controles del módulo"
 TITULO_PANEL4 = "Panel 4 · Resumen"
+
+# Qué resuelve cada problema, en una línea, junto a su selector. Es una prueba:
+# se verá en pantalla si una línea basta o si hace falta otra cosa; la
+# explicación completa va en el README de la Etapa G. Los otros tres problemas
+# escriben la suya cuando entren, y mientras no esté la línea no se dibuja.
+TEXTO_PROBLEMA = {
+    "suma": ("Suma: la red lee T pares (número, marca) y debe dar la suma de "
+             "los dos números marcados."),
+}
+
+# Qué varía cada módulo, en una línea, en el panel de controles. Misma prueba
+# que la del problema.
+TEXTO_MODULO = {
+    MODULO_CELDA: ("Celda: las redes difieren solo en el tipo de celda "
+                   "recurrente."),
+}
 
 # ── Interfaz: paleta ────────────────────────────────────────────────────────
 # La de TalleCNN, para que las dos herramientas de la suite se vean como una.
@@ -321,6 +362,13 @@ PERILLA_DEFECTO = {"suma": 10, "parentesis": 20, "manchas": 12, "texto": 25}
 ETIQUETAS_MODULO = {MODULO_CELDA: "Celda"}
 MODULO_DEFECTO = MODULO_CELDA
 
+# Cómo se nombra el hiperparámetro de cada módulo dentro de la notación compacta
+# de la barra global, donde va seguido de sus valores: "celda = RNN simple, GRU,
+# LSTM". En los módulos que varían un número es su símbolo, como la H de las
+# unidades en el ejemplo de §8.2 de la especificación; en los de categorías, la
+# palabra.
+SIMBOLO_MODULO = {MODULO_CELDA: "celda"}
+
 SEMILLA_DEFECTO = 42
 SEMILLA_MIN = 0
 SEMILLA_MAX = 9999
@@ -353,6 +401,27 @@ MARGEN_DER_PANEL2 = 12
 MARGEN_SUP_PANEL2 = 48          # el título, las redes y una fila por recta
 MARGEN_SUP_GRAFICA_BAJA = 32    # dos filas: el título y el rótulo del umbral
 MARGEN_INF_PANEL2 = 20
+
+# La época actual, como número grande entre las dos gráficas y pegada a la
+# derecha, con la palabra "época" encima en el tamaño de los rótulos. Sustituye
+# al renglón de texto que el panel llevaba arriba —"época 60/60 · RNN simple:
+# 0.0074 · ..."—: la época se lee de un vistazo desde lejos y las pérdidas de
+# cada red están en la tabla del panel 4, que es donde se comparan.
+#
+# El hueco donde cabe son los 74 píxeles que separan las dos gráficas
+# —`MARGEN_INF_PANEL2` más la separación más `MARGEN_SUP_GRAFICA_BAJA`—, menos
+# los 19 de las etiquetas del eje de arriba. A lo ancho, lo que queda a la
+# derecha del título de la gráfica de abajo. Con 30, un dígito mide 16 px: la
+# época de tres cifras ocupa 48 de los 88 que quedan libres en la ventana
+# mínima. No se usa `ANCHO_CHAR_ROTULO`, que solo vale al tamaño de los
+# rótulos; el ancho de este número se mide con `get_text_size`.
+TAM_TEXTO_EPOCA = 30
+TEXTO_ROTULO_EPOCA = "época"
+
+# Cuántos píxeles de distancia admite el ratón para que una curva cuente como
+# la que está debajo. Es la tolerancia de TalleCNN (D147 de allí): con cero,
+# habría que acertar el píxel exacto de una línea de dos píxeles de grosor.
+TOLERANCIA_HOVER_PANEL2 = 5
 
 # Lo que se descuenta del panel para que la lista de dibujo no se salga por el
 # borde; con no_scrollbar lo que sobra se recorta sin aviso, y abajo viven el
@@ -412,8 +481,12 @@ PALETA_CELDA = (
 
 GROSOR_CURVA = 2.0
 # La curva de la red seleccionada va más gruesa, que es como se resalta en los
-# paneles de curvas (spec §8.4, §8.7).
+# paneles de curvas (spec §8.4, §8.7). La que está bajo el cursor va aún más
+# gruesa: son dos cosas distintas —una dura hasta el clic siguiente y la otra lo
+# que el ratón esté ahí— y se distinguen porque el hover es el más grueso de los
+# tres grosores.
 GROSOR_CURVA_SELECCIONADA = 3.5
+GROSOR_CURVA_HOVER = 5.0
 RADIO_PUNTO_CURVA = 2.5
 
 # Las líneas de referencia: las dos rectas de la suma, el umbral de recorte y la
@@ -462,33 +535,31 @@ LADO_MARCA_FUERA = 5.0
 #
 # De dónde sale el 0.67. Ninguna de las dos listas cabe holgada en la ventana
 # mínima, porque las dos gastan la mayor parte en lo que no se puede encoger: la
-# de los mapas, 168 píxeles con tres redes y 198 con cuatro —la banda de
-# títulos, los huecos entre mapas, la separación de la gráfica, el título con un
-# factor por paso por red y el margen de abajo—, y la de las vistas, 76 entre el
-# título con su leyenda, las marcas del eje de los pasos y la línea que nombra
-# los ejes.
+# de los mapas, 151 píxeles con tres redes y 186 con cuatro —la banda de
+# títulos, los huecos entre mapas, la separación de la gráfica, los renglones de
+# los factores por paso, las tiras de lo que queda bajo el piso y el margen de
+# abajo con el eje de los pasos—, y la de las vistas, 76 entre el título con su
+# leyenda, las marcas del eje de los pasos y la línea que nombra los ejes.
 #
 # Qué sale de este número. Medido abriendo la ventana en sus tres tamaños, en el
 # módulo Celda y con la fila de la época cero ya dibujada, leyendo lo que
 # devuelven `ui._medir_panel1` y la geometría de `visual.py`:
 #
-#   ventana      mapas y señal   cada mapa   señal   vistas   matriz   planos
-#   1100×720        223 px         11 px     20 px   120 px    44 px   112 px
-#   1280×800        267 px         23 px     30 px   132 px    56 px   124 px
-#   1920×1016       368 px         46 px     60 px   182 px   106 px   174 px
+#   ventana      mapas y señal   cada mapa   señal   vistas   matriz
+#   1100×720        207 px         12 px     20 px   120 px    44 px
+#   1280×800        272 px         28 px     37 px   135 px    59 px
+#   1920×1016       417 px         62 px     80 px   206 px   130 px
 #
 # Son las tres redes de Celda, y con el selector entre h_t y c_t en pantalla,
 # porque una de ellas es la LSTM; ese selector se lleva 19 píxeles de los que
-# las dos listas reparten. En un módulo de cuatro valores no aparece —ninguna de
-# sus redes es LSTM—, así que las dos listas reparten 362 píxeles en la ventana
-# mínima en lugar de 343, y de ahí salen cuatro mapas de seis píxeles de alto,
-# una señal de 20 y unas vistas de 120, medido igual.
+# las dos listas reparten. Con cuatro redes los mapas bajan a cinco píxeles en
+# la ventana mínima: con una red más, la banda de los factores por paso crece un
+# renglón y las tiras de lo que queda bajo el piso crecen otra.
 #
-# Lo que se queda corto en la ventana mínima son los mapas: once píxeles de alto
-# con 61 épocas dentro, y seis con cuatro redes. Por encima de 0.67 no se gana
-# nada ahí, porque entonces manda el mínimo de las vistas; lo que sube el alto
-# de los mapas en la ventana mínima es el reparto vertical de la ventana
-# (`PROP_VERTICAL`) o abrirla más grande.
+# Lo que se queda corto en la ventana mínima son los mapas. Por encima de 0.67
+# no se gana nada ahí, porque entonces manda el mínimo de las vistas; lo que
+# sube el alto de los mapas en la ventana mínima es quitarle píxeles a la fila
+# de abajo (`ALTO_FILA_INFERIOR`) o abrir la ventana más grande.
 PROP_MAPAS_Y_SENAL = 0.67
 # Por debajo de esto la columna de cifras del espectro no cabe —ocho filas de
 # texto, que son `FILAS_CIFRAS_ESPECTRO`, y son 112 píxeles— y la vista se queda
@@ -503,7 +574,11 @@ ALTO_MINIMO_VISTAS = 120
 # alineado, y debajo una gráfica con g_t de la época actual de todas las redes
 # (spec §6.2, §6.3).
 PROP_MAPAS_SOBRE_SENAL = 0.70   # alto de los mapas sobre el de su lista
-SEPARACION_MAPAS = 26       # píxeles entre el último mapa y la gráfica de g_t
+# Píxeles entre el último mapa y la banda de texto de la gráfica de la señal de
+# error. Eran 26, porque ahí iban las marcas numeradas del eje de los pasos;
+# desde que ese eje va una sola vez y al pie de todo, aquí solo hace falta un
+# hueco que separe las dos cosas.
+SEPARACION_MAPAS = 6
 # Entre un mapa y el siguiente basta con la fila donde va el nombre de la red
 # de abajo, más un par de píxeles. Con los 26 de la separación de abajo, tres
 # mapas perdían veinte píxeles de alto que sí caben en el dibujo.
@@ -530,10 +605,15 @@ GROSOR_MARCO_SELECCIONADA = 2.0
 GROSOR_MARCO_MAPA = 1.0
 
 # Cuántos factores por paso caben sobre la gráfica de la señal de error, uno
-# por renglón, con el título en la fila de encima. La geometría del panel
-# reserva ese alto, así que con más redes que filas las que no caben se quedan
-# fuera antes que taparse unas a otras. Son cuatro porque ningún módulo de esta
-# versión pasa de cuatro valores (spec §4).
+# por renglón. La geometría del panel reserva ese alto, así que con más redes
+# que filas las que no caben se quedan fuera antes que taparse unas a otras. Son
+# cuatro porque ningún módulo de esta versión pasa de cuatro valores (spec §4).
+#
+# El título ya no gasta una fila propia encima: va a la izquierda de la leyenda
+# y en dos renglones, así que la banda mide lo que pidan los factores y nunca
+# menos de los dos renglones del título. Con tres redes eso es una fila menos
+# que antes, y en la ventana mínima una fila son catorce píxeles que se van a
+# los mapas.
 FILAS_FACTOR_PANEL1 = 4
 
 # Los márgenes de la izquierda y de la derecha son del panel entero y no de cada
@@ -549,7 +629,26 @@ FILAS_FACTOR_PANEL1 = 4
 MARGEN_IZQ_PANEL1 = 62
 MARGEN_DER_PANEL1 = 12
 MARGEN_SUP_MAPAS = 34       # cabe la banda de títulos y leyendas
+# Debajo de la gráfica de la señal de error van las tiras de lo que queda bajo
+# el piso, una por red, y debajo de ellas las etiquetas del eje de los pasos.
+# Este margen es solo el de las etiquetas; el alto de las tiras lo suma la
+# geometría, porque depende de cuántas redes hay.
 MARGEN_INF_MAPAS = 20
+
+# Las tiras de lo que queda bajo el piso de la señal de error: una por red,
+# debajo del área de la gráfica, del color de su red y en el rosa del cero
+# exacto donde g_t vale cero. Cada una cubre los pasos en que esa red cae por
+# debajo del piso.
+#
+# Sustituyen a los triángulos del borde inferior (D84), que decían lo mismo y en
+# la práctica no se leían: con T=200, en la época cero, las tres redes caen bajo
+# el piso en casi todos los pasos, y sus tres filas de triángulos —de cinco
+# píxeles de lado y uno cada paso— formaban una banda continua en la que no se
+# distinguía ni qué red ni dónde. Una tira es una franja llena: se ve de un
+# vistazo cuánto tramo de la secuencia tiene cada red apagado.
+ALTO_TIRA = 4
+SEPARACION_TIRAS = 1
+SEPARACION_ANTES_TIRAS = 3
 
 # El rango de la escala de color, en log10 de g_t. Es común a todas las redes y
 # fijo durante la corrida, para que dos filas de dos mapas distintos con el
@@ -613,11 +712,11 @@ ETIQUETAS_ESTADO = {ESTADO_OCULTO: "estado oculto h",
 # barra de la leyenda, con sus dos extremos en potencias de diez, y decirlo dos
 # veces chocaba en pantalla.
 TITULO_MAPAS = "gradiente de la pérdida respecto a {estado}"
-# El título no dice de qué época es, y el rótulo del factor de cada red sí:
-# cuando una red diverge, su fila es la de su última época válida y la de la
-# otra sigue avanzando, así que una época en el título mentiría sobre una de
-# las dos curvas.
-TITULO_GRAFICA_GT = "señal de error que llega a cada paso"
+# El título de la gráfica de la señal de error, en dos renglones y a la
+# izquierda de la leyenda. Antes ocupaba una fila entera encima de ella, y esa
+# fila es alto que con la ventana en su tamaño mínimo les hace falta a los
+# mapas; a la izquierda cabe porque la leyenda empieza más a la derecha.
+TITULO_GRAFICA_GT = ("señal de error", "en cada paso")
 TEXTO_LEYENDA_CERO = "cero exacto"
 # El factor se escribe con palabras y con el sentido a la vista: es por cuánto
 # se multiplica la señal al retroceder un paso, así que menor que uno quiere
@@ -627,8 +726,15 @@ TEXTO_LEYENDA_CERO = "cero exacto"
 # por el color del trazo de la leyenda: con dos redes se adivinaba y con cuatro
 # hay que ir a buscar el mapa del mismo color para saber de quién es el factor
 # que se está leyendo.
-TEXTO_FACTOR_PASO = ("{red} · época {epoca} · ×{factor:.2f} por paso hacia "
-                     "atrás (t={inicio} a {fin})")
+#
+# La época no se dice, porque es la misma para todas las redes y ya está en el
+# número grande del panel de curvas. La dice solo la red cuya época no es la
+# actual, que es la que divergió y se quedó en su última época válida (D78): ahí
+# el número es distinto del de las demás y hay que saberlo.
+TEXTO_FACTOR_PASO = ("{red} · ×{factor:.2f} por paso hacia atrás "
+                     "(t={inicio} a {fin})")
+TEXTO_FACTOR_PASO_EPOCA = ("{red} · época {epoca} · ×{factor:.2f} por paso "
+                           "hacia atrás (t={inicio} a {fin})")
 TEXTO_SIN_FILAS = "sin filas todavía"
 
 # ── La matriz de memoria ────────────────────────────────────────────────────
@@ -753,7 +859,8 @@ ETIQUETAS_COMPUERTA = {"entrada": "compuerta de entrada",
                        "actualizacion": "compuerta de actualización"}
 
 TITULO_VISTA_ESTADO = "estado de cada unidad en cada paso · {estado}"
-TITULO_VISTA_COMPUERTAS = "compuertas de {red}, por unidad y paso · época {epoca}"
+TITULO_VISTA_COMPUERTAS = ("compuertas de {red}, por unidad y paso · "
+                           "época {epoca}")
 # Lo que se escribe cuando la red seleccionada no tiene compuertas.
 TEXTO_VISTA_SIN_COMPUERTAS = "{etiqueta} no tiene compuertas"
 TEXTO_VISTA_SIN_EPOCA = "sin épocas todavía"
@@ -925,6 +1032,57 @@ TEXTO_SIN_DATO = "-"
 TEXTO_APRENDIO = "época {epoca}"
 TEXTO_TODAVIA_NO = "todavía no"
 TEXTO_NO_APRENDIO = "no aprendió"
+
+# ── Los contadores del panel de resumen ─────────────────────────────────────
+# Arriba de la tabla, los contadores de la suite con las palabras de TalleRNN
+# (spec §8.6): cuántas redes aprendieron, cuántas divergieron, cuántas no
+# aprendieron y de cuántas todavía no se puede decir, más cuál es la mejor.
+#
+# Los cuatro reparten las redes sin solaparse y sin dejar ninguna fuera, así que
+# su suma es el número de redes y eso se puede mirar en pantalla: "aprendió" es
+# haber bajado del umbral en alguna época (D60), "divergió" es lo que marcó el
+# detector de divergencia, "no aprendió" es el veredicto de una corrida
+# terminada y "todavía no" es el resto, que son las redes a las que les quedan
+# épocas (D80).
+#
+# Los cuatro contadores van en un renglón y la mejor red en el siguiente: los
+# cinco en el mismo medirían 100 caracteres, que son 700 píxeles, y el panel
+# mide 428 en la ventana mínima. Los cuatro solos miden 54 caracteres, 378
+# píxeles, con el separador corto; con el separador de las demás líneas del
+# programa, que lleva tres espacios a cada lado, medirían 462 y no cabrían.
+TEXTO_CONTADORES = ("aprendió {aprendio} · divergió {divergio} · "
+                    "no aprendió {no_aprendio} · todavía no {todavia_no}")
+TEXTO_MEJOR_RED = "mejor red: {etiqueta} con {perdida:.4f} de pérdida de prueba"
+TEXTO_MEJOR_RED_SIN_DATO = "mejor red: todavía no hay ninguna época"
+
+# ── Las casillas del panel de controles ─────────────────────────────────────
+# Una casilla por valor del módulo (spec §8.5). Cada una lleva, en este orden:
+# la casilla con el nombre de su valor, el cuadro del color de su red, su
+# pérdida de prueba de la última época y la marca de que aprendió o divergió.
+#
+# El cuadro del color es también el sitio donde se hace clic para seleccionar
+# esa red: la casilla misma no puede serlo, porque su clic es el que marca y
+# desmarca. Qué ancho tiene cada cosa está fijado para que las cuatro columnas
+# caigan unas bajo otras, que es lo que permite comparar las pérdidas de un
+# vistazo; el ancho del nombre es el del valor más largo de cualquier módulo de
+# esta versión, "RNN simple" y "128 unidades".
+# El ancho en caracteres al que se rellena el nombre del valor dentro de su
+# casilla. Es el del nombre más largo de cualquier módulo de esta versión, "128
+# unidades", más uno de holgura: así el cuadro de color, la pérdida y la marca
+# de todas las filas caen en la misma columna, y también al cambiar de módulo.
+ANCHO_NOMBRE_CASILLA = 14
+LADO_CUADRO_COLOR = 12
+ALTO_LIENZO_CUADRO = 19     # el alto de un renglón de texto, para centrarlo
+ANCHO_PERDIDA_CASILLA = 8   # "0.0074" y el guion de cuando no hay
+# Las dos marcas de una casilla. Ni palomita ni cruz: la fuente por omisión de
+# Dear PyGui llega hasta el final del latín-1 y ninguna de las dos está (A15).
+TEXTO_MARCA_APRENDIO = "aprendió"
+TEXTO_MARCA_DIVERGIO = "divergió"
+
+# La línea de lo que queda fijo de la base, debajo de la del módulo. Dice lo que
+# NO varía, que es lo que hace que la diferencia entre las redes se pueda
+# atribuir al valor del módulo (spec §2).
+TEXTO_BASE_FIJA = "Igual en todas: {texto}"
 
 # Con qué se separan las partes de una línea que caracteriza algo en pantalla, y
 # el único sitio por donde esa línea se puede partir en dos renglones: un número

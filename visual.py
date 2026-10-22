@@ -684,22 +684,39 @@ def mapa_a_rgba(filas, piso: float, techo: float, ancho: int, alto: int):
 
 def filas_de_texto_de_los_mapas(redes: int) -> int:
     """Cuántos renglones de texto van entre el último mapa y la gráfica de la
-    señal de error: el título de la gráfica y el factor por paso de cada red,
-    uno por renglón.
+    señal de error: a la izquierda el título de la gráfica, que ocupa dos, y a
+    su derecha el factor por paso de cada red, uno por renglón.
 
-    Uno por renglón y no varios en el mismo: en la misma fila no caben con la
-    ventana en su tamaño mínimo, y dos factores juntos se leían como una sola
-    cadena. Con más redes que renglones reservados, las que no caben se quedan
-    fuera antes que taparse unas a otras, y por eso el tope está aquí y no en
-    quien dibuja."""
-    return 1 + min(redes, config.FILAS_FACTOR_PANEL1)
+    Los factores van uno por renglón y no varios en el mismo: en la misma fila
+    no caben con la ventana en su tamaño mínimo, y dos factores juntos se leían
+    como una sola cadena. Con más redes que renglones reservados, las que no
+    caben se quedan fuera antes que taparse unas a otras, y por eso el tope está
+    aquí y no en quien dibuja.
+
+    La banda mide lo que pida la más alta de las dos cosas, y nunca menos de los
+    dos renglones del título. Antes el título gastaba una fila propia encima de
+    los factores, así que la banda medía siempre una más."""
+    return max(2, min(redes, config.FILAS_FACTOR_PANEL1))
+
+
+def alto_de_las_tiras(redes: int) -> int:
+    """Lo que ocupan, debajo de la gráfica de la señal de error, las tiras de lo
+    que cada red deja por debajo del piso: una por red, con su separación, y la
+    que las separa del área de la gráfica.
+
+    Es alto que depende del número de redes, así que no puede ser un margen
+    constante y se suma aparte."""
+    return (config.SEPARACION_ANTES_TIRAS + redes * config.ALTO_TIRA
+            + max(redes - 1, 0) * config.SEPARACION_TIRAS)
 
 
 def _alto_fijo_de_los_mapas(redes: int) -> int:
     """Lo que la lista de los mapas gasta en lo que no se puede encoger, de
     arriba abajo: la banda de títulos del panel, una separación por hueco entre
     mapas —ahí va el nombre de la red de abajo—, la separación antes de la
-    gráfica de g_t, las filas de texto que van sobre ella y el margen de abajo.
+    gráfica de g_t, las filas de texto que van sobre ella, las tiras de lo que
+    queda bajo el piso y el margen de abajo, donde van las etiquetas del eje de
+    los pasos.
 
     Lo calculan `areas_mapas`, para repartir lo que sobra, y
     `alto_minimo_mapas`, para decir cuánto hace falta; de ahí que esté aquí y no
@@ -708,6 +725,7 @@ def _alto_fijo_de_los_mapas(redes: int) -> int:
             + (redes - 1) * config.SEPARACION_ENTRE_MAPAS
             + config.SEPARACION_MAPAS
             + filas_de_texto_de_los_mapas(redes) * config.ALTO_LINEA_ROTULO
+            + alto_de_las_tiras(redes)
             + config.MARGEN_INF_MAPAS)
 
 
@@ -778,6 +796,89 @@ def areas_mapas(ancho: int, alto: int, redes: int) -> tuple:
         filas_de_texto_de_los_mapas(redes) * config.ALTO_LINEA_ROTULO
     gt_y1 = gt_y0 + alto_gt
     return tuple(mapas), AreaGrafica(x0, gt_y0, x1, gt_y1)
+
+
+def tiras_bajo_el_piso(serie, piso: float) -> tuple:
+    """Los tramos de pasos en que una señal de error queda por debajo del piso
+    de la escala, como una tupla de `(primer paso, último paso, es cero)` con
+    los pasos contados desde cero.
+
+    `serie` son los valores ya en escala logarítmica, uno por paso, tal como la
+    curva los dibuja: menos infinito donde g_t vale cero exacto. Un paso cuenta
+    como tira si su valor no llega al piso, y la tira dice además si ahí la
+    señal es cero exacto, que es una cosa distinta de ser pequeña (D41, D79) y
+    se pinta del rosa del mapa.
+
+    Por tramos y no paso a paso, y los tramos no mezclan el cero con lo que solo
+    es pequeño: lo que la tira tiene que dejar ver es qué parte de la secuencia
+    tiene cada red apagada y dónde se apagó del todo. Con T=200 y la señal bajo
+    el piso en todos los pasos, paso a paso serían doscientos rectángulos por
+    red y por repintado donde con uno se dice lo mismo."""
+    tramos = []
+    inicio = None
+    cero_tramo = False
+    for paso, valor in enumerate(serie):
+        es_cero = valor == -math.inf
+        dentro = valor < piso
+        if dentro and inicio is not None and es_cero == cero_tramo:
+            continue                      # sigue el tramo que ya venía
+        if inicio is not None:
+            tramos.append((inicio, paso - 1, cero_tramo))
+            inicio = None
+        if dentro:
+            inicio, cero_tramo = paso, es_cero
+    if inicio is not None:
+        tramos.append((inicio, len(serie) - 1, cero_tramo))
+    return tuple(tramos)
+
+
+def _distancia_a_segmento(x: float, y: float, a, b) -> float:
+    """Distancia del punto (x, y) al segmento a–b, no a la recta que lo
+    contiene: la proyección se recorta a los extremos. Un segmento de largo
+    cero es un punto. Portada de TalleCNN."""
+    (ax, ay), (bx, by) = a, b
+    dx, dy = bx - ax, by - ay
+    largo2 = dx * dx + dy * dy
+    if largo2 == 0:
+        return math.hypot(x - ax, y - ay)
+    t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / largo2))
+    return math.hypot(x - (ax + t * dx), y - (ay + t * dy))
+
+
+def curva_en_punto(polilineas, x: float, y: float, tolerancia: float):
+    """El índice de la red cuya curva pasa más cerca de (x, y), o `None` si
+    ninguna queda a `tolerancia` píxeles o menos.
+
+    `polilineas` es una secuencia de pares `(índice de la red, puntos)` con los
+    puntos en píxeles de la lista de dibujo: exactamente los que el panel de
+    curvas acaba de dibujar. Es el mismo principio que `mapa_en_punto` aplicado
+    a las curvas (D147 de TalleCNN): la búsqueda recorre la misma geometría que
+    se dibujó y no una versión recalculada que pudiera discrepar en silencio.
+
+    La distancia es al segmento y no al vértice: entre dos épocas hay decenas de
+    píxeles de curva sin ningún vértice, y midiendo solo a los vértices esa
+    curva no respondería al ratón. Con dos curvas a la misma distancia gana la
+    que aparece antes en la secuencia. Un tramo de un solo punto —la primera
+    época— cuenta como ese punto.
+
+    Lanza RuntimeError con una tolerancia negativa, que no dejaría acertar nunca
+    y lo haría sin avisar."""
+    if tolerancia < 0:
+        raise RuntimeError(
+            f"curva_en_punto necesita una tolerancia no negativa: "
+            f"{tolerancia}")
+    mejor, mejor_d = None, None
+    for indice, puntos in polilineas:
+        if not puntos:
+            continue
+        if len(puntos) == 1:
+            d = math.hypot(x - puntos[0][0], y - puntos[0][1])
+        else:
+            d = min(_distancia_a_segmento(x, y, a, b)
+                    for a, b in zip(puntos, puntos[1:]))
+        if d <= tolerancia and (mejor_d is None or d < mejor_d):
+            mejor, mejor_d = indice, d
+    return mejor
 
 
 def mapa_en_punto(areas, x: float, y: float):
