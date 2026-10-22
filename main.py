@@ -143,7 +143,9 @@ def main():
     #                         hilo de entrenamiento, y dispara las transiciones;
     #   procesar_paquetes     guarda las filas del gradiente que el hilo visual
     #                         devolvió, y va después de mover la época;
-    #   las siete de ui       pintan lo que todo lo anterior dejó.
+    #   las siete de ui       pintan lo que todo lo anterior dejó. Los mapas
+    #                         antes que las vistas, que es el orden en que se
+    #                         leen en pantalla.
     #
     # Cambiar este orden no rompe nada visiblemente: solo desfasa un fotograma
     # lo que se aplica, que es la clase de error que no se encuentra mirando la
@@ -156,9 +158,9 @@ def main():
         app.procesar_paquetes()
         ui.sincronizar_controles()
         ui.sincronizar_estado()
-        ui.sincronizar_panel1()
+        ui.sincronizar_mapas()
+        ui.sincronizar_vistas()
         ui.sincronizar_panel2()
-        ui.sincronizar_panel3()
         ui.sincronizar_panel4()
         ui.sincronizar_aviso()
         dpg.render_dearpygui_frame()

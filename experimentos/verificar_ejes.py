@@ -28,8 +28,8 @@ Recorte no existe y Celda es otro enjambre. Lo que queda como criterio es el
 barrido, que cubre esos dos rangos y mil trescientos más.
 
 Los altos en píxeles de las dos gráficas están medidos con la ventana abierta
-en sus tres tamaños, en esta máquina y con esta pantalla, y el barrido va de
-bastante por debajo del más pequeño a bastante por encima del más grande, así
+en sus tres tamaños, en esta máquina y con esta pantalla, y el barrido va desde
+justo por debajo del más pequeño hasta bastante por encima del más grande, así
 que no depende de haber acertado el alto al píxel.
 
 Se corre desde la raíz del repositorio, con el entorno activado:
@@ -56,10 +56,19 @@ ALTO_LINEA = config.ALTO_LINEA_ROTULO
 # medido abriendo la ventana y leyendo lo que miden `ui._medir_panel2` y
 # `ui._medir_panel1`. La ventana grande se pidió de 2560×1440 y el escritorio la
 # dejó en 1920×1016, que es la pantalla de esta máquina.
+#
+# Los seis números cambiaron con el panel 1 de §A.2: la gráfica de la norma del
+# gradiente creció, porque el panel de curvas se lleva ahora el 70 % del alto y
+# no el 55 %, y la de la señal de error se encogió a un tercio, porque comparte
+# su panel con las vistas de la red seleccionada. Están medidos en el módulo
+# Celda, que es con el que la aplicación abre. Por eso el barrido empieza en
+# 20 px: es lo que mide la señal de error con la ventana en su tamaño mínimo, y
+# es el suelo que `config.ALTO_MINIMO_GRAFICA_GT` le garantiza justamente para
+# que su eje siga llevando dos marcas rotuladas.
 ALTOS_MEDIDOS = {
-    "mínima (1100×720)":   {"norma": 59, "señal": 58},
-    "omisión (1280×800)":  {"norma": 77, "señal": 70},
-    "grande (1920×1016)":  {"norma": 127, "señal": 107},
+    "mínima (1100×720)":   {"norma": 95, "señal": 20},
+    "omisión (1280×800)":  {"norma": 118, "señal": 30},
+    "grande (1920×1016)":  {"norma": 186, "señal": 60},
 }
 
 # El barrido: anchos de banda en décadas y dónde cae el suelo. Va desde la banda

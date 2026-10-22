@@ -241,11 +241,22 @@ ALTO_MODULOS = 26       # alto de la fila de módulos y de los botones
 ANCHO_BOTON_PRINCIPAL = 160
 
 PROP_HORIZONTAL = 0.60  # ancho de la columna izquierda sobre el total
-# La fila de arriba se llevaba 0.65, luego 0.58 y ahora 0.55: los paneles de
-# abajo, que son el de una muestra y el del resumen, necesitan alto para que las
-# matrices de memoria no queden aplastadas y para que los planos de los
-# eigenvalores se lean, y los de arriba tenían de sobra (D61).
-PROP_VERTICAL   = 0.55  # alto de la fila superior sobre el disponible
+# La fila de arriba se llevaba 0.65, luego 0.58, luego 0.55 y ahora 0.70. El
+# alto cambió de lado al juntarse el panel 1: ahora ahí van los mapas de todas
+# las redes, la señal de error y las cuatro vistas de la red seleccionada, una
+# debajo de la otra, mientras que abajo quedan el panel de controles —vacío
+# hasta §A.3— y el del resumen, que es su tabla y nada más desde que el
+# espectro subió al panel 1 (D92).
+#
+# De dónde sale el 0.70. Con la ventana en su tamaño mínimo, 1100×720, el alto
+# que los cuatro paneles reparten es de 632 píxeles. La fila de abajo necesita
+# 178: la cabecera del panel del resumen mide 27, su tabla 99 con cuatro redes
+# —cuatro píxeles de hueco y diecinueve por fila, con una fila de rótulos—, la
+# zona de avisos 40 y el margen interior 12. Con 0.70 le quedan 190, así que la
+# tabla cabe entera, y los 442 que sobran son para el panel 1, que es el que no
+# llega. Medido abriendo la ventana en su tamaño mínimo y leyendo lo que miden
+# los paneles y sus listas de dibujo.
+PROP_VERTICAL   = 0.70  # alto de la fila superior sobre el disponible
 
 TAG_BARRA  = "barra_global"
 TAG_PANEL1 = "panel1"
@@ -253,11 +264,13 @@ TAG_PANEL2 = "panel2"
 TAG_PANEL3 = "panel3"
 TAG_PANEL4 = "panel4"
 
-# Títulos de los cuatro paneles (spec §6). El 3 es de inspección y no de
-# controles, que es donde se aparta de TalleCNN.
+# Títulos de los cuatro paneles (spec §8.1). El 1 junta todo lo que se lee a lo
+# largo de los pasos —los mapas, la señal de error y las vistas de la red
+# seleccionada— y el 3 vuelve a ser el de los controles del módulo, como en el
+# resto de la suite (D92).
 TITULO_PANEL1 = "Panel 1 · Gradiente en el tiempo"
 TITULO_PANEL2 = "Panel 2 · Curvas de entrenamiento"
-TITULO_PANEL3 = "Panel 3 · Inspección"
+TITULO_PANEL3 = "Panel 3 · Controles del módulo"
 TITULO_PANEL4 = "Panel 4 · Resumen"
 
 # ── Interfaz: paleta ────────────────────────────────────────────────────────
@@ -440,11 +453,56 @@ HUECO_ETIQUETA_EJE_Y = 4
 # época cuyo valor se sale por arriba del eje.
 LADO_MARCA_FUERA = 5.0
 
+# ── El panel 1: cómo se reparte su alto ─────────────────────────────────────
+# El panel 1 va de arriba abajo con el eje de los pasos alineado: los mapas de
+# todas las redes, la señal de error de la época actual y, debajo, las vistas de
+# la red seleccionada (spec §8.3). Son dos listas de dibujo, una por encima y
+# otra por debajo de la fila de controles de las vistas, y este número reparte
+# entre ellas el alto que queda después de las bandas de widgets.
+#
+# De dónde sale el 0.67. Ninguna de las dos listas cabe holgada en la ventana
+# mínima, porque las dos gastan la mayor parte en lo que no se puede encoger: la
+# de los mapas, 168 píxeles con tres redes y 198 con cuatro —la banda de
+# títulos, los huecos entre mapas, la separación de la gráfica, el título con un
+# factor por paso por red y el margen de abajo—, y la de las vistas, 76 entre el
+# título con su leyenda, las marcas del eje de los pasos y la línea que nombra
+# los ejes.
+#
+# Qué sale de este número. Medido abriendo la ventana en sus tres tamaños, en el
+# módulo Celda y con la fila de la época cero ya dibujada, leyendo lo que
+# devuelven `ui._medir_panel1` y la geometría de `visual.py`:
+#
+#   ventana      mapas y señal   cada mapa   señal   vistas   matriz   planos
+#   1100×720        223 px         11 px     20 px   120 px    44 px   112 px
+#   1280×800        267 px         23 px     30 px   132 px    56 px   124 px
+#   1920×1016       368 px         46 px     60 px   182 px   106 px   174 px
+#
+# Son las tres redes de Celda, y con el selector entre h_t y c_t en pantalla,
+# porque una de ellas es la LSTM; ese selector se lleva 19 píxeles de los que
+# las dos listas reparten. En un módulo de cuatro valores no aparece —ninguna de
+# sus redes es LSTM—, así que las dos listas reparten 362 píxeles en la ventana
+# mínima en lugar de 343, y de ahí salen cuatro mapas de seis píxeles de alto,
+# una señal de 20 y unas vistas de 120, medido igual.
+#
+# Lo que se queda corto en la ventana mínima son los mapas: once píxeles de alto
+# con 61 épocas dentro, y seis con cuatro redes. Por encima de 0.67 no se gana
+# nada ahí, porque entonces manda el mínimo de las vistas; lo que sube el alto
+# de los mapas en la ventana mínima es el reparto vertical de la ventana
+# (`PROP_VERTICAL`) o abrirla más grande.
+PROP_MAPAS_Y_SENAL = 0.67
+# Por debajo de esto la columna de cifras del espectro no cabe —ocho filas de
+# texto, que son `FILAS_CIFRAS_ESPECTRO`, y son 112 píxeles— y la vista se queda
+# sin la mitad de lo que dice. Cuando el reparto le daría menos, se le da esto y
+# los mapas se quedan con el resto: es la regla de que si falta espacio lo que
+# se dibuja más pequeño son las vistas (spec §8.1), con el suelo de que las
+# cuatro dibujen algo entero.
+ALTO_MINIMO_VISTAS = 120
+
 # ── El mapa de gradiente ────────────────────────────────────────────────────
-# El panel 1 lleva un mapa de calor por red, uno encima del otro con el eje de
-# los pasos alineado, y debajo una gráfica con g_t de la época actual de todas
-# las redes (spec §6.2, §6.3).
-PROP_MAPAS_PANEL1 = 0.70    # alto de los mapas sobre el total del panel
+# Un mapa de calor por red, uno encima del otro con el eje de los pasos
+# alineado, y debajo una gráfica con g_t de la época actual de todas las redes
+# (spec §6.2, §6.3).
+PROP_MAPAS_SOBRE_SENAL = 0.70   # alto de los mapas sobre el de su lista
 SEPARACION_MAPAS = 26       # píxeles entre el último mapa y la gráfica de g_t
 # Entre un mapa y el siguiente basta con la fila donde va el nombre de la red
 # de abajo, más un par de píxeles. Con los 26 de la separación de abajo, tres
@@ -453,8 +511,16 @@ SEPARACION_ENTRE_MAPAS = 16
 # Por debajo de esto un mapa o la gráfica de la señal de error no son un dibujo
 # pequeño: son un dibujo que no se puede leer, y entonces el panel dice que no
 # cabe en lugar de pintar una franja de un píxel.
+#
+# El de la gráfica son 20 píxeles y el número no es redondo por casualidad: es
+# el alto más pequeño al que `experimentos/verificar_ejes.py` comprueba que su
+# eje logarítmico lleva dos marcas rotuladas sin encimarse, que es lo que hace
+# falta para leer en qué orden de magnitud va la señal. Con cuatro redes y la
+# ventana en su tamaño mínimo la proporción le daba 14, así que este suelo
+# actúa y lo que se encoge son los mapas: un mapa de un píxel menos sigue
+# diciendo lo mismo, un eje sin rótulos no.
 ALTO_MINIMO_MAPA = 4
-ALTO_MINIMO_GRAFICA_GT = 10
+ALTO_MINIMO_GRAFICA_GT = 20
 
 # Grosor del marco de la red seleccionada y de las demás. La seleccionada se
 # resalta en todos los paneles (spec §8.7), y en el mapa lo que la resalta es
@@ -470,10 +536,20 @@ GROSOR_MARCO_MAPA = 1.0
 # versión pasa de cuatro valores (spec §4).
 FILAS_FACTOR_PANEL1 = 4
 
+# Los márgenes de la izquierda y de la derecha son del panel entero y no de cada
+# lista de dibujo, y eso es justo lo que alinea el eje de los pasos: los mapas,
+# la gráfica de la señal de error y las vistas que tienen el paso en horizontal
+# empiezan y acaban en la misma x, así que una columna es el mismo paso en todas
+# (spec §8.3). Si cada parte eligiera el suyo, el dibujo se vería bien y la
+# alineación sería falsa.
+#
+# El de la izquierda son 62 porque es el mayor de lo que las partes necesitan:
+# ahí van las etiquetas del eje de las épocas de los mapas y las del eje del
+# estado de la matriz de memoria, que llegan a tres dígitos.
 MARGEN_IZQ_PANEL1 = 62
 MARGEN_DER_PANEL1 = 12
-MARGEN_SUP_PANEL1 = 34      # cabe la banda de títulos y leyendas
-MARGEN_INF_PANEL1 = 20
+MARGEN_SUP_MAPAS = 34       # cabe la banda de títulos y leyendas
+MARGEN_INF_MAPAS = 20
 
 # El rango de la escala de color, en log10 de g_t. Es común a todas las redes y
 # fijo durante la corrida, para que dos filas de dos mapas distintos con el
@@ -536,7 +612,7 @@ ETIQUETAS_ESTADO = {ESTADO_OCULTO: "estado oculto h",
 # El título del mapa no dice "log10": lo que el color representa lo dice la
 # barra de la leyenda, con sus dos extremos en potencias de diez, y decirlo dos
 # veces chocaba en pantalla.
-TITULO_PANEL1_MAPA = "gradiente de la pérdida respecto a {estado}"
+TITULO_MAPAS = "gradiente de la pérdida respecto a {estado}"
 # El título no dice de qué época es, y el rótulo del factor de cada red sí:
 # cuando una red diverge, su fila es la de su última época válida y la de la
 # otra sigue avanzando, así que una época en el título mentiría sobre una de
@@ -546,9 +622,14 @@ TEXTO_LEYENDA_CERO = "cero exacto"
 # El factor se escribe con palabras y con el sentido a la vista: es por cuánto
 # se multiplica la señal al retroceder un paso, así que menor que uno quiere
 # decir que se apaga (D44).
-TEXTO_FACTOR_PASO = ("época {epoca} · ×{factor:.2f} por paso hacia atrás "
-                     "(t={inicio} a {fin})")
-TEXTO_PANEL1_SIN_DATOS = "sin filas todavía"
+#
+# Cada renglón empieza por el nombre de su red. Sin él, la red se reconocía solo
+# por el color del trazo de la leyenda: con dos redes se adivinaba y con cuatro
+# hay que ir a buscar el mapa del mismo color para saber de quién es el factor
+# que se está leyendo.
+TEXTO_FACTOR_PASO = ("{red} · época {epoca} · ×{factor:.2f} por paso hacia "
+                     "atrás (t={inicio} a {fin})")
+TEXTO_SIN_FILAS = "sin filas todavía"
 
 # ── La matriz de memoria ────────────────────────────────────────────────────
 # Qué canal de la entrada de la suma lleva el número. El otro lleva la marca, y
@@ -557,22 +638,27 @@ TEXTO_PANEL1_SIN_DATOS = "sin filas todavía"
 # selección que la matriz busca enseñar (D27).
 CANAL_NUMERO_SUMA = 0
 
-# ── El panel de una muestra: la matriz de memoria ───────────────────────────
-# La matriz es de la red seleccionada y ocupa el panel, con el eje del paso de
-# la entrada (s) en horizontal y el del estado (t) en vertical. El triángulo
-# s > t queda vacío: ahí la entrada todavía no había ocurrido y la derivada es
-# cero por construcción, no por medición.
-MARGEN_IZQ_PANEL3 = 44
-MARGEN_DER_PANEL3 = 12
-MARGEN_SUP_PANEL3 = 34      # el título y la leyenda de la escala; el nombre
+# ── Las vistas de la red seleccionada: la matriz de memoria ─────────────────
+# La matriz es de la red seleccionada y ocupa el ancho de su lista de dibujo,
+# con el eje del paso de la entrada (s) en horizontal —alineado con los mapas— y
+# el del estado (t) en vertical. El triángulo s > t queda vacío: ahí la entrada
+# todavía no había ocurrido y la derivada es cero por construcción, no por
+# medición.
+#
+# Los márgenes de los lados son los del panel, `MARGEN_IZQ_PANEL1` y
+# `MARGEN_DER_PANEL1`, y por eso no hay aquí un par propio: lo que los comparte
+# es lo que alinea el eje de los pasos.
+MARGEN_SUP_VISTAS = 34      # el título y la leyenda de la escala; el nombre
                             # de cada red va dentro de su propio dibujo (D61)
 # Debajo del área caben dos filas: las marcas numeradas del eje de los pasos y,
 # bajo ellas, la línea que dice qué es cada eje. Antes eran 20 px, que no daban
 # ni para las marcas: la línea de los ejes se dibujaba fuera de la lista y, como
 # el panel no tiene barra de desplazamiento, se recortaba sin aviso. Eso es lo
 # que Miguel no encontraba en pantalla.
-MARGEN_INF_PANEL3 = 42
-SEPARACION_MATRICES = 34    # píxeles entre la matriz de la izquierda y la otra
+MARGEN_INF_VISTAS = 42
+# Entre las dos compuertas, que van una encima de la otra: basta la fila donde
+# va el nombre de la de abajo, como entre dos mapas de gradiente.
+SEPARACION_COMPUERTAS = 16
 
 # El rango de la escala de color, en log10 del valor de la matriz. Es común a
 # todas las redes y fijo, para que el mismo color signifique lo mismo en todas.
@@ -606,11 +692,11 @@ COLOR_SIN_MEDIR = (228, 230, 234, 255)
 # La época no va en el título sino con el nombre de cada red, por lo mismo que
 # en la gráfica de la señal de error: si la red seleccionada divergió, sus pesos
 # son los de su última época válida y no los de la época del enjambre.
-TITULO_PANEL3_MATRIZ = "matriz de memoria · {estado}"
+TITULO_VISTA_MATRIZ = "matriz de memoria · {estado}"
 TEXTO_RED_Y_EPOCA = "{etiqueta} · época {epoca}"
 TEXTO_BOTON_MATRIZ = "Calcular la matriz"
-TEXTO_PANEL3_SIN_MATRIZ = "pulsa «Calcular la matriz» con el enjambre detenido"
-TEXTO_PANEL3_CALCULANDO = "calculando la matriz de memoria..."
+TEXTO_VISTA_SIN_MATRIZ = "pulsa «Calcular la matriz» con el enjambre detenido"
+TEXTO_VISTA_CALCULANDO = "calculando la matriz de memoria..."
 # Qué es cada eje de una vista, en una sola línea bajo el área. Los dos ejes van
 # en la misma línea y no uno en cada borde: el nombre del eje vertical, escrito
 # en vertical, pediría una letra por renglón —Dear PyGui no rota el texto— y de
@@ -642,14 +728,22 @@ PALETA_DIVERGENTE = (
     (178, 24, 43),
 )
 
-# ── Las tres vistas del panel de una muestra ────────────────────────────────
+# ── Las cuatro vistas de la red seleccionada ────────────────────────────────
+# El selector lleva siempre las cuatro, y no solo las que la red seleccionada
+# tiene: si no tiene compuertas, o no tiene una sola matriz recurrente, la vista
+# lo dice. Así el selector no cambia de opciones al cambiar de red, que es lo
+# que hacía al alumno perder de vista la que estaba mirando; antes, al pasar de
+# la LSTM a la RNN simple, la vista de compuertas desaparecía de la lista y el
+# selector saltaba solo a la matriz de memoria. Precisa D94.
 VISTA_MATRIZ = "matriz"
 VISTA_ESTADO = "estado"
 VISTA_COMPUERTAS = "compuertas"
-VISTAS = (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS)
+VISTA_ESPECTRO = "espectro"
+VISTAS = (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO)
 ETIQUETAS_VISTA = {VISTA_MATRIZ: "matriz de memoria",
                    VISTA_ESTADO: "estado por unidad",
-                   VISTA_COMPUERTAS: "compuertas"}
+                   VISTA_COMPUERTAS: "compuertas",
+                   VISTA_ESPECTRO: "espectro"}
 # Las compuertas que cada celda tiene (spec §7.3). La LSTM, la de entrada y la
 # de olvido; la GRU, la de reinicio y la de actualización. La RNN simple no
 # tiene ninguna, y entonces la vista no existe.
@@ -658,24 +752,25 @@ ETIQUETAS_COMPUERTA = {"entrada": "compuerta de entrada",
                        "reinicio": "compuerta de reinicio",
                        "actualizacion": "compuerta de actualización"}
 
-# La matriz de memoria se dibuja vez y media más ancha que alta. Con el área
-# cuadrada los números del eje de los pasos no caben y el dibujo queda pequeño,
-# y la diagonal se lee igual de bien un poco tumbada (D61).
-PROPORCION_MATRIZ = 1.5
-
-TITULO_PANEL3_ESTADO = "estado de cada unidad en cada paso · {estado}"
-TITULO_PANEL3_COMPUERTAS = "compuertas de {red}, por unidad y paso · época {epoca}"
+TITULO_VISTA_ESTADO = "estado de cada unidad en cada paso · {estado}"
+TITULO_VISTA_COMPUERTAS = "compuertas de {red}, por unidad y paso · época {epoca}"
 # Lo que se escribe cuando la red seleccionada no tiene compuertas.
-TEXTO_PANEL3_SIN_COMPUERTAS = "{etiqueta} no tiene compuertas"
-TEXTO_PANEL3_SIN_EPOCA = "sin épocas todavía"
+TEXTO_VISTA_SIN_COMPUERTAS = "{etiqueta} no tiene compuertas"
+TEXTO_VISTA_SIN_EPOCA = "sin épocas todavía"
 TEXTO_EJES_UNIDADES = "columnas: paso (t)   ·   filas: una por unidad"
 
 # ── La vista de los eigenvalores ────────────────────────────────────────────
-# El panel de resumen lleva, debajo de su tabla, dos planos complejos de la red
-# SELECCIONADA: uno con los pesos de la época cero y otro con los de la época
-# actual (spec §7.4). En cada uno van los eigenvalores de su matriz recurrente,
-# el círculo unitario y un círculo punteado de radio igual a su mayor valor
-# singular.
+# La cuarta vista de la red SELECCIONADA: dos planos complejos, uno con los
+# pesos de la época cero y otro con los de la época actual (spec §7.4). En cada
+# uno van los eigenvalores de su matriz recurrente, el círculo unitario y un
+# círculo punteado de radio igual a su mayor valor singular. Bajó del panel del
+# resumen, donde estaba por D64, al panel 1 con las demás vistas (D92).
+#
+# Es la única vista que no tiene el paso en horizontal, así que es la única que
+# no alinea nada con los mapas: sus dos ejes son las dos partes de un número
+# complejo. De ahí que tenga sus propios cuatro márgenes en lugar de los del
+# panel, y que sean pequeños: lo que va dentro de cada plano es su nombre y su
+# época, y lo que va fuera es la columna de las cifras, a la derecha.
 #
 # Existe solo si la red seleccionada tiene una sola matriz recurrente, que es
 # el caso de la RNN simple. La LSTM y la GRU apilan varias —cuatro y tres
@@ -693,16 +788,16 @@ TEXTO_EJES_UNIDADES = "columnas: paso (t)   ·   filas: una por unidad"
 # curvas (D37).
 RADIO_PLANO_ESPECTRO = 1.6
 
-# Márgenes del área de dibujo del panel de resumen. Las cifras no van debajo de
-# los planos sino a su derecha, en una columna, y la leyenda va en lo alto de
-# esa columna: en este panel lo escaso es el alto y lo que sobra es el ancho, y
-# con las cuatro filas de texto debajo el plano se quedaba en 82 píxeles de lado
-# —el círculo unitario en 24 de radio, con la nube de la RNN por defecto
-# ocupando 14 de ellos— y no se leía.
-MARGEN_IZQ_PANEL4 = 8
-MARGEN_DER_PANEL4 = 8
-MARGEN_SUP_PANEL4 = 4
-MARGEN_INF_PANEL4 = 4
+# Márgenes del área de los dos planos. Las cifras no van debajo de los planos
+# sino a su derecha, en una columna, y la leyenda va en lo alto de esa columna:
+# en esta vista lo escaso es el alto y lo que sobra es el ancho, y con las cuatro
+# filas de texto debajo el plano se quedaba en 82 píxeles de lado —el círculo
+# unitario en 24 de radio, con la nube de la RNN por defecto ocupando 14 de
+# ellos— y no se leía.
+MARGEN_IZQ_ESPECTRO = 8
+MARGEN_DER_ESPECTRO = 8
+MARGEN_SUP_ESPECTRO = 4
+MARGEN_INF_ESPECTRO = 4
 SEPARACION_PLANOS = 14
 
 # La columna de las cifras: su ancho, lo que la separa de los planos y cuántas
@@ -718,12 +813,6 @@ FILAS_CIFRAS_ESPECTRO = 8
 # Por debajo de este lado un plano no es un dibujo pequeño: es un dibujo que no
 # se puede leer. Cuando no se llega, se dibujan solo las cifras.
 LADO_MINIMO_PLANO = 40
-
-# Lo que la zona de avisos ocupa al pie del panel de resumen. Se descuenta
-# siempre y no solo cuando hay un aviso: la zona nace oculta y aparece durante
-# unos segundos, y un área que se encogiera al aparecer el aviso redibujaría los
-# dos planos más pequeños y los volvería a agrandar después.
-ALTO_ZONA_AVISO = 40
 
 # Las dos marcas de un eigenvalor. El de la época cero va hueco y el de la época
 # actual lleno, los dos del color de su red: el color dice de qué red es y el
@@ -771,18 +860,18 @@ LARGO_TRAZO_LEYENDA_ESPECTRO = 24
 # capturas: la octava parte de las unidades no la junta el azar.
 MINIMO_CUMULO_ROTULADO = 8
 TEXTO_CUMULO = "×{cuenta}"
-TEXTO_PANEL4_SIN_ESPECTRO = "sin épocas todavía"
-TEXTO_PANEL4_SIN_SITIO = "la ventana es demasiado baja para los dos planos"
+TEXTO_VISTA_SIN_ESPECTRO = "sin épocas todavía"
+TEXTO_VISTA_SIN_SITIO = "la ventana es demasiado baja para los dos planos"
 # Qué se escribe cuando la red seleccionada no tiene una sola matriz
 # recurrente. Se dice y no se deja el hueco en blanco: callar se leería como
 # que la vista está rota (D65).
-TEXTO_PANEL4_SIN_MATRIZ_UNICA = (
+TEXTO_VISTA_SIN_MATRIZ_UNICA = (
     "{etiqueta} apila varias matrices recurrentes: no hay espectro")
 # El rótulo de cada plano, dentro de él: de qué época son los pesos.
 TEXTO_PLANO_EPOCA_CERO = "época 0"
 TEXTO_PLANO_EPOCA_ACTUAL = "época {epoca}"
 
-# ── La muestra con que arranca el panel de una muestra ──────────────────────
+# ── La muestra con que arrancan las vistas ─────────────────────────────────
 # La media de la suma de dos uniformes en [0, 1], que es lo que predice una red
 # que no aprendió nada, y cuánto tiene que alejarse de ella la suma de una
 # muestra para que valga como caso de arranque.
@@ -798,7 +887,7 @@ TEXTO_PLANO_EPOCA_ACTUAL = "época {epoca}"
 MEDIA_SUMA = 1.0
 DISTANCIA_MUESTRA_INICIAL = 0.5
 
-# Ancho del selector de las tres vistas del panel de una muestra. Con 150 px el
+# Ancho del selector de las cuatro vistas de la red seleccionada. Con 150 px el
 # nombre más largo se cortaba y se leía "compuertas de la L".
 ANCHO_SELECTOR_VISTA = 210
 

@@ -203,41 +203,46 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: el par de redes es ahora un enjambre. En la suma y con el
-  módulo Celda entrenan a la vez la RNN simple, la GRU y la LSTM, las tres de 64
-  unidades, cada una copia de la base cambiada solo en su celda y con la capa de
-  salida de la base (D85, D88). Las casillas y sus reglas —mínimo dos redes,
-  máximo el tope del dispositivo— viven en `enjambre.py`; el entrenamiento
-  cronometra cada red por dentro de la época; el hilo visual sondea todas las
-  redes y calcula el detalle de la seleccionada, que al abrir es la base. Los
-  cuatro paneles dibujan las tres redes donde dibujaban dos, y lo que es de una
-  red es de la seleccionada, con la disposición de antes. Salieron del programa
-  el módulo Recorte, el módulo Inicialización de la versión 0.3, la receta IRNN
-  y el recorte del gradiente. La matriz de memoria vuelve a estar verificada
-  contra diferencias finitas, ahora en las tres celdas y en los dos estados de
-  la LSTM (`experimentos/verificar_memoria.py`).
-- Lo siguiente: §A.2 del plan, el panel 1 con los mapas de todas las redes, la
-  señal de error y, debajo, las vistas de la red seleccionada con su selector de
-  cuatro vistas, con el espectro bajando del panel 4. Después §A.3: los paneles
-  2, 3 y 4 con la disposición nueva, las casillas en pantalla, la selección con
-  un clic y la barra global con la notación de la base.
-- Abierto: la red seleccionada solo se cambia desde el motor, porque el clic es
-  de §A.3; mientras tanto el alumno ve siempre la base. No hay ninguna corrida
-  completa de 60 épocas con la ventana abierta: las que se vieron fueron de seis
-  y ocho, y las 60 solo se corrieron sin ventana y en la CPU, dentro de
-  `experimentos/verificar_ejes.py`. En el panel del gradiente caben cuatro
-  factores por paso y con más redes los demás se quedan fuera. El panel 1 con ocho redes no cabe en la ventana mínima. El hilo visual
-  no admite la RNN de dos capas: `sonda.reconstruir` no acepta su copia de
-  pesos. Las épocas de los otros tres problemas y los valores de sus perillas
-  siguen provisionales en `config.py`. El tiempo por época de una RNN tanh con T=200 no es constante a lo largo del
-  entrenamiento, así que las proyecciones de `experimentos/costo_enjambre.py`
-  hechas con la mediana de seis épocas son un techo donde no hay corrida
-  completa. A eso se suma que esta máquina es un escritorio y el tiempo por
-  época de la misma red varía casi al doble entre dos corridas según lo que
-  tenga abierto el navegador: por eso el punto 4 mide su propia base en la misma
-  corrida (D101). Con la base medida a la vez, el hilo visual no encarece la
-  época: −4 % con dos y con cuatro redes en la CPU, y de −34 % a −41 % en la
-  GPU, donde el entrenamiento y el hilo visual se solapan. Las demás tablas del
-  límite de tiempo siguen cruzando números de corridas distintas, así que son
-  orientativas; rehacerlas con una base medida a la vez es trabajo de la etapa
-  que decida el enjambre de verdad.
+- Dónde estamos: el panel 1 junta lo que se lee a lo largo de los pasos. De
+  arriba abajo van los mapas de todas las redes en el orden de las casillas, con
+  el nombre de cada una y el marco grueso en la seleccionada; la señal de error
+  de la época actual de todas, con una leyenda que dice el nombre de cada red
+  junto a su factor por paso; y debajo las vistas de la red seleccionada, con el
+  selector de cuatro vistas —matriz de memoria, estado, compuertas y espectro—,
+  la muestra con su línea y el botón de la matriz. Las tres vistas que tienen
+  pasos los llevan alineados con los mapas, porque los márgenes laterales son
+  del panel y no de cada parte (D105); las dos compuertas pasaron de ir lado a
+  lado a ir apiladas por lo mismo (D106). El espectro bajó del panel 4, que
+  ahora es su tabla y nada más (D92). Un clic en un mapa cambia la red
+  seleccionada en cualquier momento, entrenando o en reposo (D102). El panel 3
+  quedó vacío hasta §A.3. Último commit: el del panel 1 de §A.2, en la punta
+  de `main`.
+- Lo siguiente: §A.3 del plan, los paneles 2, 3 y 4 con la disposición nueva,
+  las casillas en pantalla con sus colores, el clic en una curva y en una
+  casilla, y la barra global con la notación de la base. Con ellos se cierra el
+  hito A.
+- Abierto: en la ventana mínima los mapas quedan muy bajos —once píxeles de
+  alto con las tres redes de Celda y seis con cuatro redes, con 61 épocas
+  dentro—, y el reparto del alto entre las dos filas de paneles
+  (`config.PROP_VERTICAL`, hoy 0.70) y entre las dos listas del panel 1
+  (`config.PROP_MAPAS_Y_SENAL`, hoy 0.67) está a falta de que Miguel lo ajuste
+  en pantalla; el panel 3 vacío se lleva 190 píxeles que §A.3 va a usar, y el
+  selector entre h_t y c_t se lleva 19 por ir en una fila para él solo. El panel
+  1 se diseña para cuatro redes y el caso de ocho no se atiende (D103). No hay
+  ninguna corrida completa de 60 épocas con la ventana abierta vista por Claude
+  Code; Miguel corrió cuatro, en la GPU con T=25 y T=200 y con `--cpu` con T=10
+  y T=200, con la disposición anterior. El hilo visual no admite la RNN de dos
+  capas: `sonda.reconstruir` no acepta su copia de pesos. Las épocas de los
+  otros tres problemas y los valores de sus perillas siguen provisionales en
+  `config.py`. El tiempo por época de una RNN tanh con
+  T=200 no es constante a lo largo del entrenamiento, así que las proyecciones
+  de `experimentos/costo_enjambre.py` hechas con la mediana de seis épocas son
+  un techo donde no hay corrida completa. A eso se suma que esta máquina es un
+  escritorio y el tiempo por época de la misma red varía casi al doble entre dos
+  corridas según lo que tenga abierto el navegador: por eso el punto 4 mide su
+  propia base en la misma corrida (D101). Con la base medida a la vez, el hilo
+  visual no encarece la época: −4 % con dos y con cuatro redes en la CPU, y de
+  −34 % a −41 % en la GPU, donde el entrenamiento y el hilo visual se solapan.
+  Las demás tablas del límite de tiempo siguen cruzando números de corridas
+  distintas, así que son orientativas; rehacerlas con una base medida a la vez
+  es trabajo de la etapa que decida el enjambre de verdad.

@@ -684,3 +684,76 @@ poda.
   diferencias finitas pasa a `experimentos/verificar_memoria.py`, que cubre la
   RNN simple, la GRU y los dos estados de la LSTM; estaba en
   `experimentos/memoria.py`, que dejó de correr.
+
+## Etapa A, §A.2 — el panel 1
+
+- **D102** — El clic en un mapa selecciona su red desde §A.2 y no desde §A.3,
+  como decía `RNN_Plan.md`. Sin él la vista de las compuertas no se puede ver en
+  pantalla: la red seleccionada al abrir es la base, que es una RNN simple y no
+  tiene compuertas, y hasta §A.3 no habría forma de cambiarla. El clic en una
+  curva y el clic en una casilla siguen en §A.3. La geometría del clic la
+  resuelve `visual.mapa_en_punto` sobre las mismas áreas que se dibujaron, como
+  `celda_en_punto` de TalleCNN (D71, D146 a D148 de allí).
+- **D103** — La pantalla se diseña para cuatro redes como máximo, que es lo más
+  que pide un módulo de esta versión (spec §4). El caso de ocho redes no se
+  atiende: con cuatro y la ventana en su tamaño mínimo cada mapa mide ya seis
+  píxeles de alto, y el alto que le queda a la fila de abajo da para las cinco
+  filas de la tabla del resumen —la de rótulos y cuatro redes— y no para nueve.
+  Cierra el pendiente de que con más de cuatro redes los factores por paso que
+  no caben se quedan fuera: cuatro es el máximo, así que no se quedan fuera.
+- **D104** — El selector de vistas lleva siempre las cuatro, y la vista dice lo
+  que su red no tiene: la RNN simple no tiene compuertas y la GRU y la LSTM no
+  tienen una sola matriz recurrente, como el espectro ya decía (D65). Precisa
+  D94. Antes, la de compuertas se quitaba de la lista cuando la red
+  seleccionada no las tenía y el selector saltaba solo a la matriz de memoria:
+  el alumno cambiaba de red para comparar lo mismo y se encontraba mirando otra
+  cosa.
+- **D105** — Los márgenes de la izquierda y de la derecha son del panel 1
+  entero y no de cada una de sus dos listas de dibujo, y las vistas con pasos
+  los usan tal cual. Eso es lo que alinea el eje de los pasos de punta a punta
+  del panel (spec §8.3); con un par de márgenes por parte, el dibujo se vería
+  bien y la alineación sería falsa. Deja sin efecto la proporción 1.5 de la
+  matriz de memoria y su centrado en el panel (D61): el ancho lo fija el panel y
+  el alto es lo que queda, así que con T=200 y la ventana en su tamaño mínimo la
+  matriz sale cuatro veces más ancha que alta. El nombre de la red dentro de su
+  propia matriz, que es la otra mitad de D61, sigue en pie.
+- **D106** — Las dos compuertas de la vista de compuertas van una encima de la
+  otra y no lado a lado, que es como estaban por D57. Lado a lado cada una se
+  quedaba con media anchura y su eje de los pasos no coincidía con el de los
+  mapas. Apiladas, las dos ocupan el ancho entero, el eje de los pasos va una
+  sola vez bajo la de abajo y el nombre de cada una encima de su mapa, como
+  entre dos mapas de gradiente (D39).
+- **D107** — La fila superior de paneles pasa de llevarse el 0.55 del alto al
+  0.70, y las dos listas de dibujo del panel 1 lo reparten con
+  `PROP_MAPAS_Y_SENAL` = 0.67 y un suelo de 120 píxeles para las vistas, que es
+  lo que mide la columna de cifras del espectro. El alto cambió de lado al
+  juntarse el panel 1: abajo quedan el panel de controles, vacío hasta §A.3, y
+  el del resumen, que es su tabla desde que el espectro subió (D92). Lo que no
+  cabe en la ventana mínima son los mapas: once píxeles de alto con las tres
+  redes del módulo Celda, donde el selector entre h_t y c_t se lleva 19 de los
+  que las dos listas reparten, y seis con las cuatro redes de un módulo que no
+  lleve LSTM. El reparto lo ajusta Miguel en pantalla.
+- **D108** — Entre los dos suelos manda el de los mapas. Si con el suelo de las
+  vistas los mapas se quedaran por debajo de lo que
+  `visual.alto_minimo_mapas` pide, se les da ese mínimo y las vistas se encogen,
+  aunque el espectro pase a dibujar solo su columna de cifras. Unos mapas sin
+  alto no se dibujan en absoluto —`areas_mapas` no devuelve áreas— y la mitad de
+  arriba del panel se quedaría en blanco con un mensaje en la consola, mientras
+  que unas vistas cortas siguen dibujando, que es lo que pide §8.1 de la
+  especificación. Solo se llega ahí con cuatro redes, el selector en pantalla y
+  la ventana en su tamaño mínimo, y ningún módulo de esta versión produce esa
+  combinación.
+- **D109** — La gráfica de la señal de error no baja de 20 píxeles de alto, y
+  cuando la proporción le daría menos lo que se encoge son los mapas. Veinte es
+  el alto más pequeño al que `experimentos/verificar_ejes.py` comprueba que un
+  eje logarítmico lleva dos marcas rotuladas sin encimarse. Con cuatro redes y
+  la ventana en su tamaño mínimo la proporción le daba 14, y ahí el eje se queda
+  sin rótulos: un mapa de un píxel menos sigue diciendo lo mismo, un eje sin
+  rótulos no.
+- **D110** — Cada renglón de la leyenda de la señal de error empieza por el
+  nombre de su red, antes de su factor por paso. Antes decía solo "época 60 ·
+  ×0.68 por paso hacia atrás" y la red se reconocía por el color del trazo: con
+  dos redes se adivinaba y con cuatro hay que ir a buscar el mapa del mismo
+  color para saber de quién es el factor que se está leyendo. El nombre va en
+  rojo si la red divergió, como en todos los paneles, y el trazo conserva el
+  color de la red.
