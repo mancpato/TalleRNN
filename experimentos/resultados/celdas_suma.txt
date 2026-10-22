@@ -1,0 +1,99 @@
+celdas_suma — redondeo de subnormales: aceptado
+
+LAS SEIS CONFIGURACIONES
+  todas de 64 unidades, con la capa de salida de la base y Adam con tasa 0.001
+  1  RNN simple tanh por omisión  (la base)
+  2  GRU por omisión
+  3  GRU con el sesgo de z en 1
+  4  LSTM por omisión
+  5  LSTM con el sesgo de f en 1
+  6  IRNN con recorte 1.0
+
+====================================================================================================
+SUMA · T = 10 · 60 épocas · semillas 0, 1, 42, 556, 6226 · cuda
+  aprende = la pérdida de prueba baja de 0.05 en alguna época (D60)
+  medianas sobre las cinco semillas; la de la época de aprendizaje, sobre las que aprendieron
+====================================================================================================
+  #  configuración                  aprenden  época  divergen     pérdida recortados  segundos
+  1  RNN simple tanh por omisión      5 de 5     15         0    0.00125           0       9.6
+  2  GRU por omisión                  5 de 5      6         0    0.00007           0      10.5
+  3  GRU con el sesgo de z en 1       5 de 5      7         0    0.00007           0      10.2
+  4  LSTM por omisión                 5 de 5      9         0    0.00010           0      10.4
+  5  LSTM con el sesgo de f en 1      5 de 5      8         0    0.00011           0      10.4
+  6  IRNN con recorte 1.0             5 de 5     13         0    0.00002        1241      10.7
+
+  el gradiente y la compuerta que conserva el estado: f en la LSTM, z en la GRU
+  f/z = su media sobre el lote de sonda, todos los pasos y todas las unidades
+  ×paso = factor por el que se multiplica la señal de error en cada paso hacia atrás (D44)
+  conservan = unidades de 64 con la compuerta por encima de 0.9 de media, en la última época
+  #  configuración                   ×h ép.0   ×h últ.   ×c ép.0    ×c últ.   f/z ép.0  f/z últ.  conservan  (ép.)
+  1  RNN simple tanh por omisión     ×0.5753   ×0.9659         —          —          —         —          —     60
+  2  GRU por omisión                 ×0.6025   ×0.9950         —          —     0.4995    0.5532          0     60
+  3  GRU con el sesgo de z en 1      ×0.7612   ×1.0219         —          —     0.7312    0.6617          0     60
+  4  LSTM por omisión                ×0.5517   ×0.9989   ×0.6045    ×1.0787     0.4996    0.5443          0     60
+  5  LSTM con el sesgo de f en 1     ×0.7318   ×0.9822   ×0.8213    ×1.0857     0.7302    0.7336          0     60
+  6  IRNN con recorte 1.0            ×0.9666   ×0.9786         —          —          —         —          —     60
+
+====================================================================================================
+SUMA · T = 100 · 60 épocas · semillas 0, 1, 42, 556, 6226 · cuda
+  aprende = la pérdida de prueba baja de 0.05 en alguna época (D60)
+  medianas sobre las cinco semillas; la de la época de aprendizaje, sobre las que aprendieron
+====================================================================================================
+  #  configuración                  aprenden  época  divergen     pérdida recortados  segundos
+  1  RNN simple tanh por omisión      0 de 5      —         0    0.16578           0       9.9
+  2  GRU por omisión                  5 de 5     12         0    0.00046           0      11.9
+  3  GRU con el sesgo de z en 1       5 de 5     12         0    0.00033           0      11.9
+  4  LSTM por omisión                 5 de 5     28         0    0.00275           0      12.2
+  5  LSTM con el sesgo de f en 1      5 de 5     28         0    0.00203           0      12.2
+  6  IRNN con recorte 1.0             4 de 5     39         0    0.01774        4443      11.2
+
+  el gradiente y la compuerta que conserva el estado: f en la LSTM, z en la GRU
+  f/z = su media sobre el lote de sonda, todos los pasos y todas las unidades
+  ×paso = factor por el que se multiplica la señal de error en cada paso hacia atrás (D44)
+  conservan = unidades de 64 con la compuerta por encima de 0.9 de media, en la última época
+  #  configuración                   ×h ép.0   ×h últ.   ×c ép.0    ×c últ.   f/z ép.0  f/z últ.  conservan  (ép.)
+  1  RNN simple tanh por omisión     ×0.5857   ×0.8226         —          —          —         —          —     60
+  2  GRU por omisión                 ×0.6430   ×0.9983         —          —     0.4996    0.7295          8     60
+  3  GRU con el sesgo de z en 1      ×0.8035   ×0.9967         —          —     0.7310    0.8074         23     60
+  4  LSTM por omisión                ×0.6437   ×0.9930   ×0.6449    ×0.9917     0.5003    0.5289          1     60
+  5  LSTM con el sesgo de f en 1     ×0.8633   ×0.9939   ×0.8639    ×0.9962     0.7308    0.7195          1     60
+  6  IRNN con recorte 1.0            ×0.9996   ×1.0083         —          —          —         —          —     60
+
+====================================================================================================
+SUMA · T = 200 · 60 épocas · semillas 0, 1, 42, 556, 6226 · cuda
+  aprende = la pérdida de prueba baja de 0.05 en alguna época (D60)
+  medianas sobre las cinco semillas; la de la época de aprendizaje, sobre las que aprendieron
+====================================================================================================
+  #  configuración                  aprenden  época  divergen     pérdida recortados  segundos
+  1  RNN simple tanh por omisión      0 de 5      —         0    0.16551           0      10.5
+  2  GRU por omisión                  5 de 5     16         0    0.00092           0      15.7
+  3  GRU con el sesgo de z en 1       5 de 5     16         0    0.00064           0      15.6
+  4  LSTM por omisión                 3 de 5     56         0    0.01253           0      15.7
+  5  LSTM con el sesgo de f en 1      4 de 5     51         0    0.00791           0      15.8
+  6  IRNN con recorte 1.0             2 de 5     46         2    0.16192        4075      11.9
+
+  el gradiente y la compuerta que conserva el estado: f en la LSTM, z en la GRU
+  f/z = su media sobre el lote de sonda, todos los pasos y todas las unidades
+  ×paso = factor por el que se multiplica la señal de error en cada paso hacia atrás (D44)
+  conservan = unidades de 64 con la compuerta por encima de 0.9 de media, en la última época
+  #  configuración                   ×h ép.0   ×h últ.   ×c ép.0    ×c últ.   f/z ép.0  f/z últ.  conservan  (ép.)
+  1  RNN simple tanh por omisión     ×0.5883   ×0.8730         —          —          —         —          —     60
+  2  GRU por omisión                 ×0.6458   ×0.9984         —          —     0.4996    0.7200         19     60
+  3  GRU con el sesgo de z en 1      ×0.8071   ×0.9995         —          —     0.7310    0.7917         25     60
+  4  LSTM por omisión                ×0.6446   ×0.9942   ×0.6443    ×0.9993     0.5004    0.5207          1     60
+  5  LSTM con el sesgo de f en 1     ×0.8644   ×0.9962   ×0.8648    ×0.9948     0.7308    0.7090          2     60
+  6  IRNN con recorte 1.0            ×0.9999   ×0.9997         —          —          —         —          —     60
+
+  divergencias, una por una (criterio de D56)
+  #6 semilla 556: época 1, pérdida muy por encima de la línea base
+  #6 semilla 6226: época 1, pérdida muy por encima de la línea base
+
+==============================================================================
+CONTROLES DE LA CORRIDA
+==============================================================================
+  ✓ la base aprende T=10 en las cinco semillas: 5 de 5
+  ✓ la base no aprende T=100 en más de una: 0 de 5
+  ✓ el recorte actúa en las 15 corridas de la 6 y en ninguna otra: 77 lotes en la que menos, 0 corridas ajenas con recorte
+
+TIEMPO — 90 corridas, 17.6 minutos en total, mediana 11.2 s por corrida
+PARÁMETROS — los totales que aparecen: 4417, 13121, 17473

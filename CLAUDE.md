@@ -118,6 +118,14 @@ Verificadas en TalleRNN, con un arnés desechable:
   muestra dejaba "LSTM predice 0." en un renglón y "1131" en el siguiente, que
   se lee como dos números. Lo que se tiene que poder partir en dos renglones se
   parte antes de dárselo.
+- `torch.set_num_threads` es GLOBAL y no del hilo que lo llama, al revés que
+  `torch.set_flush_denormal`: pedir un hilo desde el hilo visual se lo deja en
+  uno también al de entrenamiento, comprobado leyendo `get_num_threads` desde
+  los dos a la vez. Así que no se le puede dar al hilo visual menos hilos de
+  cálculo que al de entrenamiento. En esta máquina los dos corren con cuatro
+  hilos intra-op sobre cuatro núcleos, y aun así el hilo visual no encarece la
+  época: medido en el mismo proceso y alternando variantes, de +0 % a +3 % con
+  dos redes.
 - `torch.set_flush_denormal(True)` cambia el modo de redondeo del hilo que lo
   llama y de ningún otro, y los hilos de trabajo de PyTorch heredan el modo del
   hilo que los creó. Pedirlo cuando el grupo de hilos ya existe deja sin
@@ -205,26 +213,31 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   cuatro paneles dibujan las tres redes donde dibujaban dos, y lo que es de una
   red es de la seleccionada, con la disposición de antes. Salieron del programa
   el módulo Recorte, el módulo Inicialización de la versión 0.3, la receta IRNN
-  y el recorte del gradiente.
+  y el recorte del gradiente. La matriz de memoria vuelve a estar verificada
+  contra diferencias finitas, ahora en las tres celdas y en los dos estados de
+  la LSTM (`experimentos/verificar_memoria.py`).
 - Lo siguiente: §A.2 del plan, el panel 1 con los mapas de todas las redes, la
   señal de error y, debajo, las vistas de la red seleccionada con su selector de
   cuatro vistas, con el espectro bajando del panel 4. Después §A.3: los paneles
   2, 3 y 4 con la disposición nueva, las casillas en pantalla, la selección con
   un clic y la barra global con la notación de la base.
 - Abierto: la red seleccionada solo se cambia desde el motor, porque el clic es
-  de §A.3; mientras tanto el alumno ve siempre la base. En el panel del
-  gradiente caben cuatro factores por paso y con más redes los demás se quedan
-  fuera. El panel 1 con ocho redes no cabe en la ventana mínima. El hilo visual
+  de §A.3; mientras tanto el alumno ve siempre la base. No hay ninguna corrida
+  completa de 60 épocas con la ventana abierta: las que se vieron fueron de seis
+  y ocho, y las 60 solo se corrieron sin ventana y en la CPU, dentro de
+  `experimentos/verificar_ejes.py`. En el panel del gradiente caben cuatro
+  factores por paso y con más redes los demás se quedan fuera. El panel 1 con ocho redes no cabe en la ventana mínima. El hilo visual
   no admite la RNN de dos capas: `sonda.reconstruir` no acepta su copia de
   pesos. Las épocas de los otros tres problemas y los valores de sus perillas
-  siguen provisionales en `config.py`.
-  El tiempo por época de una RNN tanh con T=200 no es constante a lo largo del
+  siguen provisionales en `config.py`. El tiempo por época de una RNN tanh con T=200 no es constante a lo largo del
   entrenamiento, así que las proyecciones de `experimentos/costo_enjambre.py`
   hechas con la mediana de seis épocas son un techo donde no hay corrida
-  completa. Su punto 4 mide ahora de verdad los dos hilos a la vez —antes las
-  peticiones salían vacías y el hilo visual no trabajaba—, y lo que sale es que
-  en la CPU el trabajo del hilo visual sube el tiempo por época: con dos redes y
-  T=200 pasa de 8.9 a 15.0 segundos y con cuatro de 18.0 a 51.4. El hilo visual
-  no se queda atrás —se pone al día en poco más de un segundo en todos los
-  casos—, pero la tabla del límite de tiempo (D81) se calculó con el número de
-  antes y hay que rehacerla.
+  completa. A eso se suma que esta máquina es un escritorio y el tiempo por
+  época de la misma red varía casi al doble entre dos corridas según lo que
+  tenga abierto el navegador: por eso el punto 4 mide su propia base en la misma
+  corrida (D101). Con la base medida a la vez, el hilo visual no encarece la
+  época: −4 % con dos y con cuatro redes en la CPU, y de −34 % a −41 % en la
+  GPU, donde el entrenamiento y el hilo visual se solapan. Las demás tablas del
+  límite de tiempo siguen cruzando números de corridas distintas, así que son
+  orientativas; rehacerlas con una base medida a la vez es trabajo de la etapa
+  que decida el enjambre de verdad.

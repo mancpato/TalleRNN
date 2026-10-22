@@ -25,5 +25,10 @@ Thumbs.db
 
 experimentos/imagenes_memoria/*
 
-# Salida regenerable de los arneses de medición
-experimentos/resultados/
+# Salida de los arneses de medición. Lo crudo es regenerable y no entra (D47);
+# las tablas finales de los arneses ya cerrados sí, porque esos arneses dejaron
+# de correr y sus resultados dejaron de ser regenerables (D100).
+experimentos/resultados/*
+!experimentos/resultados/barrido_suma.txt
+!experimentos/resultados/receta_irnn.txt
+!experimentos/resultados/celdas_suma.txt

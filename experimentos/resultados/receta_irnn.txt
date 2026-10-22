@@ -1,0 +1,97 @@
+receta_irnn — redondeo de subnormales: aceptado
+
+LAS NUEVE CONFIGURACIONES
+  #  activación  matriz recurrente  sesgos y entrada
+  1  tanh        por omisión        por omisión  (la base)
+  2  tanh        identidad          por omisión
+  3  tanh        ortogonal          por omisión
+  4  tanh        por omisión        ceros y pequeña
+  5  tanh        identidad          ceros y pequeña
+  6  ReLU        por omisión        por omisión
+  7  ReLU        identidad          por omisión
+  8  ReLU        por omisión        ceros y pequeña
+  9  ReLU        identidad          ceros y pequeña  (la receta IRNN)
+
+====================================================================================================
+SUMA · T = 10 · 60 épocas · semillas 0, 1, 42, 556, 6226 · cuda
+  aprende = la pérdida de prueba baja de 0.05 en alguna época (D60)
+  ×paso = factor por el que se multiplica la señal de error en cada paso hacia atrás (D44)
+  saturada = fracción de |h| > 0.95 en la época 0, lote de sonda, todos los pasos
+  las medianas son sobre las cinco semillas; la de la época de aprendizaje, sobre las que aprendieron
+====================================================================================================
+  #  configuración                           aprenden  época  divergen    pérdida     ×ép.0   ×última   (ép.)  saturada
+  1  tanh · por omisión · por omisión         5 de 5     15         0    0.00125   ×0.5753   ×0.9659      60    0.0000
+  2  tanh · identidad · por omisión           5 de 5     35         0    0.00384   ×0.9298   ×1.0727      60    0.0000
+  3  tanh · ortogonal · por omisión           5 de 5      8         0    0.00124   ×0.9583   ×0.9548      60    0.0000
+  4  tanh · por omisión · ceros y pequeña     5 de 5     33         0    0.00561   ×0.5868   ×0.9737      60    0.0000
+  5  tanh · identidad · ceros y pequeña       0 de 5      —         0    0.11603   ×1.0000   ×1.0931      60    0.0000
+  6  ReLU · por omisión · por omisión         5 de 5      4         0    0.00008   ×0.3732   ×0.9947      60         —
+  7  ReLU · identidad · por omisión           5 de 5      4         0    0.00007   ×0.9708   ×1.0123      60         —
+  8  ReLU · por omisión · ceros y pequeña     5 de 5      7         0    0.00013   ×0.3932   ×0.9933      60         —
+  9  ReLU · identidad · ceros y pequeña       5 de 5     19         0    0.00019   ×0.9666   ×0.9907      60         —
+
+====================================================================================================
+SUMA · T = 100 · 60 épocas · semillas 0, 1, 42, 556, 6226 · cuda
+  aprende = la pérdida de prueba baja de 0.05 en alguna época (D60)
+  ×paso = factor por el que se multiplica la señal de error en cada paso hacia atrás (D44)
+  saturada = fracción de |h| > 0.95 en la época 0, lote de sonda, todos los pasos
+  las medianas son sobre las cinco semillas; la de la época de aprendizaje, sobre las que aprendieron
+====================================================================================================
+  #  configuración                           aprenden  época  divergen    pérdida     ×ép.0   ×última   (ép.)  saturada
+  1  tanh · por omisión · por omisión         0 de 5      —         0    0.16578   ×0.5857   ×0.8226      60    0.0000
+  2  tanh · identidad · por omisión           0 de 5      —         0    0.16806   ×0.9754   ×0.8534      60    0.0000
+  3  tanh · ortogonal · por omisión           0 de 5      —         0    0.16679   ×0.9483   ×0.8603      60    0.0000
+  4  tanh · por omisión · ceros y pequeña     0 de 5      —         0    0.16641   ×0.5934   ×0.8036      60    0.0000
+  5  tanh · identidad · ceros y pequeña       0 de 5      —         0    0.16877   ×0.9994   ×0.8880      60    0.0000
+  6  ReLU · por omisión · por omisión         1 de 5     44         2    0.17245   ×0.3901   ×0.8789      60         —
+  7  ReLU · identidad · por omisión           0 de 5      —         5    0.16794   ×0.9995   ×0.9995       0         —
+  8  ReLU · por omisión · ceros y pequeña     0 de 5      —         0    0.16617   ×0.4063   ×0.6133      60         —
+  9  ReLU · identidad · ceros y pequeña       1 de 5     56         1    0.16596   ×0.9996   ×0.9996      60         —
+
+  divergencias, una por una (criterio de D56)
+  #6 semilla 556: época 37, pérdida muy por encima de la línea base
+  #6 semilla 6226: época 30, pérdida muy por encima de la línea base
+  #7 semilla 0: época 1, pérdida muy por encima de la línea base
+  #7 semilla 1: época 1, pérdida muy por encima de la línea base
+  #7 semilla 42: época 1, pérdida muy por encima de la línea base
+  #7 semilla 556: época 1, pérdida muy por encima de la línea base
+  #7 semilla 6226: época 1, pérdida muy por encima de la línea base
+  #9 semilla 6226: época 1, pérdida muy por encima de la línea base
+
+====================================================================================================
+SUMA · T = 200 · 60 épocas · semillas 0, 1, 42, 556, 6226 · cuda
+  aprende = la pérdida de prueba baja de 0.05 en alguna época (D60)
+  ×paso = factor por el que se multiplica la señal de error en cada paso hacia atrás (D44)
+  saturada = fracción de |h| > 0.95 en la época 0, lote de sonda, todos los pasos
+  las medianas son sobre las cinco semillas; la de la época de aprendizaje, sobre las que aprendieron
+====================================================================================================
+  #  configuración                           aprenden  época  divergen    pérdida     ×ép.0   ×última   (ép.)  saturada
+  1  tanh · por omisión · por omisión         0 de 5      —         0    0.16551   ×0.5883   ×0.8730      60    0.0000
+  2  tanh · identidad · por omisión           0 de 5      —         0    0.16710   ×0.9814   ×0.8738      60    0.0000
+  3  tanh · ortogonal · por omisión           0 de 5      —         0    0.16731   ×0.9338   ×0.9719      60    0.0000
+  4  tanh · por omisión · ceros y pequeña     0 de 5      —         0    0.16551   ×0.5992   ×0.7822      60    0.0000
+  5  tanh · identidad · ceros y pequeña       0 de 5      —         0    0.16691   ×0.9985   ×0.9610      60    0.0000
+  6  ReLU · por omisión · por omisión         0 de 5      —         1    0.16598   ×0.3908   ×0.6412      60         —
+  7  ReLU · identidad · por omisión           0 de 5      —         5    0.18340   ×0.9999   ×0.9999       0         —
+  8  ReLU · por omisión · ceros y pequeña     0 de 5      —         0    0.16521   ×0.4036   ×0.4408      60         —
+  9  ReLU · identidad · ceros y pequeña       0 de 5      —         4    0.96683   ×0.9999   ×0.9999       0         —
+
+  divergencias, una por una (criterio de D56)
+  #6 semilla 1: época 41, pérdida muy por encima de la línea base
+  #7 semilla 0: época 1, pérdida muy por encima de la línea base
+  #7 semilla 1: época 1, pérdida muy por encima de la línea base
+  #7 semilla 42: época 1, pérdida muy por encima de la línea base
+  #7 semilla 556: época 1, pérdida muy por encima de la línea base
+  #7 semilla 6226: época 1, pérdida muy por encima de la línea base
+  #9 semilla 0: época 1, pérdida muy por encima de la línea base
+  #9 semilla 42: época 1, pérdida muy por encima de la línea base
+  #9 semilla 556: época 1, pérdida muy por encima de la línea base
+  #9 semilla 6226: época 1, pérdida muy por encima de la línea base
+
+==============================================================================
+CONTROLES DE LA CORRIDA — la base, configuración 1
+==============================================================================
+  ✓ aprende T=10 en las cinco semillas: 5 de 5
+  ✓ no aprende T=100 en más de una: 0 de 5
+
+TIEMPO — 135 corridas, 20.5 minutos en total, mediana 10.1 s por corrida

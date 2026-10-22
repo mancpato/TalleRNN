@@ -4,9 +4,8 @@ Arnés de medición de la subtarea §2.6: la matriz de memoria.
 
 El cálculo vive en `memoria.py`, en la raíz, desde que la matriz entró en la
 aplicación: aquí se importa como `nucleo` para que no haya dos definiciones de
-lo mismo. Lo que queda en este archivo es lo que solo el arnés necesita: la
-comprobación contra diferencias finitas, los cocientes de la consola, las
-imágenes y las mediciones de tiempo.
+lo mismo. Lo que queda en este archivo es lo que solo el arnés necesita: los
+cocientes de la consola, las imágenes y las mediciones de tiempo.
 
 Se corre desde la raíz del repositorio, con el entorno activado:
 
@@ -47,10 +46,14 @@ atención, que no tiene un estado oculto de la misma clase. La entrada que recib
 es la que ve la capa recurrente: en el texto eso es la incrustación, y la matriz
 mide la dependencia respecto a ella.
 
-Qué comprueba y qué solo mide. La comprobación contra diferencias finitas, con su
-control negativo, es una verificación con criterio fijado antes de correrla. Lo
-demás —las imágenes, los cocientes y los tiempos— son mediciones para decidir un
-diseño: no aprueban nada.
+Qué comprueba y qué solo mide. Ya no comprueba nada: la verificación contra
+diferencias finitas, con sus controles negativos, vive desde §A.1 en
+`experimentos/verificar_memoria.py`, que cubre además la GRU y los dos estados
+de la LSTM. Lo que queda aquí —las imágenes, los cocientes y los tiempos— son
+mediciones para decidir un diseño: no aprueban nada.
+
+Este arnés dejó de correr al pasar el par de redes a enjambre: llama a
+`crear_par`, que ya no existe. Sus tablas están en `experimentos/resultados/`.
 """
 
 import math
@@ -85,23 +88,6 @@ VARIANTES = (("completo", None), ("numero", (0,)))
 CANAL_NUMERO = 0
 REPETICIONES_TIEMPO = 2
 DIRECTORIO = Path(__file__).resolve().parent / "imagenes_memoria"
-
-# ── La comprobación contra diferencias finitas ───────────────────────────────
-# Criterio fijado antes de correrla: el error relativo máximo entre las dos
-# rutas, sobre las entradas con s <= t y valor por encima de PISO_COMPARACION,
-# queda por debajo de TOLERANCIA; y el control negativo —la misma matriz con las
-# columnas corridas un paso, que es la hipótesis de que la dependencia está
-# desplazada— la supera por más de cien veces. En doble precisión y con
-# diferencias centradas, el error de truncamiento de la referencia es del orden
-# de 1e-12, así que la tolerancia no es ajustada a lo que salió.
-
-UNIDADES_PRUEBA = 4
-PASOS_PRUEBA = 6
-CANALES_PRUEBA = 2
-EPSILON = 1e-6
-TOLERANCIA = 1e-6
-PISO_COMPARACION = 1e-8
-FACTOR_CONTROL = 100.0
 
 # ── La imagen ────────────────────────────────────────────────────────────────
 
@@ -146,125 +132,6 @@ PALETA = ((68, 1, 84), (72, 40, 120), (62, 74, 137), (49, 104, 142),
 
 MIN_COLUMNAS = 3
 VENTANA_LOCAL = 10
-
-
-# ── Verificación contra diferencias finitas ──────────────────────────────────
-
-def _estados_por_la_capa_completa(red: modelos.RedRecurrente,
-                                 x: torch.Tensor) -> torch.Tensor:
-    """Los estados de todos los pasos pidiéndole la secuencia entera a la capa,
-    de una sola llamada y sin derivar nada.
-
-    Es la ruta de la referencia, y es independiente de la que construye la
-    matriz: aquella llama la capa paso a paso y deriva con autodiferenciación;
-    ésta llama la capa una vez y deriva con diferencias finitas. En la RNN
-    simple la salida de la capa en cada paso es el estado oculto de ese paso."""
-    with torch.no_grad():
-        salida, _ = red.recurrente(x)
-    return salida[0]
-
-
-def _matriz_por_diferencias_finitas(red: modelos.RedRecurrente,
-                                    entrada: torch.Tensor,
-                                    canales=None) -> torch.Tensor:
-    """La referencia: la misma matriz con diferencias centradas, perturbando una
-    componente de una entrada a la vez. `canales` es el mismo subconjunto que
-    recibe `matriz_de_memoria`, y por omisión son todas."""
-    pasos, dimension = entrada.shape
-    elegidos = (range(dimension) if canales is None
-                else sorted({int(c) for c in canales}))
-    base = entrada.unsqueeze(0)
-    matriz = torch.zeros(pasos, pasos, dtype=torch.float64)
-    for s in range(pasos):
-        for j in elegidos:
-            mas, menos = base.clone(), base.clone()
-            mas[0, s, j] += EPSILON
-            menos[0, s, j] -= EPSILON
-            derivada = (_estados_por_la_capa_completa(red, mas)
-                        - _estados_por_la_capa_completa(red, menos)) / (2 * EPSILON)
-            # derivada es (T, unidades): la columna j de la jacobiana de cada t.
-            matriz[:, s] += derivada.double().pow(2).sum(dim=1)
-    return matriz.sqrt()
-
-
-def _error_relativo(medida: torch.Tensor, referencia: torch.Tensor) -> float:
-    """El peor error relativo sobre el triángulo que la matriz sí mide y por
-    encima del piso. Las entradas diminutas quedan fuera porque ahí la
-    diferencia finita es casi todo redondeo."""
-    pasos = referencia.shape[0]
-    indices = torch.tril(torch.ones(pasos, pasos, dtype=torch.bool))
-    cuenta = indices & (referencia > PISO_COMPARACION)
-    if not bool(cuenta.any()):
-        raise ValueError("la referencia no tiene ninguna entrada por encima del "
-                         "piso; la comparación no distinguiría nada")
-    return float(((medida[cuenta] - referencia[cuenta]).abs()
-                  / referencia[cuenta]).max())
-
-
-def _comprobar(red: modelos.RedRecurrente, entrada: torch.Tensor, canales,
-               nombre: str) -> tuple:
-    """Una comparación contra diferencias finitas: devuelve (error relativo,
-    control negativo) y lo imprime."""
-    medida = nucleo.matriz_de_memoria(nucleo.estados_de(red, "h"), entrada, UNIDADES_PRUEBA,
-                               canales)
-    referencia = _matriz_por_diferencias_finitas(red, entrada, canales)
-    error = _error_relativo(medida, referencia)
-    # Control negativo: la misma matriz con las columnas corridas un paso. Si la
-    # comparación no la rechaza, no distingue una matriz correcta de una
-    # desplazada y no prueba nada.
-    control = _error_relativo(torch.roll(medida, shifts=1, dims=1), referencia)
-    vacio = float(medida.triu(diagonal=1).abs().max())
-    print(f"   {nombre:<22} error {error:9.3e}   control (columnas corridas) "
-          f"{control:9.3e}   mayor valor con s > t {vacio:.1e}")
-    return error, control, vacio
-
-
-def verificar() -> bool:
-    """Compara la matriz contra diferencias finitas en una RNN simple con tanh
-    de 4 unidades y 6 pasos, en doble precisión, con sus controles negativos.
-
-    Se comprueban las dos preguntas: la del vector de entrada completo y la de
-    un subconjunto de sus componentes. El subconjunto lleva un control negativo
-    más: su matriz comparada contra la referencia del vector completo, que la
-    comprobación tiene que rechazar. Sin él, una función que ignorara el
-    argumento `canales` y midiera siempre el vector completo pasaría.
-
-    El tamaño es pequeño a propósito: la referencia cuesta dos pasadas por cada
-    componente de cada entrada. No se usa ReLU porque con el codo en cero las
-    diferencias centradas promedian dos derivadas distintas en las unidades cuyo
-    estado es del orden de la perturbación."""
-    print("\n0. La matriz contra diferencias finitas (RNN simple con tanh, "
-          f"{UNIDADES_PRUEBA} unidades, T={PASOS_PRUEBA}, doble precisión)")
-    print(f"   criterio fijado antes: error relativo < {TOLERANCIA:g}, y cada "
-          f"control negativo lo supera por más de {FACTOR_CONTROL:g} veces")
-
-    torch.manual_seed(SEMILLA)
-    red = modelos.RedRecurrente(modelos.TIPO_RNN, CANALES_PRUEBA,
-                                UNIDADES_PRUEBA, 1).double()
-    red.train()
-    entrada = torch.randn(PASOS_PRUEBA, CANALES_PRUEBA, dtype=torch.float64)
-
-    error_completo, control_completo, vacio_completo = _comprobar(
-        red, entrada, None, "vector completo")
-    error_canal, control_canal, vacio_canal = _comprobar(
-        red, entrada, (CANAL_NUMERO,), f"canal {CANAL_NUMERO} solo")
-
-    # El control negativo propio del subconjunto: la matriz del canal solo
-    # contra la referencia del vector completo.
-    cruzado = _error_relativo(
-        nucleo.matriz_de_memoria(nucleo.estados_de(red, "h"), entrada, UNIDADES_PRUEBA,
-                          (CANAL_NUMERO,)),
-        _matriz_por_diferencias_finitas(red, entrada, None))
-    print(f"   {'control cruzado':<22} el canal solo contra la referencia del "
-          f"vector completo: {cruzado:.3e}")
-
-    piso = FACTOR_CONTROL * TOLERANCIA
-    pasa = (error_completo < TOLERANCIA and error_canal < TOLERANCIA
-            and control_completo > piso and control_canal > piso
-            and cruzado > piso
-            and vacio_completo == 0.0 and vacio_canal == 0.0)
-    print(f"   {'PASA' if pasa else 'NO PASA'}")
-    return pasa
 
 
 # ── Los cocientes ────────────────────────────────────────────────────────────
@@ -725,10 +592,6 @@ def main() -> int:
               f"{torch.version.cuda}")
     else:
         print("no hay GPU disponible; todo se mide en la CPU")
-
-    if not verificar():
-        print("\nla matriz no pasó su comprobación; no se mide nada más")
-        return 1
 
     dispositivo = (config.DISPOSITIVO_GPU if torch.cuda.is_available()
                    else config.DISPOSITIVO_CPU)

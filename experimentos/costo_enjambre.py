@@ -400,10 +400,59 @@ def punto4(crudo: dict) -> None:
               f"{r['atraso']} épocas | al día en {r['al_dia']:.1f} s")
 
 
+def _base_del_caso(dispositivo: str, perilla: int, epocas: int) -> dict:
+    """Lo que cuestan por separado UNA red y el paquete visual de UNA red, en
+    la misma corrida y justo antes del enjambre que se va a medir.
+
+    Por qué aquí y no leyéndolo de los puntos 1 y 2. Esta máquina es un
+    escritorio: el tiempo por época de la misma red varía casi al doble entre
+    dos corridas según lo que tenga abierto el navegador. Comparar el enjambre
+    de hoy contra una red sola medida otro día no mide el enjambre, mide la
+    diferencia de carga entre los dos días: con la base del punto 1 la columna
+    de la diferencia daba +63 % con dos redes y +181 % con cuatro, y midiendo
+    las dos cosas seguidas sale −22 % y −20 % en la misma máquina.
+
+    La base se mide con el hilo visual parado y sin nada en sus colas, que es
+    lo que "por separado" quiere decir."""
+    with tamanio_de_red(modelos.TIPO_LSTM, 64):
+        red = modelos.construir(PROBLEMA, modelos.TIPO_LSTM).to(dispositivo)
+        enj = enjambre_de(perilla, dispositivo, [estado_de(red, "base")],
+                          epocas=10_000)
+        tiempos = []
+        for _ in range(epocas):
+            t0 = time.perf_counter()
+            entrenamiento.avanzar_epoca(enj)
+            sincronizar(dispositivo)
+            tiempos.append(time.perf_counter() - t0)
+        una_red = statistics.median(tiempos)
+
+        # El paquete visual de una red, por el camino del hilo visual y en la
+        # CPU, que es donde corre (D19).
+        copia = {n: v.to(visualizador.DISPOSITIVO_VISUAL)
+                 for n, v in entrenamiento.copiar_pesos(red).items()}
+        entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema, PROBLEMA)
+        entrada_red = visualizador.EntradaRed(
+            0, "base", modelos.TIPO_LSTM, copia, 1, copia_cero=copia)
+        peticion = visualizador.PeticionVisual(
+            epoca=1, problema=PROBLEMA, redes=(entrada_red,),
+            detalle=entrada_red,
+            entrada=entrada.to(visualizador.DISPOSITIVO_VISUAL),
+            objetivo=objetivo.to(visualizador.DISPOSITIVO_VISUAL),
+            muestra=0, seleccionada=0)
+        paquete = mediana_de(lambda: visualizador.calcular_paquete(peticion),
+                             veces=epocas)
+    return {"una_red": una_red, "paquete": paquete}
+
+
 def _un_enjambre(dispositivo: str, n_redes: int, perilla: int,
                  epocas: int) -> dict:
     """Una corrida de `epocas` épocas con `n_redes` LSTM de 64, con los dos
-    hilos de la aplicación trabajando a la vez."""
+    hilos de la aplicación trabajando a la vez.
+
+    Antes de la corrida mide su propia base —una red sola y el paquete visual
+    de una red— para que la diferencia entre las dos cosas se mida en la misma
+    máquina y en el mismo rato; ver `_base_del_caso`."""
+    base = _base_del_caso(dispositivo, perilla, epocas)
     with tamanio_de_red(modelos.TIPO_LSTM, 64):
         redes = [estado_de(modelos.construir(PROBLEMA, modelos.TIPO_LSTM)
                            .to(dispositivo), f"red {i}", indice=i)
@@ -462,6 +511,7 @@ def _un_enjambre(dispositivo: str, n_redes: int, perilla: int,
         hilo.join(10)
         orq.motor.enjambre = None
         return {
+            **base,
             "por_epoca": statistics.median(tiempos),
             "total_entrenamiento": t_entrenamiento,
             "atraso": atraso,
@@ -747,25 +797,33 @@ def tablas(crudo: dict) -> None:
     print("\n" + "=" * 78)
     print("4. ENJAMBRES REALES: LSTM 64, T=200, 10 ÉPOCAS, LOS DOS HILOS")
     print("=" * 78)
+    # La base de cada caso es la que ese caso midió en su propia corrida: una
+    # red sola y el paquete visual de una red, seguidas y en la misma máquina.
+    # Los puntos 1 y 2 quedan solo para los casos guardados antes de que la
+    # base se midiera así, y entonces la fila lo dice.
     uno_t = {d: (crudo.get(f"1|{d}|LSTM 64|200") or {}).get("segundos")
              for d in dispositivos()}
     uno_v = (crudo.get("2|LSTM 64|200") or {}).get("completo")
-    print(f"  una red sola: entrenamiento "
-          + ", ".join(f"{d} {_cifra(uno_t[d]).strip()} s" for d in uno_t)
-          + f" | paquete visual {_cifra(uno_v).strip()} s (CPU)")
-    print("\n  disp. redes  s/época   suma indiv.   dif.   atraso   al día")
+    print("  cada fila trae su propia base: una red sola y un paquete visual,\n"
+          "  medidos seguidos y justo antes del enjambre de esa fila")
+    print("\n  disp. redes  s/época   una red   paquete   suma indiv.   dif."
+          "   atraso   al día")
     for dispositivo in dispositivos():
         for n in (2, 4, 8):
             f = crudo.get(f"4|{dispositivo}|{n}")
             if not f:
                 continue
-            t1 = uno_t.get(dispositivo)
-            suma = (n * (t1 + uno_v)) if (t1 and uno_v) else None
+            propia = "una_red" in f
+            t1 = f.get("una_red", uno_t.get(dispositivo))
+            pv = f.get("paquete", uno_v)
+            suma = (n * (t1 + pv)) if (t1 and pv) else None
             dif = ((f["por_epoca"] - suma) / suma * 100) if suma else None
             print(f"  {dispositivo:<5} {n:>5} " + _cifra(f["por_epoca"], 8, 2)
+                  + _cifra(t1, 10, 2) + _cifra(pv, 10, 2)
                   + _cifra(suma, 13, 2)
                   + (f"{dif:>+7.0f}%" if dif is not None else "      —")
-                  + f"{f['atraso']:>8}" + _cifra(f["al_dia"], 9, 1))
+                  + f"{f['atraso']:>8}" + _cifra(f["al_dia"], 9, 1)
+                  + ("" if propia else "   base de los puntos 1 y 2"))
 
     _proyeccion(crudo, uno_v)
 

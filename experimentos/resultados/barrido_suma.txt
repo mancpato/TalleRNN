@@ -1,0 +1,42 @@
+barrido_suma.py — 2026-10-09 19:17
+
+==============================================================================
+MEDICIÓN 4 — el par de Inicialización, con su control
+  suma · T=100 · 60 épocas · semillas 0 a 9 · cuda
+  las dos redes recortan con umbral 1.0 (D73); aprende = la pérdida de prueba baja de 0.05
+==============================================================================
+
+  sem   RNN por defecto (recorta)              IRNN (recorta)
+        despega  final   |λ|máx  σmáx  recorta  despega  final   |λ|máx  σmáx  recorta
+  0          no  0.1631   1.189  2.057    0.7%       35  0.0050   1.462  2.137   94.7%
+  1          no  0.3129   2.168  2.730    3.4%       38  0.0063   1.510  1.765   93.6%
+  2          no  0.1676   0.945  1.598    0.6%       42  0.0306   1.162  1.757   89.0%
+  3          no  0.1666   0.963  1.728    0.6%       39  0.0501   1.211  1.765   94.1%
+  4          no  0.1644   0.924  1.510    0.6%       52  0.0182   1.513  1.860   90.5%
+  5          no  0.1673   1.364  2.146    0.9%       23  0.0016   1.232  2.313   91.5%
+  6          no  0.1638   1.334  2.395    0.8%       38  0.0054   1.511  2.121   95.7%
+  7          no  0.1673   1.062  1.509    0.9%       31  0.0059   1.280  1.873   96.9%
+  8          no  0.1721   1.069  2.031    1.0%       no  0.0839   1.180  1.398   93.5%
+  9          no  0.1681   1.082  2.392    1.0%       31  0.0099   1.564  2.077   96.2%
+  (* divergió en esa época; la pérdida y el espectro son de su última época válida)
+
+  resumen de las diez semillas
+  red                aprenden  despegue   pérdida final       |λ|máx final      lotes con recorte
+                      de 10    mediana   mediana   rango     mediana  rango
+  RNN por defecto        0        nan    0.1673  0.1631–0.3129     1.075  0.924–2.168     0.8%  0.6–3.4%
+  IRNN                   9       38.0    0.0081  0.0016–0.0839     1.371  1.162–1.564    93.9%  89.0–96.9%
+
+  para comparar, la RNN simple del módulo Celda (sin recorte, Adam), de la medición 1
+  sem   despega  pérdida en la época 60
+  0          no  0.1672
+  1          no  0.1593
+  2          no  0.1687
+  3          no  0.1673
+  4          no  0.1642
+  5          no  0.1662
+  6          no  0.1685
+  7          no  0.1673
+  8          no  0.1727
+  9          no  0.1693
+
+tiempo del barrido: 246 s

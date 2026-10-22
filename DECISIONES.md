@@ -657,3 +657,30 @@ poda.
   cambiarlas no invalida el enjambre ni tira ninguna fila ya calculada (spec
   §10). Los pesos de la época cero de esa red viajan en la misma petición,
   porque la vista del espectro dibuja dos planos (spec §7.4).
+
+## Cierre de §A.1 — lo que faltaba verificar y lo que la medición decía mal
+
+- **D99** — Cada símbolo de los paréntesis entra con dos números, un canal por
+  símbolo: el primero vale uno donde hay un paréntesis que abre y el segundo
+  donde hay uno que cierra (`config.DIM_ENTRADA["parentesis"] = 2`). La
+  especificación solo dice "el símbolo leído" (§3.1). Con un canal la red
+  tendría que leer el signo de un número y la dimensión de entrada no
+  coincidiría con la de la suma, que es la que fija la tabla de parámetros.
+- **D100** — Las tablas finales de los arneses de medición ya cerrados
+  —`barrido_suma.txt`, `receta_irnn.txt` y `celdas_suma.txt`— se guardan en
+  git. Se aparta de D47, que dejaba fuera todo `experimentos/resultados/` por
+  regenerable: esos tres arneses dejaron de correr al pasar el par a enjambre,
+  así que sus resultados ya no se pueden regenerar y son lo único que queda de
+  lo que decidieron D48, D49, D86, D87 y D89. Lo crudo —los `.json`— sigue
+  fuera.
+- **D101** — El punto 4 de `experimentos/costo_enjambre.py` mide su propia base
+  —una red sola y el paquete visual de una red— en la misma corrida y justo
+  antes del enjambre, en lugar de leerla de los puntos 1 y 2. Esta máquina es
+  un escritorio y el tiempo por época de la misma red varía casi al doble entre
+  dos corridas según lo que tenga abierto el navegador: con la base de otro día
+  la columna de la diferencia decía que el hilo visual encarecía la época un
+  63 % con dos redes y un 181 % con cuatro, y midiendo las dos cosas seguidas el
+  hilo visual no se nota. La verificación de la matriz de memoria contra
+  diferencias finitas pasa a `experimentos/verificar_memoria.py`, que cubre la
+  RNN simple, la GRU y los dos estados de la LSTM; estaba en
+  `experimentos/memoria.py`, que dejó de correr.
