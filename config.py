@@ -1008,8 +1008,44 @@ ANCHO_SELECTOR_VISTA = 210
 # ANCHO_CHAR_ROTULO píxeles, así que una fila rellenada a un ancho fijo cae
 # exactamente bajo su rótulo. Los anchos son los de la cifra más larga que cada
 # columna puede llevar.
-ANCHOS_TABLA_PANEL4 = (18, 9, 13, 13, 9)
-ROTULOS_TABLA_PANEL4 = ("", "prueba", "aprendió", "parámetros", "s/época")
+#
+# Las seis columnas de §8.6 y, delante de todas, dos caracteres para la marca de
+# la red seleccionada: "pasa" es cuántos números cruzan de un paso al siguiente
+# —las unidades, el doble en la LSTM— y "factor" es por cuánto se multiplica la
+# señal de error al retroceder un paso. Las dos faltaban y no por una decisión:
+# §2 las pide como las consecuencias del valor que el alumno tiene que ver.
+#
+# Los sesenta y un caracteres de la suma de los anchos son 427 píxeles, y la
+# fila empieza a ocho del borde de un panel que mide 438 por dentro en la
+# ventana mínima: quedan tres de margen. Por eso cada ancho es el de su cifra
+# más larga: el nombre cabe "128 unidades" en doce y "no aprendió" ocupa los
+# once de su columna.
+#
+# Cada ancho es además uno más que su rótulo, y eso no es holgura: un rótulo que
+# llena su columna queda pegado al de la columna siguiente, porque todos van
+# alineados a la derecha. Con "s/época" en siete se leía "factors/época". El
+# carácter que hacía falta sale del conteo de parámetros, que va sin la coma de
+# los miles: con cuatro o cinco dígitos se lee igual, y ninguna red de esta
+# versión pasa de cinco.
+ANCHOS_TABLA_PANEL4 = (2, 12, 9, 11, 6, 5, 8, 8)
+ROTULOS_TABLA_PANEL4 = ("", "", "prueba", "aprendió", "par.", "pasa",
+                        "factor", "s/época")
+# La marca de la red seleccionada delante de su fila, en la tabla del resumen y
+# en su casilla del panel de controles. Son dos caracteres, el segundo un
+# espacio, para que las columnas no se muevan al cambiar de red. La comilla
+# angular está en el latín-1, que es hasta donde llega la fuente por omisión de
+# Dear PyGui; una flecha o un triángulo saldrían como una interrogación.
+MARCA_SELECCIONADA = "» "
+MARCA_NO_SELECCIONADA = "  "
+# Con cuánta opacidad se escribe la fila de una red que no es la seleccionada.
+# Cada fila va del color de su red, que es lo que la ata a su curva y a su mapa,
+# así que la seleccionada no puede distinguirse por el color sino por ser la
+# única a plena intensidad.
+ALFA_FILA_NO_SELECCIONADA = 130
+# El factor por paso en la tabla, solo la cifra: sobre qué pasos se ajustó lo
+# dice la leyenda de la gráfica de la señal de error, que es donde se mira el
+# ajuste.
+TEXTO_FACTOR_TABLA = "×{factor:.2f}"
 
 # El tiempo por época es de cada red y no del enjambre: el panel 4 lo da por red
 # (spec §8.6) y es consecuencia del valor de cada una, como el número de
@@ -1067,7 +1103,8 @@ TEXTO_MEJOR_RED_SIN_DATO = "mejor red: todavía no hay ninguna época"
 # vistazo; el ancho del nombre es el del valor más largo de cualquier módulo de
 # esta versión, "RNN simple" y "128 unidades".
 # El ancho en caracteres al que se rellena el nombre del valor dentro de su
-# casilla. Es el del nombre más largo de cualquier módulo de esta versión, "128
+# casilla, sin contar los dos de la marca de la red seleccionada, que van
+# delante. Es el del nombre más largo de cualquier módulo de esta versión, "128
 # unidades", más uno de holgura: así el cuadro de color, la pérdida y la marca
 # de todas las filas caen en la misma columna, y también al cambiar de módulo.
 ANCHO_NOMBRE_CASILLA = 14

@@ -634,7 +634,16 @@ def sincronizar_panel3() -> None:
         if not hay:
             continue
         fila = filas[i]
-        etiqueta = fila["etiqueta"].ljust(config.ANCHO_NOMBRE_CASILLA)
+        seleccionada = (fila["indice"] is not None
+                        and fila["indice"] == orq.motor.seleccionada)
+        # La marca de la seleccionada va delante del nombre y mide lo mismo que
+        # su hueco, así que las columnas no se mueven al cambiar de red. Es la
+        # misma marca que la tabla del panel 4 (spec §8.7): el borde del cuadro
+        # de color solo se nota si se busca, y la red seleccionada es lo que
+        # gobierna las cuatro vistas del panel 1.
+        marca = (config.MARCA_SELECCIONADA if seleccionada
+                 else config.MARCA_NO_SELECCIONADA)
+        etiqueta = marca + fila["etiqueta"].ljust(config.ANCHO_NOMBRE_CASILLA)
         _escribir(f"label/casilla_{i}", etiqueta,
                   lambda v, n=i: dpg.configure_item(f"chk_casilla_{n}",
                                                     label=v))
@@ -646,20 +655,20 @@ def sincronizar_panel3() -> None:
         # El cuadro va del color de su red si está marcada, y en gris si no:
         # un color que no está en ninguna curva ni en ningún mapa diría que hay
         # una red donde no la hay.
-        seleccionada = (fila["indice"] is not None
-                        and fila["indice"] == orq.motor.seleccionada)
         color = (fila["color"] if fila["marcada"]
                  else config.COLOR_DESHABILITADO_FONDO)
         _escribir(f"color/casilla_{i}", (tuple(color), seleccionada),
                   lambda v, n=i: _pintar_cuadro(n, v[0], v[1]))
         _escribir(f"txt/casilla_{i}", _texto_de_casilla(fila["fila"]),
                   lambda v, n=i: dpg.set_value(f"txt_casilla_{n}", v))
-        _escribir(f"colortxt/casilla_{i}",
-                  config.COLOR_DIVERGENTE
-                  if fila["fila"] and fila["fila"]["divergio"]
-                  else config.COLOR_TEXTO,
-                  lambda v, n=i: dpg.configure_item(f"txt_casilla_{n}",
-                                                    color=v))
+        # La pérdida de la red seleccionada va a plena intensidad y las demás
+        # con menos, como las filas de la tabla del panel 4.
+        base = (config.COLOR_DIVERGENTE
+                if fila["fila"] and fila["fila"]["divergio"]
+                else config.COLOR_TEXTO)
+        _escribir(f"colortxt/casilla_{i}", (tuple(base), seleccionada),
+                  lambda v, n=i: dpg.configure_item(
+                      f"txt_casilla_{n}", color=_color_de_fila(v[0], v[1])))
     _escribir("txt_que_modulo", config.TEXTO_MODULO.get(orq.motor.modulo, ""),
               lambda v: dpg.set_value("txt_que_modulo", v))
     _escribir("txt_base_fija",
@@ -1864,22 +1873,7 @@ def _dibujar_mapas(areas, area_gt) -> None:
         _texto(area.x0, area.y0 - alto_linea - 1, etiqueta, color, dl)
 
     # ── La gráfica de g_t de la época actual ─────────────────────────────────
-    epoca = max(orq.motor.filas_sonda, default=0)
-    series, epocas = [], []
-    for filas in filas_por_red:
-        fila = filas[epoca] if epoca < len(filas) else None
-        suya = epoca
-        if fila is None:
-            # Si la época actual no tiene fila —la red divergió ahí— se dibuja
-            # la última que tenga, que es su último estado sano. Cuál es se
-            # guarda, porque el rótulo de esa curva tiene que decirlo: con una
-            # red divergida las curvas son de épocas distintas (D78).
-            for anterior in range(epoca, -1, -1):
-                if filas[anterior] is not None:
-                    fila, suya = filas[anterior], anterior
-                    break
-        series.append(fila)
-        epocas.append(suya)
+    epoca, series, epocas = _sondas_de_la_epoca(filas_por_red)
 
     # Todos los pasos entran, también los que valen cero y los que caen por
     # debajo del piso del mapa, y el logaritmo va sin aplastar contra ningún
@@ -1975,6 +1969,59 @@ def _dibujar_mapas(areas, area_gt) -> None:
                - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
                (area_gt.y0 + area_gt.y1) / 2 - alto_linea / 2, texto,
                config.COLOR_ATENUADO, dl)
+
+
+def _sondas_de_la_epoca(filas_por_red):
+    """La fila de la sonda que le toca a cada red, como `(época del enjambre,
+    filas, época de cada fila)`.
+
+    A cada red le toca la de la época más avanzada que tenga. Normalmente es la
+    del enjambre; cuando una red divergió, de esa época no se guardó copia de
+    los pesos (D12) y le toca la última que tenga, que es su último estado sano.
+    Cuál es se devuelve, porque el rótulo de esa red tiene que decirlo: con una
+    red divergida las épocas no son la misma para todas (D78).
+
+    Lo usan la gráfica de la señal de error, que dibuja esas filas, y la tabla
+    del panel 4, que escribe el factor por paso que sale de ellas. De ahí que
+    esté aquí y no dentro de la primera: dos sitios que decidieran por su cuenta
+    qué fila le toca a cada red se separarían en cuanto uno se tocara."""
+    epoca = max(orq.motor.filas_sonda, default=0)
+    series, epocas = [], []
+    for filas in filas_por_red:
+        fila = filas[epoca] if epoca < len(filas) else None
+        suya = epoca
+        if fila is None:
+            for anterior in range(epoca, -1, -1):
+                if filas[anterior] is not None:
+                    fila, suya = filas[anterior], anterior
+                    break
+        series.append(fila)
+        epocas.append(suya)
+    return epoca, series, epocas
+
+
+def _factores_por_paso():
+    """El factor por paso de cada red y la época de la que sale, como una lista
+    de `(factor, época)` con una entrada por red; `(None, época)` donde todavía
+    no hay fila de la sonda o donde el ajuste no se puede hacer.
+
+    Es por cuánto se multiplica la señal de error al retroceder un paso, 10
+    elevado a menos la pendiente del ajuste de log10 g_t contra t, sin los ceros
+    exactos (D42, D44). Lo escriben la leyenda de la gráfica de la señal de
+    error, que además dice sobre qué pasos se ajustó, y la tabla del panel 4,
+    que solo lo da como cifra.
+
+    Vive aquí y no en el motor porque sale de las filas de la sonda tal como la
+    interfaz las lee por estado —el oculto o la celda, según el selector—, y lo
+    que el motor guarda es el paquete entero."""
+    filas_por_red = [_filas_de(indice, _estado_mirado)
+                     for indice in range(len(orq.motor.etiquetas))]
+    _, series, epocas = _sondas_de_la_epoca(filas_por_red)
+    salida = []
+    for fila, suya in zip(series, epocas):
+        ajuste = visual.factor_por_paso(fila) if fila else None
+        salida.append((ajuste[0] if ajuste else None, suya))
+    return salida
 
 
 def _eje_de_los_pasos(area, pasos: int, bajar: float, parent) -> None:
@@ -2973,26 +3020,37 @@ def construir_panel4() -> None:
 def _fila_de_columnas(campos) -> str:
     """Una fila de la tabla, con cada campo rellenado al ancho de su columna.
 
-    El primero se alinea a la izquierda, que es el nombre de la red, y los demás
-    a la derecha, que es donde se leen los números unos debajo de otros. Un
-    campo más largo que su columna se corta: desbordarla correría todo lo que va
-    detrás y la tabla dejaría de estar alineada, que es lo único que esta fila
-    tiene que conseguir."""
+    Los dos primeros se alinean a la izquierda —la marca de la red seleccionada
+    y el nombre— y los demás a la derecha, que es donde se leen los números unos
+    debajo de otros. Un campo más largo que su columna se corta: desbordarla
+    correría todo lo que va detrás y la tabla dejaría de estar alineada, que es
+    lo único que esta fila tiene que conseguir."""
     anchos = config.ANCHOS_TABLA_PANEL4
     partes = []
     for numero, (texto, ancho) in enumerate(zip(campos, anchos)):
         recortado = str(texto)[:ancho]
-        partes.append(recortado.ljust(ancho) if numero == 0
+        partes.append(recortado.ljust(ancho) if numero < 2
                       else recortado.rjust(ancho))
     return "".join(partes)
 
 
-def _fila_panel4(fila: dict) -> str:
-    """Las cifras de una red, en una sola fila ya alineada.
+def _fila_panel4(fila: dict, factor, seleccionada: bool) -> str:
+    """Las cifras de una red, en una sola fila ya alineada: la marca de la
+    seleccionada, el nombre, la pérdida de prueba, la época en que aprendió, los
+    parámetros, cuántos números pasa de un paso al siguiente, el factor por paso
+    y el tiempo por época (spec §8.6).
+
+    Las dos últimas columnas son las consecuencias del valor de cada red que §2
+    pide que se vean: con las mismas 64 unidades, la LSTM pasa 128 números y las
+    otras dos 64, y el factor dice cuánto de la señal de error le llega al paso
+    anterior.
 
     Una red divergente no da pérdida ni época de aprendizaje: son los de unos
     pesos que explotaron, y ponerlos al lado de los de las otras invita a
-    compararlos como si significaran algo."""
+    compararlos como si significaran algo. Sus parámetros y su tamaño sí se
+    quedan, porque no son números de unos pesos: son consecuencia de su valor.
+    Su factor por paso también, porque sale de la sonda de su última época
+    válida (D12, D78)."""
     if fila["divergio"]:
         perdida, aprendio = config.TEXTO_DIVERGIO, config.TEXTO_SIN_DATO
     else:
@@ -3001,8 +3059,13 @@ def _fila_panel4(fila: dict) -> str:
         aprendio = _texto_aprendio(fila)
     tiempo = (config.TEXTO_SIN_DATO if fila["tiempo"] is None
               else f"{fila['tiempo']:.2f}")
-    return _fila_de_columnas((fila["etiqueta"], perdida, aprendio,
-                              f"{fila['parametros']:,}", tiempo))
+    texto_factor = (config.TEXTO_SIN_DATO if factor is None
+                    else config.TEXTO_FACTOR_TABLA.format(factor=factor))
+    marca = (config.MARCA_SELECCIONADA if seleccionada
+             else config.MARCA_NO_SELECCIONADA)
+    return _fila_de_columnas((marca, fila["etiqueta"], perdida, aprendio,
+                              fila["parametros"], fila["tamanio"],
+                              texto_factor, tiempo))
 
 
 def _texto_aprendio(fila: dict) -> str:
@@ -3044,6 +3107,7 @@ def sincronizar_panel4() -> None:
               lambda v: dpg.set_value("p4_mejor", v))
 
     filas = orq.resumen_redes()
+    factores = _factores_por_paso()
     for numero, tag in enumerate(TAGS_FILA_PANEL4):
         hay = numero < len(filas)
         _escribir(f"show/{tag}", hay,
@@ -3051,14 +3115,32 @@ def sincronizar_panel4() -> None:
         if not hay:
             continue
         fila = filas[numero]
-        _escribir(tag, _fila_panel4(fila),
+        seleccionada = numero == orq.motor.seleccionada
+        factor = factores[numero][0] if numero < len(factores) else None
+        _escribir(tag, _fila_panel4(fila, factor, seleccionada),
                   lambda v, t=tag: dpg.set_value(t, v))
         # El color de su red, y el rojo de la divergencia por encima: el rojo
-        # no está en ninguna paleta, así que no le quita el sitio a nadie.
-        _escribir(f"color/{tag}",
-                  config.COLOR_DIVERGENTE if fila["divergio"]
-                  else fila["color"],
-                  lambda v, t=tag: dpg.configure_item(t, color=v))
+        # no está en ninguna paleta, así que no le quita el sitio a nadie. La
+        # fila de la red seleccionada va a plena intensidad y las demás con
+        # menos opacidad, que es lo que la hace salir sin quitarle a ninguna el
+        # color que la ata a su curva y a su mapa (spec §8.7).
+        base = (config.COLOR_DIVERGENTE if fila["divergio"] else fila["color"])
+        _escribir(f"color/{tag}", (tuple(base), seleccionada),
+                  lambda v, t=tag: dpg.configure_item(
+                      t, color=_color_de_fila(v[0], v[1])))
+
+
+def _color_de_fila(color, seleccionada: bool):
+    """El color con que se escribe una fila de la tabla: el de su red a plena
+    opacidad si es la seleccionada, y con menos si no.
+
+    Por opacidad y no por tono, porque el tono ya está ocupado: es lo que ata
+    la fila a la curva y al mapa de esa red (spec §8.7). Dear PyGui mezcla el
+    texto con el fondo según la cuarta componente, así que la fila sigue siendo
+    del color de su red y solo baja de intensidad."""
+    r, g, b = color[0], color[1], color[2]
+    return (r, g, b, 255 if seleccionada
+            else config.ALFA_FILA_NO_SELECCIONADA)
 
 
 # ── Redimensionado ───────────────────────────────────────────────────────────

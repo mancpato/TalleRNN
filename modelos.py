@@ -160,3 +160,18 @@ def contar_parametros(modelo: nn.Module) -> int:
     Es la cifra que el panel de resumen muestra de cada red, como consecuencia
     del valor de su módulo y no como segunda diferencia (D87)."""
     return sum(p.numel() for p in modelo.parameters())
+
+
+def tamanio_del_paso(red: "RedRecurrente") -> int:
+    """Cuántos números pasa la red de un paso al siguiente: las unidades, y el
+    doble en la LSTM, que lleva dos estados —el oculto h y la celda c—.
+
+    Es la otra consecuencia del valor del módulo que el panel de resumen muestra
+    sin que cuente como segunda diferencia (spec §2, regla 3; D87), y la que
+    hace ver que con las mismas 64 unidades la LSTM arrastra 128 números y las
+    otras dos 64. En el módulo Unidades es además lo que iguala la RNN de 128
+    con la LSTM de 64: las dos pasan 128 (spec §4.2).
+
+    La GRU tiene un solo estado, aunque por dentro use tres compuertas: lo que
+    cruza de un paso al siguiente es h."""
+    return red.unidades * (2 if red.tipo == TIPO_LSTM else 1)

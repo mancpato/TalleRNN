@@ -125,6 +125,10 @@ class EstadoMotor:
         self.colores = ()
         self.tipos = ()
         self.parametros = ()
+        # Cuántos números pasa cada red de un paso al siguiente: las unidades,
+        # el doble en la LSTM. Es consecuencia del valor de su módulo y se
+        # muestra como tal (spec §2, regla 3).
+        self.tamanios = ()
         # Los segundos de cada época de cada red, una lista por red. El tiempo
         # es de cada red y no del enjambre: es consecuencia de su valor, igual
         # que el número de parámetros (spec §8.6).
@@ -237,6 +241,7 @@ def cargar_enjambre(entre_fases=None) -> None:
     motor.colores = tuple(e.color for e in redes)
     motor.tipos = tuple(e.red.tipo for e in redes)
     motor.parametros = tuple(modelos.contar_parametros(e.red) for e in redes)
+    motor.tamanios = tuple(modelos.tamanio_del_paso(e.red) for e in redes)
     # Al abrir y al regenerar, la red seleccionada es la base (spec §8.7).
     motor.seleccionada = gen.indice_de_la_base(motor.modulo,
                                                motor.enjambre.seleccion)
@@ -1227,6 +1232,7 @@ def resumen_redes() -> list:
             "motivo": motor.divergencias[indice][1] if divergio else "",
             "perdida": serie[-1]["perdida_prueba"] if serie else None,
             "parametros": motor.parametros[indice],
+            "tamanio": motor.tamanios[indice],
             "aprendio": aprendio,
             "epocas": len(serie),
             "tiempo": (statistics.median(motor.tiempos[indice])

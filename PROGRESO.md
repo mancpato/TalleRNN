@@ -2,6 +2,41 @@
 
 Una entrada por hito.
 
+### Hito A — El enjambre en la suma, con el módulo Celda — 2026-10-23
+
+- Qué quedó: el par de redes es un enjambre y la ventana está completa. En la
+  suma y con el módulo Celda entrenan a la vez la RNN simple, la GRU y la LSTM,
+  las tres de 64 unidades y cada una copia de la base cambiada solo en su celda;
+  el panel 1 junta los mapas de las tres redes, la señal de error de la época
+  actual y las cuatro vistas de la red seleccionada —matriz de memoria, estado,
+  compuertas y espectro— con el eje de los pasos alineado de punta a punta; el
+  panel 2 dibuja las curvas de todas con la seleccionada y la del cursor
+  resaltadas y la época en grande; el panel 3 lleva el botón principal y una
+  casilla por valor; y el panel 4, los contadores, la mejor red y la tabla de
+  seis columnas. Una red se selecciona con un clic en su mapa, en su curva o en
+  el cuadro de su casilla y se resalta en los cuatro paneles. Salieron del
+  programa el módulo Recorte, el de Inicialización de la versión 0.3, la receta
+  IRNN y el recorte del gradiente.
+- Línea base: los nueve arneses de `experimentos/verificar_*.py` pasan enteros,
+  sin ✗ conocidos y sin mutaciones. Con arneses desechables: la alineación del
+  eje de los pasos da la misma x en los mapas, la señal y las vistas con pasos,
+  en los tres tamaños de ventana y con tres y cuatro redes, con la matriz
+  centrada de antes como control; el clic acierta en los tres caminos y no hace
+  nada en el vacío; la cadena de la selección trae el detalle de la red pedida y
+  cada vista dibuja lo que esa celda tiene; la matriz de memoria se recalcula al
+  cambiar de red en reposo y no antes de pedirla; las tiras bajo el piso cubren
+  los 149, 136 y 140 pasos de 200 que cada red deja fuera en la época cero; una
+  divergencia inyectada sale sin números, en rojo y con su época; y una corrida
+  de ocho épocas con la ventana abierta no lanza ninguna excepción.
+- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060, en GPU y
+  con `--cpu`. Lo de pantalla lo recorrió Miguel en la suma con T=10 y T=200, en
+  los dos dispositivos y con las 60 épocas completas.
+- Abierto: en la ventana mínima los mapas quedan en doce píxeles de alto con
+  tres redes y en cinco con cuatro, con 61 épocas dentro. El hilo visual no
+  admite la RNN de dos capas. Las épocas de los otros tres problemas y los
+  valores de sus perillas siguen provisionales.
+- Decisiones: D102 a D122.
+
 ### Hito 5 — La inspección y el resumen, con la suma — 2026-10-08
 
 - Qué quedó: la suma completa en pantalla. El panel de una muestra tiene tres
@@ -37,37 +72,3 @@ Una entrada por hito.
   Las épocas de los otros tres problemas, su tasa del descenso de gradiente
   estocástico y el umbral de recorte siguen provisionales en `config.py`.
 - Decisiones: D56 a D62.
-
-### Hito 4 — El mapa de gradiente, con la suma — 2026-10-07
-
-- Qué quedó: el panel del gradiente, que es el centro de la herramienta. Un mapa
-  de calor por red, uno encima del otro con el eje de los pasos alineado, con la
-  época cero arriba, la escala de color común y fija, el cero exacto en su color
-  propio y la fila de la divergencia marcada; debajo, g_t de la época actual de
-  las dos redes en escala logarítmica con el factor por paso de cada una; y el
-  selector entre el estado oculto y la celda para la LSTM, que al cambiarlo
-  muestra toda la historia en el otro estado. Con él, cuatro correcciones del
-  panel de curvas que Miguel vio en pantalla: la escala de la pérdida fija, los
-  rótulos fuera del área, las marcas de la norma en la serie 1, 2, 5 y ningún
-  texto encimado.
-- Línea base: los cuatro arneses de verificación del repositorio pasan enteros.
-  La marca de la divergencia se verificó con un arnés desechable, porque en
-  pantalla es difícil de provocar: con la red sin recorte explotada en la época
-  1, los 69 guiones de la marca caen todos en el mapa de esa red y en el centro
-  de la fila de su época, y ninguno en el mapa de la que sigue entrenando; el
-  control negativo, sin ninguna divergencia, no dibuja ninguna marca. También
-  con arneses desechables: que ningún rótulo cae dentro del área por donde pasan
-  las curvas, que las marcas del eje de la norma son 1, 2 o 5 por década, y que
-  el mapa no se queda atrás del entrenamiento ni en CPU ni en GPU.
-- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060. En la suma
-  con el módulo Celda y T=100, de las 41 filas del mapa: con semilla 0 la RNN
-  simple tiene el primer paso en cero exacto en 16 y en el piso de la escala en
-  22, nunca encendido, mientras la LSTM lo tiene encendido en 19; con semilla
-  6226 la LSTM lo tiene a media escala en 40 de 41 y encendido en ninguna, así
-  que su principio queda apagado toda la corrida. Con T=10 las dos redes lo
-  tienen encendido en las 41. Lo que se ve en pantalla lo revisa Miguel.
-- Abierto: la tasa del descenso de gradiente estocástico, el umbral de recorte y
-  las épocas por problema siguen provisionales en `config.py`, y los cierran las
-  mediciones de §2.1 a §2.4. Los otros tres problemas entran uno por uno
-  después, cada uno con sus mediciones y sus paneles (D24).
-- Decisiones: D37 a D43.

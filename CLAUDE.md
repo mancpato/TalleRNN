@@ -208,39 +208,33 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: la ventana está completa. La barra global va en dos renglones
-  —el problema con la línea que dice qué resuelve, la perilla, la semilla con su
-  dado, la base en notación compacta y el dispositivo con su tope— y el logo
-  tiene su sitio reservado a la derecha de la fila de módulos, vacío hasta que
-  exista `recursos/logo_tallernn.png`. El panel 3 es el de los controles: el
-  botón principal con su segundo Reiniciar, una casilla por valor con su cuadro
-  de color, su pérdida y su marca, y las dos líneas de lo que varía y lo que
-  queda fijo. El panel 4 lleva los contadores, la mejor red, la tabla por red y
-  la zona de avisos. El panel 2 dibuja las curvas de todas las redes con la
-  seleccionada más gruesa y la del cursor aún más, y la época va de número
-  grande entre sus dos gráficas. Una red se selecciona con un clic en su mapa,
-  en su curva o en el cuadro de su casilla, y se resalta en los cuatro paneles.
-  La fila de abajo se lleva solo el alto que su contenido pide y el resto va a
-  los paneles 1 y 2 (D114). Último commit: el de §A.3, en la punta de `main`.
-- Lo siguiente: el recorrido de Miguel por la suma con el módulo Celda, con T
-  pequeña y grande, que es lo que cierra el hito A. Después la Etapa B: los
-  módulos Unidades, Inicialización y Activación, cada uno con su paleta y sus
-  valores, en la suma.
+- Dónde estamos: el hito A está cerrado. En la suma y con el módulo Celda
+  entrenan a la vez la RNN simple, la GRU y la LSTM, y los cuatro paneles están
+  completos: los mapas de las tres redes con la señal de error y las cuatro
+  vistas de la seleccionada en el panel 1, las curvas con el número de la época
+  en el panel 2, los controles con sus casillas en el panel 3 y los contadores
+  con la tabla de seis columnas en el panel 4. Una red se selecciona con un clic
+  en su mapa, en su curva o en el cuadro de su casilla, y se resalta en los
+  cuatro paneles: marco grueso en su mapa, curva más gruesa, y marca y plena
+  opacidad en su casilla y en su fila de la tabla (D121). El logo está en su
+  sitio. Último commit: el del cierre del hito A, en la punta de `main`.
+- Lo siguiente: la Etapa B, los módulos Unidades, Inicialización y Activación en
+  la suma, cada uno con su tabla de valores, su paleta y su línea de qué varía.
+  Al entrar el primero con cuatro valores se verá en pantalla lo que hoy solo
+  está medido: con cuatro redes los mapas del panel 1 quedan en cinco píxeles de
+  alto con la ventana en su tamaño mínimo.
 - Abierto: en la ventana mínima los mapas del panel 1 quedan en doce píxeles de
   alto con las tres redes de Celda y en cinco con cuatro redes, con 61 épocas
   dentro; el reparto se ajusta con `config.ALTO_FILA_INFERIOR` y
-  `config.PROP_MAPAS_Y_SENAL`. Tres cosas entran como prueba y se juzgan en
-  pantalla: las líneas que dicen qué resuelve el problema y qué varía el módulo
-  (D111), las tiras de lo que queda bajo el piso de la señal de error (D112) y
-  el número grande de la época (D113). El archivo del logo no existe todavía. El
-  resalte del cursor es solo del panel de curvas (D118). No hay ninguna corrida
-  completa de 60 épocas con la ventana abierta vista por Claude Code. El hilo
-  visual no admite la RNN de dos capas: `sonda.reconstruir` no acepta su copia
-  de pesos. Las épocas de los otros tres problemas y los valores de sus perillas
-  siguen provisionales en `config.py`. El tiempo por época de una RNN tanh con
-  T=200 no es constante a lo largo del entrenamiento, así que las proyecciones
-  de `experimentos/costo_enjambre.py` hechas con la mediana de seis épocas son
-  un techo donde no hay corrida completa. A eso se suma que esta máquina es un
+  `config.PROP_MAPAS_Y_SENAL`. El resalte del cursor es solo del panel de curvas
+  (D118). No hay ninguna corrida completa de 60 épocas con la ventana abierta
+  vista por Claude Code; las de Miguel sí. El hilo visual no admite la RNN de
+  dos capas: `sonda.reconstruir` no acepta su copia de pesos. Las épocas de los
+  otros tres problemas y los valores de sus perillas siguen provisionales en
+  `config.py`. El tiempo por época de una RNN tanh con T=200 no es constante a
+  lo largo del entrenamiento, así que las proyecciones de
+  `experimentos/costo_enjambre.py` hechas con la mediana de seis épocas son un
+  techo donde no hay corrida completa. A eso se suma que esta máquina es un
   escritorio y el tiempo por época de la misma red varía casi al doble entre dos
   corridas según lo que tenga abierto el navegador: por eso el punto 4 mide su
   propia base en la misma corrida (D101). Con la base medida a la vez, el hilo

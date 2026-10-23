@@ -817,3 +817,36 @@ poda.
   fotograma: nueve o diez milisegundos de los dieciséis que hay a sesenta
   fotogramas por segundo, medido por Claude Code cronometrando cada paso del
   fotograma. La selección se repinta una vez y dura hasta el clic siguiente.
+
+## Cierre del hito A — el panel 4 y el resalte de la seleccionada
+
+- **D119** — Las tres pruebas de §A.3 se quedan: la línea que dice qué resuelve
+  el problema junto a su selector y la que dice qué varía el módulo en el panel
+  de controles (D111), las tiras de lo que queda bajo el piso de la señal de
+  error (D112) y el número grande de la época en el panel de curvas (D113).
+  Miguel las juzgó en su recorrido de la suma con T=10 y T=200.
+- **D120** — La tabla del panel del resumen lleva las seis columnas de §8.6. Le
+  faltaban dos, el tamaño de lo que pasa de un paso al siguiente y el factor por
+  paso, y no por una decisión: ninguna línea de este archivo las quitaba, y §2
+  las pide como las consecuencias del valor de cada red que el alumno tiene que
+  ver (regla 3, D87). El tamaño es el que hace ver que con las mismas 64
+  unidades la LSTM arrastra 128 números y las otras dos 64, y en el módulo
+  Unidades será lo que iguale la RNN de 128 con la LSTM de 64 (spec §4.2). El
+  conteo de parámetros pierde la coma de los miles para que las seis columnas
+  quepan en el ancho del panel con la ventana en su tamaño mínimo: son 61
+  caracteres de los 62 que caben.
+- **D121** — La red seleccionada se resalta en los paneles 3 y 4 con una marca
+  de dos caracteres delante de su fila —la comilla angular, que está en el
+  latín-1 que la fuente cubre— y con su fila a plena opacidad mientras las demás
+  van al 130 de 255. Por opacidad y no por tono, porque el tono ya está ocupado:
+  es lo que ata cada fila a la curva y al mapa de su red (spec §8.7). La marca
+  mide lo mismo que su hueco, así que las columnas no se mueven al cambiar de
+  red. El borde del cuadro de color de la casilla, que era el único resalte del
+  panel 3, se queda: no estorba, pero solo se nota si se busca.
+- **D122** — Qué fila de la sonda le toca a cada red lo decide
+  `ui._sondas_de_la_epoca` y solo ahí: la de la época más avanzada que esa red
+  tenga, que en una red divergida no es la del enjambre (D12, D78). Lo necesitan
+  la gráfica de la señal de error, que dibuja esas filas, y la tabla del panel
+  4, que escribe el factor por paso que sale de ellas; con la regla escrita dos
+  veces, una red divergida acabaría con una época en la leyenda y otra en la
+  tabla en cuanto una de las dos copias se tocara.
