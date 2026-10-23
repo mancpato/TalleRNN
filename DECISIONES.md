@@ -850,3 +850,43 @@ poda.
   4, que escribe el factor por paso que sale de ellas; con la regla escrita dos
   veces, una red divergida acabaría con una época en la leyenda y otra en la
   tabla en cuanto una de las dos copias se tocara.
+
+## Etapa B, §B.1 — el módulo Unidades y la banda de arriba
+
+- **D123** — El dispositivo se escribe en la barra global solo como "GPU" o
+  "CPU", sin marca, sin modelo y sin el tope de redes. Se aparta de §8.2 de la
+  especificación, que pedía las tres cosas. La marca y el modelo no cambian nada
+  de lo que el alumno hace, y el tope solo importa en el momento en que marca una
+  casilla de más, que es cuando el aviso se lo dice con su número; el tope sigue
+  donde estaba, en el motor (`config.tope_enjambre`) y en los avisos de las
+  casillas. Ese renglón es el que tiene que ceder sitio para que la línea de qué
+  resuelve el problema y el dispositivo quepan con un logo a la derecha.
+- **D124** — El logo va en la esquina de arriba a la derecha de la barra global,
+  con el alto que los dos renglones de la barra permiten, y se esconde cuando la
+  ventana se angosta, como en TalleCNN (D105 de allí). Se aparta de §8.2 de la
+  especificación, que lo ponía a la derecha de la fila de los botones de módulo;
+  esa fila la necesita ahora la línea que dice qué varía el módulo (D125). El
+  logo del proyecto es seis veces y media más ancho que alto, así que el alto se
+  paga en ancho: con 48 píxeles de alto mide 308 y hace falta una ventana de
+  unos 1 390 píxeles para que quepa detrás de la notación compacta de la base.
+  Con la ventana en su tamaño de arranque, 1 280, no se ve; lo que lo cambia es
+  `config.ALTO_LOGO`.
+- **D125** — La línea que dice qué varía el módulo va en la fila de los botones
+  de módulo, a la derecha de los botones, y no en el panel de controles. Deja
+  sin efecto esa mitad de D111. Es una prueba, como lo era allí: así la línea
+  queda pegada a los botones que la cambian, y el panel de controles se queda
+  con la otra mitad del principio del enjambre, la línea de lo que es igual en
+  todas las redes (spec §2, §8.5).
+- **D126** — `RNN_Spec.md` y `RNN_Plan.md` no se recortan al cerrar un hito, al
+  revés que la especificación anterior. Son documentos de arranque y las
+  decisiones citan sus secciones por número, así que borrarles la parte de un
+  hito dejaría esas citas apuntando a nada.
+- **D127** — La leyenda de las redes del panel de curvas se reparte en los
+  renglones que haga falta, y cada renglón de más le quita a la gráfica de la
+  pérdida el alto de un renglón. Antes era siempre un renglón y lo que no cabía
+  se dibujaba fuera de la lista y no se veía: con las cuatro redes de Unidades
+  en la ventana mínima pide 464 píxeles y el panel deja 360, así que faltaban
+  dos redes; con las tres de Celda faltaba la LSTM. Una leyenda a la que le
+  faltan redes dice que hay dos curvas cuando hay cuatro, que es peor que una
+  gráfica más baja. Es la misma forma que ya tiene la leyenda de la señal de
+  error del panel 1, una red por renglón (D110).

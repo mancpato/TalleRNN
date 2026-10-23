@@ -13,11 +13,12 @@ los estados intermedios es exactamente cero (spec §6.1). De ahí que
 `recurrente`, `salida` e `incrustacion` sean atributos públicos y que haya un
 método para ejecutar un solo paso.
 
-Tamaños. Todas las celdas llevan las unidades de la base, `config.UNIDADES_BASE`
-(D87). El número de parámetros es distinto en las tres y es consecuencia de la
-celda: se muestra en el panel de resumen, pero no cuenta como segunda
-diferencia, y la objeción de que una celda gana por tener más parámetros la
-responde el módulo Unidades (spec §4.1). El conteo exacto lo comprueba
+Tamaños. En el módulo Celda las tres celdas llevan las unidades de la base,
+`config.UNIDADES_BASE` (D87). El número de parámetros es distinto en las tres y
+es consecuencia de la celda: se muestra en el panel de resumen, pero no cuenta
+como segunda diferencia, y la objeción de que una celda gana por tener más
+parámetros la responde el módulo Unidades (spec §4.1), que construye la misma
+RNN simple con 16, 32, 64 y 128 unidades. El conteo exacto lo comprueba
 `experimentos/verificar_modelos.py`.
 
 Inicialización. Las tres celdas se inician como las construye PyTorch (spec
@@ -125,16 +126,23 @@ class RedRecurrente(nn.Module):
         return self.salida(secuencia[:, -1, :]).squeeze(-1)
 
 
-def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0) -> RedRecurrente:
+def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0,
+              unidades: int = None) -> RedRecurrente:
     """Arma la red de un problema con los tamaños de `config`.
 
     El tamaño del vocabulario se pasa desde fuera y no vive en `config`: lo fija
     el corpus, y `datos.cargar_texto` lo mide al leerlo. Así el conteo de
-    parámetros del texto no puede discrepar del vocabulario real."""
+    parámetros del texto no puede discrepar del vocabulario real.
+
+    `unidades` sin dar son las de la base, `config.UNIDADES_BASE`, que es lo que
+    llevan las redes de todos los módulos menos el de Unidades: ahí el número de
+    unidades es precisamente lo que varía de una red a otra (spec §4.2), y quien
+    lo sabe es la tabla de ese módulo en `enjambre.py`."""
     if problema not in config.PERILLAS:
         raise ValueError(f"problema desconocido: {problema!r}")
 
-    unidades = config.UNIDADES_BASE
+    if unidades is None:
+        unidades = config.UNIDADES_BASE
     todos_los_pasos = problema in config.PROBLEMAS_TODOS_LOS_PASOS
 
     if problema == "texto":

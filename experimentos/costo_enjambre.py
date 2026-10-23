@@ -285,8 +285,9 @@ def punto2(crudo: dict) -> None:
             entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema,
                                                     PROBLEMA)
             copia = entrenamiento.copiar_pesos(red)
-            entrada_red = visualizador.EntradaRed(0, nombre, tipo, copia, 1,
-                                                  copia_cero=copia)
+            entrada_red = visualizador.EntradaRed(
+                0, nombre, tipo, copia, red.unidades, epoca=1,
+                copia_cero=copia)
             peticion = visualizador.PeticionVisual(
                 epoca=1, problema=PROBLEMA, redes=(entrada_red,),
                 detalle=entrada_red, entrada=entrada, objetivo=objetivo,
@@ -358,7 +359,8 @@ def punto3(crudo: dict) -> None:
             peticion = visualizador.PeticionMatriz(
                 epoca=1, muestra=0, seleccionada=0, problema=PROBLEMA,
                 red=visualizador.EntradaRed(
-                    0, nombre, tipo, entrenamiento.copiar_pesos(red), 1),
+                    0, nombre, tipo, entrenamiento.copiar_pesos(red),
+                    red.unidades, epoca=1),
                 entrada=entrada[0],
                 canales=memoria.canales_del_problema(PROBLEMA))
             with tamanio_de_red(tipo, unidades):
@@ -432,7 +434,8 @@ def _base_del_caso(dispositivo: str, perilla: int, epocas: int) -> dict:
                  for n, v in entrenamiento.copiar_pesos(red).items()}
         entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema, PROBLEMA)
         entrada_red = visualizador.EntradaRed(
-            0, "base", modelos.TIPO_LSTM, copia, 1, copia_cero=copia)
+            0, "base", modelos.TIPO_LSTM, copia, red.unidades, epoca=1,
+            copia_cero=copia)
         peticion = visualizador.PeticionVisual(
             epoca=1, problema=PROBLEMA, redes=(entrada_red,),
             detalle=entrada_red,

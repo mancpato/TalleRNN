@@ -131,6 +131,7 @@ class EntradaRed(NamedTuple):
     etiqueta:   str     # cómo se llama la red en pantalla
     tipo:       str     # tipo de celda, para reconstruirla
     copia:      dict
+    unidades:   int     # el tamaño de su capa recurrente, para reconstruirla
     epoca:      int = 0
     copia_cero: Optional[dict] = None
 
@@ -285,7 +286,7 @@ def calcular_matrices(peticion: PeticionMatriz) -> PaqueteMatriz:
     marcas = tuple(memoria.marcas_de(peticion.entrada))
     try:
         red = sonda.reconstruir(peticion.problema, entrada.tipo, entrada.copia,
-                                peticion.tamanio_vocabulario)
+                                peticion.tamanio_vocabulario, entrada.unidades)
         x = red.entrada_recurrente(peticion.entrada.unsqueeze(0))[0]
         matrices = {}
         for cual in memoria.estados_de_una_red(red):
@@ -393,7 +394,7 @@ def _reconstruir_en_la_cpu(peticion: PeticionVisual, entrada: EntradaRed):
     con pesos de la GPU, la sonda se calcularía allí y la constante de arriba
     quedaría mintiendo sin que nada avise."""
     red = sonda.reconstruir(peticion.problema, entrada.tipo, entrada.copia,
-                            peticion.tamanio_vocabulario)
+                            peticion.tamanio_vocabulario, entrada.unidades)
     dispositivo = next(red.parameters()).device.type
     if dispositivo != DISPOSITIVO_VISUAL:
         raise RuntimeError(

@@ -198,6 +198,7 @@ def verificar_lo_que_llega_a_la_pantalla() -> bool:
             indice=estado.indice, etiqueta=estado.etiqueta,
             tipo=estado.red.tipo,
             copia={n: t.to("cpu") for n, t in estado.copias[EPOCAS].items()},
+            unidades=estado.red.unidades,
             epoca=EPOCAS,
             copia_cero={n: t.to("cpu")
                         for n, t in estado.copias[0].items()})

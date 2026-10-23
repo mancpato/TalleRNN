@@ -125,10 +125,12 @@ def tope_enjambre(dispositivo: str) -> int:
 
 # ── Entrenamiento ────────────────────────────────────────────────────────────
 # Los módulos. Cada uno es un hiperparámetro de la base, y las redes del
-# enjambre difieren solo en su valor (spec §4). En esta etapa existe Celda;
-# Unidades, Inicialización y Activación entran después, y Capas al final.
+# enjambre difieren solo en su valor (spec §4). Están Celda y Unidades, en el
+# orden de la tabla de §4; Inicialización y Activación entran después, y Capas
+# al final. La tabla de valores de cada uno vive en `enjambre.py`.
 MODULO_CELDA = "celda"
-MODULOS = (MODULO_CELDA,)
+MODULO_UNIDADES = "unidades"
+MODULOS = (MODULO_CELDA, MODULO_UNIDADES)
 
 # El orden de los lotes es una permutación nueva en cada época, compartida por
 # todas las redes del enjambre (spec §9.1). El tamaño del lote está dentro del
@@ -242,17 +244,40 @@ ANCHO_MIN, ALTO_MIN = 1100, 720
 BARRA_H = 60            # alto de la barra global
 ALTO_MODULOS = 26       # alto de la fila de módulos y de los botones
 
-# El logo, a la derecha de la fila de módulos (spec §8.2). Se carga del archivo
-# y se escala a este alto guardando la proporción, como el de TalleCNN; el alto
-# es el de los botones de la fila, para que no la haga más alta.
+# El logo, en la esquina de arriba a la derecha de la barra global. Se carga
+# del archivo y se escala a este alto guardando la proporción, como el de
+# TalleCNN.
 #
-# Mientras el archivo no exista, su sitio se reserva con este ancho y queda
-# vacío. El ancho reservado es el de un logo de proporción dos y media a uno, y
-# se usa solo para eso: cuando el archivo esté, el ancho sale de la imagen.
-ALTO_LOGO = ALTO_MODULOS - 4
-ANCHO_HUECO_LOGO = int(ALTO_LOGO * 2.5)
+# Dónde está y por qué no está donde lo ponía §8.2 de la especificación. Estaba
+# a la derecha de la fila de los botones de módulo, y esa fila la necesita
+# ahora la línea que dice qué varía el módulo. En la barra global, que mide dos
+# renglones, cabe más alto que en la fila de botones, que mide uno.
+#
+# Cuánto alto, y cuánto se deja por arriba y por abajo. El alto de la barra
+# menos seis píxeles a cada lado; de esos seis, cuatro los pone sola la ventana
+# hija de la barra con su relleno y los otros dos el espaciador que centra el
+# logo, que es lo que vale `MARGEN_LOGO_BARRA` menos ese relleno. Con 52 de alto
+# el logo se salía por abajo del borde de la barra, mirado en pantalla.
+#
+# El logo del proyecto es muy apaisado —681 por 106, seis veces y media más
+# ancho que alto—, así que el alto se paga en ancho: a este alto mide 308
+# píxeles y con el módulo Celda hace falta una ventana de unos 1 390 píxeles
+# para que quepa detrás de la notación compacta de la base, medido abriendo el
+# programa. Con la mínima, 1 100, y con la de arranque, 1 280, no se ve. Cuando
+# no cabe se esconde, como en TalleCNN (D105 de allí): un logo partido por el
+# borde parece un fallo de dibujo, y el nombre de la herramienta sigue en el
+# título de la ventana.
+#
+# Mientras el archivo no exista no se dibuja nada y no se le reserva sitio: ese
+# sitio se lo quitaría a la notación compacta de la base, que sí se lee.
+MARGEN_LOGO_BARRA = 6
+RELLENO_BARRA = 4           # el que Dear PyGui mete dentro de la ventana hija
+ALTO_LOGO = BARRA_H - 2 * MARGEN_LOGO_BARRA
+# Lo que se deja entre el logo y lo que va a su izquierda, que es la notación
+# compacta de la base en el primer renglón y el dispositivo en el segundo.
+SEPARACION_LOGO = 20
 # Lo que se deja entre el borde derecho de la ventana y lo que va pegado a él:
-# el logo de la fila de módulos y los textos de la derecha de la barra global.
+# el logo y los textos de la derecha de la barra global.
 MARGEN_DER_BANDA = 16
 # Lo menos que mide un espaciador de los que empujan algo a la derecha. Cuando
 # no cabe lo que lleva detrás, el espaciador se queda en esto y el texto se pega
@@ -307,11 +332,15 @@ TEXTO_PROBLEMA = {
              "los dos números marcados."),
 }
 
-# Qué varía cada módulo, en una línea, en el panel de controles. Misma prueba
-# que la del problema.
+# Qué varía cada módulo, en una línea, a la derecha de los botones de módulo.
+# Misma prueba que la del problema. Estaba en el panel de controles (D111) y
+# subió a la fila de los botones al quedar ésta libre con la marcha del logo:
+# así la línea queda pegada al botón que la cambia.
 TEXTO_MODULO = {
     MODULO_CELDA: ("Celda: las redes difieren solo en el tipo de celda "
                    "recurrente."),
+    MODULO_UNIDADES: ("Unidades: las redes difieren solo en el número de "
+                      "unidades de la RNN simple."),
 }
 
 # ── Interfaz: paleta ────────────────────────────────────────────────────────
@@ -359,7 +388,7 @@ NOMBRE_PERILLA = {"suma": "T", "parentesis": "L", "manchas": "W", "texto": "T"}
 # que el alumno tiene que ver antes de subir la perilla.
 PERILLA_DEFECTO = {"suma": 10, "parentesis": 20, "manchas": 12, "texto": 25}
 
-ETIQUETAS_MODULO = {MODULO_CELDA: "Celda"}
+ETIQUETAS_MODULO = {MODULO_CELDA: "Celda", MODULO_UNIDADES: "Unidades"}
 MODULO_DEFECTO = MODULO_CELDA
 
 # Cómo se nombra el hiperparámetro de cada módulo dentro de la notación compacta
@@ -367,7 +396,7 @@ MODULO_DEFECTO = MODULO_CELDA
 # LSTM". En los módulos que varían un número es su símbolo, como la H de las
 # unidades en el ejemplo de §8.2 de la especificación; en los de categorías, la
 # palabra.
-SIMBOLO_MODULO = {MODULO_CELDA: "celda"}
+SIMBOLO_MODULO = {MODULO_CELDA: "celda", MODULO_UNIDADES: "H"}
 
 SEMILLA_DEFECTO = 42
 SEMILLA_MIN = 0
@@ -398,7 +427,15 @@ SEPARACION_GRAFICAS_PANEL2 = 22   # píxeles entre las dos, para el eje de arrib
 # ("1.23e-3" en la escala logarítmica).
 MARGEN_IZQ_PANEL2 = 62
 MARGEN_DER_PANEL2 = 12
-MARGEN_SUP_PANEL2 = 48          # el título, las redes y una fila por recta
+# El alto de la banda de encima de la gráfica de la pérdida con una sola fila de
+# leyenda: el título con los nombres de las redes y una fila por recta de
+# referencia. Cada fila de leyenda de más le suma el alto de un renglón, y eso lo
+# cuenta `visual.dos_areas`.
+MARGEN_SUP_PANEL2 = 48
+# Lo que el título "pérdida de prueba" reserva a la izquierda de la fila de la
+# leyenda de las redes. La leyenda va pegada a la derecha y no empieza antes de
+# aquí, para que no se meta debajo del título.
+ANCHO_TITULO_PANEL2 = 150
 MARGEN_SUP_GRAFICA_BAJA = 32    # dos filas: el título y el rótulo del umbral
 MARGEN_INF_PANEL2 = 20
 
@@ -477,6 +514,21 @@ PALETA_CELDA = (
     COLOR_BASE,                            # RNN simple, la base
     (232, 131, 42, 255),                   # GRU, naranja #E8832A
     (123, 94, 167, 255),                   # LSTM, violeta #7B5EA7
+)
+
+# Unidades es un módulo de valores en orden, así que su paleta es un degradado
+# y no cuatro colores distintos: el orden del color dice el orden del valor, y
+# con cuatro curvas en la misma gráfica eso es lo que deja leer de un vistazo
+# cuál es la de más unidades. Es el degradado de Filtros de TalleCNN (§11.2 de
+# allí), que también va de menos a más con cuatro valores y el azul de la base
+# en el tercero: dos azules cada vez más saturados, el azul de la base y el
+# verde oscuro del extremo. El de 64 es el azul #378ADD porque es la base, y la
+# base lleva ese azul en todos los módulos (spec §8.7).
+PALETA_UNIDADES = (
+    (181, 212, 244, 255),                  # 16, azul claro #B5D4F4
+    (133, 183, 235, 255),                  # 32, azul medio #85B7EB
+    COLOR_BASE,                            # 64, la base
+    (59, 109, 17, 255),                    # 128, verde oscuro #3B6D11
 )
 
 GROSOR_CURVA = 2.0

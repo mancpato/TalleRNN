@@ -11,7 +11,9 @@ de `config.UNIDADES_BASE` y una capa, con los pesos que PyTorch da por omisión�
 que es la misma en todos los módulos, y cada red del enjambre es una copia de
 esa base hecha con la semilla a la que se le cambia solo lo que su valor cambia
 (D85). Lo que el valor no toca empieza igual en todas: en el módulo Celda, la
-capa de salida, y en el texto también la incrustación (D88).
+capa de salida, y en el texto también la incrustación (D88). Cuando el valor
+cambia el tamaño de una capa, como en el módulo Unidades, esa capa no se puede
+copiar y nace de la semilla; de eso se ocupa `_cargar_lo_que_no_cambia`.
 
 Por qué las reglas de las casillas viven aquí y no en la interfaz. Son las de
 TalleCNN (D158 a D163 de allí): mínimo dos redes, porque con una no hay nada que
@@ -48,11 +50,27 @@ class Valor:
 
     `clave` es cómo se nombra por dentro, `etiqueta` cómo se rotula en pantalla
     y `color` el que esa red conserva en todos los paneles. `tipo` es el tipo de
-    celda con que se construye su red."""
+    celda y `unidades` el tamaño de la capa recurrente con que se construye su
+    red.
+
+    `compacto` es cómo se escribe el valor en la notación compacta de la barra
+    global, donde los valores del módulo van uno detrás de otro detrás del
+    nombre del hiperparámetro: "H = 16, 32, 64, 128" (spec §8.2). Es más corto
+    que la etiqueta cuando la etiqueta repite ahí lo que el nombre del
+    hiperparámetro ya dice; con las cuatro etiquetas enteras, esa línea se salía
+    del borde derecho de la ventana en su tamaño mínimo.
+
+    Los dos últimos describen la red entera y no solo lo que el módulo varía, y
+    eso es deliberado: así la tabla de cualquier módulo dice con qué se
+    construye cada una de sus redes sin que haya que saber qué módulo es. En
+    Celda las tres filas llevan las unidades de la base y en Unidades las cuatro
+    llevan la RNN simple; lo que varía es lo que cambia de una fila a otra."""
     clave:    str
     etiqueta: str
+    compacto: str
     color:    tuple
     tipo:     str
+    unidades: int
 
 
 # ── Las tablas de los módulos ────────────────────────────────────────────────
@@ -62,16 +80,31 @@ class Valor:
 
 _VALORES = {
     config.MODULO_CELDA: (
-        Valor("rnn",  "RNN simple", config.PALETA_CELDA[0], modelos.TIPO_RNN),
-        Valor("gru",  "GRU",        config.PALETA_CELDA[1], modelos.TIPO_GRU),
-        Valor("lstm", "LSTM",       config.PALETA_CELDA[2], modelos.TIPO_LSTM),
+        Valor("rnn",  "RNN simple", "RNN simple", config.PALETA_CELDA[0],
+              modelos.TIPO_RNN, config.UNIDADES_BASE),
+        Valor("gru",  "GRU",        "GRU",        config.PALETA_CELDA[1],
+              modelos.TIPO_GRU, config.UNIDADES_BASE),
+        Valor("lstm", "LSTM",       "LSTM",       config.PALETA_CELDA[2],
+              modelos.TIPO_LSTM, config.UNIDADES_BASE),
+    ),
+    # Unidades: la misma RNN simple con tanh de la base, con 16, 32, 64 y 128
+    # unidades (spec §4.2). La etiqueta dice el número y la palabra, que es lo
+    # que distingue una red de otra en los paneles —"RNN simple" no lo diría,
+    # porque las cuatro lo son—, y en la notación compacta va solo el número,
+    # porque ahí la palabra ya está en la H que los encabeza.
+    config.MODULO_UNIDADES: tuple(
+        Valor(f"h{h}", f"{h} unidades", str(h), config.PALETA_UNIDADES[i],
+              modelos.TIPO_RNN, h)
+        for i, h in enumerate((16, 32, 64, 128))
     ),
 }
 
 # Cuál de los valores de cada módulo es el de la base, por su posición en la
-# tabla. En Celda es la RNN simple, que es la base entera (spec §3.1).
+# tabla. En Celda es la RNN simple, que es la base entera (spec §3.1); en
+# Unidades, la de 64, que son las unidades de la base.
 _VARIANTE_BASE = {
     config.MODULO_CELDA: 0,
+    config.MODULO_UNIDADES: 2,
 }
 
 
@@ -190,6 +223,12 @@ def pesos_de_la_base(problema: str, semilla: int,
     return _copiar(base)
 
 
+def es_la_base(modulo: str, variante: int) -> bool:
+    """Si ese valor es el de la base del módulo. Es lo que decide que su red se
+    cargue entera de la base en lugar de copiarle solo una parte."""
+    return variante == variante_base(modulo)
+
+
 def construir_red(problema: str, modulo: str, variante: int, semilla: int,
                   pesos_base: dict,
                   tamanio_vocabulario: int = 0) -> modelos.RedRecurrente:
@@ -202,15 +241,16 @@ def construir_red(problema: str, modulo: str, variante: int, semilla: int,
     cambiaría los pesos iniciales de la LSTM y el alumno vería moverse una red
     que no tocó.
 
-    Qué se copia de la base, en el módulo Celda. El valor es el tipo de celda,
-    así que lo que cambia es la capa recurrente y lo que no cambia es la capa de
-    salida —y la incrustación, en el texto—: esas se cargan de la base (D88).
-    Con el valor de la base, la red entera se carga de la base, así que es la
-    base bit a bit."""
+    Qué se copia de la base. El valor de la base se carga entero de la base, así
+    que es la base bit a bit; en el módulo Unidades eso hace que la red de 64
+    sea la misma red que la RNN simple del módulo Celda. Los demás valores
+    copian de la base lo que su valor no toca, que es lo que
+    `_cargar_lo_que_no_cambia` decide (D85, D88)."""
     valor = valores(modulo)[variante]
     torch.manual_seed(semilla)
-    red = modelos.construir(problema, valor.tipo, tamanio_vocabulario)
-    if valor.tipo == modelos.TIPO_RNN:
+    red = modelos.construir(problema, valor.tipo, tamanio_vocabulario,
+                            unidades=valor.unidades)
+    if es_la_base(modulo, variante):
         red.load_state_dict(pesos_base)
         return red
     _cargar_lo_que_no_cambia(red, pesos_base)
@@ -220,24 +260,39 @@ def construir_red(problema: str, modulo: str, variante: int, semilla: int,
 def _cargar_lo_que_no_cambia(red: modelos.RedRecurrente,
                              pesos_base: dict) -> None:
     """Carga en la red los pesos de la base que su valor no toca: la capa de
-    salida y, cuando existe, la incrustación.
+    salida y, cuando existe, la incrustación, y solo si tienen la misma forma
+    que en la base.
 
     Los nombres se filtran por el prefijo del submódulo, que es como
     `state_dict` los escribe: `salida.weight`, `incrustacion.weight`. La capa
     recurrente no se toca, porque es lo que el tipo de celda cambia y sus pesos
-    ni siquiera tienen la misma forma en las tres celdas."""
+    ni siquiera tienen la misma forma en las tres celdas.
+
+    Por qué además se comparan las formas, que es lo que trae el módulo
+    Unidades. En Celda la capa de salida tiene la misma forma en las tres redes
+    —las tres llevan las unidades de la base—, así que copiarla es lo que hace
+    que la diferencia entre ellas sea la celda y nada más (D88). En Unidades no:
+    la capa de salida lee el estado, así que con otro número de unidades cambia
+    de forma y no hay nada que copiar. Esa red nace entera de la semilla, que es
+    lo más cerca de la base que se puede estar cuando la forma no coincide (spec
+    §4.2); la semilla es la misma, así que la corrida se repite.
+
+    Una forma que no coincide se salta en silencio y una pieza que falta en la
+    base es un error: lo primero es el caso normal de un módulo que cambia el
+    tamaño, y lo segundo quiere decir que la base no es la red que se cree."""
     prefijos = ["salida."]
     if red.incrustacion is not None:
         prefijos.append("incrustacion.")
-    recortado = {nombre: tensor for nombre, tensor in pesos_base.items()
-                 if any(nombre.startswith(p) for p in prefijos)}
-    faltan = [nombre for nombre in red.state_dict()
-              if any(nombre.startswith(p) for p in prefijos)
-              and nombre not in recortado]
+    destino = red.state_dict()
+    esperados = [nombre for nombre in destino
+                 if any(nombre.startswith(p) for p in prefijos)]
+    faltan = [nombre for nombre in esperados if nombre not in pesos_base]
     if faltan:
         raise RuntimeError(
             f"la base no trae los pesos que esta red debe copiar de ella: "
             f"faltan {faltan}")
+    recortado = {nombre: pesos_base[nombre] for nombre in esperados
+                 if pesos_base[nombre].shape == destino[nombre].shape}
     red.load_state_dict(recortado, strict=False)
 
 

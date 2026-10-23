@@ -238,12 +238,21 @@ def _normas(crudos) -> torch.Tensor:
 
 
 def reconstruir(problema: str, tipo: str, copia: dict,
-                tamanio_vocabulario: int = 0) -> modelos.RedRecurrente:
+                tamanio_vocabulario: int = 0,
+                unidades: int = None) -> modelos.RedRecurrente:
     """Arma una red del problema y le carga una copia de los pesos.
 
     Es lo que el hilo visual hace en cada época: recibe la copia que el hilo de
     entrenamiento mandó y reconstruye cada red con ella, sin tocar las que
     siguen entrenando.
+
+    `tipo` y `unidades` son la forma de la red que esos pesos esperan, y tienen
+    que llegar desde fuera: la copia es un diccionario de tensores y no dice de
+    qué red salió. Sin `unidades` se arma la red con las de la base, que es lo
+    que llevan todas menos las del módulo Unidades (spec §4.2). Si no coinciden
+    con las de la copia, `load_state_dict` lo dice y la sonda de esa red queda
+    sin calcular con el motivo escrito, que es lo que hoy pasa con la RNN de dos
+    capas.
 
     La red queda en modo de entrenamiento y no de evaluación, aunque la sonda no
     entrene. No es un descuido: en la GPU, cuDNN se niega a retropropagar una
@@ -251,7 +260,7 @@ def reconstruir(problema: str, tipo: str, copia: dict,
     be called in training mode"— y la sonda necesita precisamente eso. En estas
     redes los dos modos calculan lo mismo, porque no llevan normalización por
     lotes ni apagado de unidades, así que el modo no cambia ningún número."""
-    red = modelos.construir(problema, tipo, tamanio_vocabulario)
+    red = modelos.construir(problema, tipo, tamanio_vocabulario, unidades)
     # La red se mueve adonde esté la copia: `load_state_dict` copia los valores
     # pero conserva el dispositivo del destino, así que una red en la CPU con
     # pesos venidos de la GPU fallaría al ejecutarse.
@@ -278,6 +287,7 @@ def sondear_enjambre(enj, indice_copia: int = -1) -> list:
             resultado.append(None)
             continue
         red = reconstruir(enj.problema, estado.red.tipo,
-                          estado.copias[indice_copia], vocabulario)
+                          estado.copias[indice_copia], vocabulario,
+                          estado.red.unidades)
         resultado.append(calcular(red, entrada, objetivo, enj.problema))
     return resultado

@@ -1,17 +1,19 @@
 """
 experimentos/verificar_modelos.py — TalleRNN
 Arnés de los modelos: comprueba que las tres celdas tienen el número de
-parámetros que su forma obliga, que la LSTM nace como la construye PyTorch y no
-con el sesgo de su compuerta de olvido en uno, y que una RNN con ReLU de dos
-unidades resuelve la suma exactamente con los pesos que se derivan a mano.
+parámetros que su forma obliga, que las cuatro redes del módulo Unidades tienen
+los suyos y pasan al paso siguiente los números que les tocan, que la LSTM nace
+como la construye PyTorch y no con el sesgo de su compuerta de olvido en uno, y
+que una RNN con ReLU de dos unidades resuelve la suma exactamente con los pesos
+que se derivan a mano.
 
 Se corre desde la raíz del repositorio, con el entorno activado:
 
     PYTHONPATH=. python experimentos/verificar_modelos.py
 
-Las tres verificaciones son de fallo silencioso —un conteo equivocado, un sesgo
-que no es el que se cree o una red que calcula algo plausible pero falso corren
-limpio y no se ven en pantalla— y cada una lleva su control negativo:
+Las cuatro verificaciones son de fallo silencioso —un conteo equivocado, un
+sesgo que no es el que se cree o una red que calcula algo plausible pero falso
+corren limpio y no se ven en pantalla— y cada una lleva su control negativo:
 
 1. Los conteos. Son dos rutas independientes: `modelos.contar_parametros`
    recorre la red construida, y aquí se escribe la fórmula de la forma de cada
@@ -19,14 +21,20 @@ limpio y no se ven en pantalla— y cada una lleva su control negativo:
    control negativo es la misma red con una unidad más: tiene que dar un número
    distinto. Sin él, un `contar_parametros` que devolviera una constante pasaría
    la prueba.
-2. La LSTM recién construida. Lo que se comprueba es que el sesgo total de su
+2. Las cuatro redes del módulo Unidades, una fila cada una. Las mismas dos rutas
+   del punto 1, con los valores leídos de la tabla del módulo y no escritos aquí:
+   así una tabla que dejara de decir 16, 32, 64 y 128 no pasaría desapercibida.
+   Se comprueban además las unidades con que la red queda construida y cuántos
+   números pasa de un paso al siguiente, que es lo que en este módulo iguala la
+   RNN de 128 con la LSTM de 64 (spec §4.2). Mismo control negativo.
+3. La LSTM recién construida. Lo que se comprueba es que el sesgo total de su
    compuerta de olvido NO es uno en todas las unidades, porque desde la
    especificación 1.0 la LSTM va como PyTorch la construye: con 64 unidades el
    sesgo en uno no cambia lo que aprende en la suma, medido en
    `experimentos/celdas_suma.py`, y así la regla es la misma para las tres
    celdas. El control negativo es poner ese sesgo en uno a mano: entonces la
    prueba tiene que fallar, y si no fallara no distinguiría nada.
-3. La prueba funcional. El control negativo es el mismo cálculo con la matriz
+4. La prueba funcional. El control negativo es el mismo cálculo con la matriz
    recurrente igual a la identidad, que rompe la acumulación y tiene que fallar
    por un margen grande.
 """
@@ -41,6 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config
 import datos
+import enjambre as gen
 import modelos
 
 SEMILLA = 1234
@@ -125,7 +134,49 @@ def verificar_conteos(vocabulario: int) -> bool:
     return bien
 
 
-# ── 2. La LSTM recién construida ─────────────────────────────────────────────
+# ── 2. Las cuatro redes del módulo Unidades ──────────────────────────────────
+
+def verificar_unidades() -> bool:
+    """Una fila por red del módulo Unidades: sus parámetros, sus unidades y
+    cuántos números pasa de un paso al siguiente.
+
+    Los valores salen de la tabla del módulo y no están escritos aquí: lo que se
+    comprueba es la tabla con la que el programa construye el enjambre. La
+    fórmula del conteo sí está escrita aquí, en `_parametros_esperados`, y esa es
+    la segunda ruta.
+
+    El tamaño del paso de una RNN simple es su número de unidades, y eso también
+    se escribe aquí en lugar de preguntárselo a `modelos.tamanio_del_paso`: con
+    la cifra sacada de la misma función que se verifica, la prueba no
+    distinguiría nada."""
+    print("\nLas cuatro redes del módulo Unidades, en la suma")
+    bien = True
+    for valor in gen.valores(config.MODULO_UNIDADES):
+        torch.manual_seed(SEMILLA)
+        red = modelos.construir("suma", valor.tipo, unidades=valor.unidades)
+        esperado = _parametros_esperados("suma", valor.tipo, valor.unidades, 0)
+        bien &= _linea(
+            f"{valor.etiqueta}: {esperado} parámetros, pasa "
+            f"{valor.unidades} números",
+            (modelos.contar_parametros(red) == esperado
+             and red.unidades == valor.unidades
+             and modelos.tamanio_del_paso(red) == valor.unidades),
+            f"salieron {modelos.contar_parametros(red)} parámetros, "
+            f"{red.unidades} unidades y pasa "
+            f"{modelos.tamanio_del_paso(red)}")
+
+        # Control negativo: una unidad más tiene que cambiar el conteo.
+        otra = modelos.construir("suma", valor.tipo,
+                                 unidades=valor.unidades + 1)
+        bien &= _linea(
+            f"{valor.etiqueta}: control negativo, con "
+            f"{valor.unidades + 1} unidades no da {esperado}",
+            modelos.contar_parametros(otra) != esperado,
+            f"con una unidad más salen {modelos.contar_parametros(otra)}")
+    return bien
+
+
+# ── 3. La LSTM recién construida ─────────────────────────────────────────────
 
 def _sesgo_de_olvido(red: modelos.RedRecurrente) -> torch.Tensor:
     """El sesgo TOTAL de la compuerta de olvido, que es la suma de los dos que
@@ -183,7 +234,7 @@ def verificar_olvido() -> bool:
     return bien
 
 
-# ── 3. La solución exacta de la suma con dos unidades ReLU ───────────────────
+# ── 4. La solución exacta de la suma con dos unidades ReLU ───────────────────
 
 def _red_a_mano(recurrente_identidad: bool) -> modelos.RedRecurrente:
     """La red de dos unidades ReLU que resuelve la suma, con los pesos escritos
@@ -245,7 +296,7 @@ def verificar_funcional() -> bool:
 
 def main() -> int:
     print("=" * 72)
-    print("verificar_modelos.py — las tres celdas")
+    print("verificar_modelos.py — las celdas y los tamaños del enjambre")
     print("=" * 72)
 
     corpus = datos.cargar_texto(SEMILLA, config.PERILLAS["texto"][0])
@@ -254,6 +305,7 @@ def main() -> int:
           f"entra\nen el conteo del texto, no una constante escrita a mano.")
 
     bien = verificar_conteos(vocabulario)
+    bien &= verificar_unidades()
     bien &= verificar_olvido()
     bien &= verificar_funcional()
 

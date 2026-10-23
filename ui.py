@@ -49,12 +49,11 @@ _pintado = {}
 
 # El ancho de la ventana, que `al_redimensionar` deja aquí para quien necesita
 # empujar algo contra el borde derecho: los dos textos de la barra global y el
-# logo de la fila de módulos. Nace en cero porque esa función corre al construir
-# la ventana.
+# logo. Nace en cero porque esa función corre al construir la ventana.
 _ancho_ventana = 0
 
 # El ancho del logo ya escalado, o el del hueco que se le reserva mientras su
-# archivo no exista. Lo deja `construir_fila_modulos`.
+# archivo no exista. Lo deja `construir_barra_global`.
 _ancho_logo = 0
 
 
@@ -317,15 +316,23 @@ def construir_barra_global(ancho: int) -> None:
     """La barra global, en dos renglones dentro del alto que ya tenía: arriba el
     selector de problema, la perilla y la semilla con su dado, y a la derecha la
     base en notación compacta; abajo, la línea que dice qué resuelve el problema
-    y, a la derecha, el dispositivo con su tope (spec §8.2).
+    y, a la derecha, el dispositivo. Pegado al borde derecho y ocupando el alto
+    de los dos renglones, el logo (spec §8.2).
+
+    Dónde va el logo y qué lo mueve de sitio. Estaba a la derecha de la fila de
+    los botones de módulo, que es donde la especificación lo ponía; esa fila la
+    necesita ahora la línea que dice qué varía el módulo, y la esquina de arriba
+    a la derecha de esta barra queda libre para él. De paso cabe más alto, porque
+    aquí hay dos renglones y allí había uno. Cuando no cabe se esconde, en lugar
+    de salirse por el borde: lo decide `_ajustar_espaciadores_banda`.
 
     Por qué dos renglones. En uno, al angostar la ventana, lo último de la fila
     se salía del borde y desaparecía sin aviso: lo primero que se perdía era el
-    dispositivo con su tope, que es justo lo que el alumno no puede deducir de
-    nada de lo que ve. Con dos renglones sobra sitio en la ventana mínima:
-    medido, los controles acaban en el píxel 472 y la notación de la base mide
-    553, así que al primer renglón le quedan 59 píxeles libres, y al segundo,
-    que lleva la línea del problema y el dispositivo, 192.
+    dispositivo, que es justo lo que el alumno no puede deducir de nada de lo que
+    ve. Con dos renglones sobra sitio en la ventana mínima: medido, los controles
+    acaban en el píxel 472 y la notación de la base mide 553, así que al primer
+    renglón le quedan 59 píxeles libres, y al segundo, que lleva la línea del
+    problema y el dispositivo, 192.
 
     Se construye una vez y vive toda la sesión; ni esta barra ni la fila de
     módulos se rehacen nunca. El motivo es un fallo mudo: un control reconstruido
@@ -336,12 +343,14 @@ def construir_barra_global(ancho: int) -> None:
     Los valores de los controles son los reales, leídos del motor, y no valores
     de adorno. Hoy coincidirían con los de `config` y dejarían de coincidir en
     cuanto alguien cambie una constante por omisión."""
+    global _ancho_logo
+    textura, _ancho_logo = _cargar_logo()
     with dpg.child_window(tag=config.TAG_BARRA, width=ancho,
                           height=config.BARRA_H, border=True,
                           no_scrollbar=True):
         with dpg.group(horizontal=True):
             dpg.add_spacer(width=16)
-            with dpg.group():
+            with dpg.group(tag="grp_barra_izquierda"):
                 dpg.add_spacer(height=4)
                 with dpg.group(horizontal=True):
                     dpg.add_text("problema:", color=config.COLOR_ATENUADO)
@@ -384,30 +393,45 @@ def construir_barra_global(ancho: int) -> None:
                         orq.motor.problema, ""), tag="txt_que_problema",
                         color=config.COLOR_TEXTO)
                     dpg.add_spacer(width=24, tag="sp_dispositivo")
-                    # Qué dispositivo se está usando y cuántas redes caben en
-                    # él. El alumno tiene que poder saberlo sin mirar la
-                    # consola: en la GPU la corrida no se repite dígito a
-                    # dígito (D50).
+                    # En qué dispositivo se está calculando. El alumno tiene que
+                    # poder saberlo sin mirar la consola: en la GPU la corrida no
+                    # se repite dígito a dígito (D50).
                     dpg.add_text(orq.texto_dispositivo(),
                                  tag="txt_dispositivo",
                                  color=config.COLOR_ATENUADO)
+            # El logo, pegado al borde derecho y centrado en el alto de la
+            # barra. El espaciador que lo empuja y si cabe o no los decide
+            # `_ajustar_espaciadores_banda`; nace oculto para que no se vea
+            # fuera de sitio en el primer fotograma, antes de que esa función
+            # haya medido nada.
+            dpg.add_spacer(width=config.SEPARACION_LOGO, tag="sp_logo")
+            if textura is not None:
+                with dpg.group():
+                    dpg.add_spacer(height=config.MARGEN_LOGO_BARRA
+                                   - config.RELLENO_BARRA)
+                    dpg.add_image(textura, tag="img_logo", width=_ancho_logo,
+                                  height=config.ALTO_LOGO, show=False)
 
 
 def _cargar_logo():
-    """La textura del logo escalada al alto de la fila de módulos, como
-    `(etiqueta de la textura, ancho)`, o `(None, ancho reservado)` si el archivo
-    todavía no existe.
+    """La textura del logo escalada al alto que la barra global le deja, como
+    `(etiqueta de la textura, ancho)`, o `(None, 0)` si el archivo todavía no
+    existe.
 
-    El archivo lo hace Claude en la web y puede no estar: entonces su sitio se
-    reserva y queda vacío, y no se avisa de nada ni por pantalla ni por consola.
-    Es un adorno, y un programa que se queja de que le falta un adorno enseña a
-    ignorar sus avisos.
+    El archivo lo hace Claude en la web y puede no estar: entonces no se dibuja
+    nada y no se avisa de nada ni por pantalla ni por consola. Es un adorno, y un
+    programa que se queja de que le falta un adorno enseña a ignorar sus avisos.
+
+    Sin archivo no se le reserva sitio, al revés que cuando el logo vivía en la
+    fila de los botones de módulo. Aquí el sitio se lo quitaría a la notación
+    compacta de la base, que la sí se lee, y el logo ya aparece y desaparece solo
+    según lo ancha que esté la ventana.
 
     Un archivo que esté pero no se pueda leer sí se dice por consola: ahí hay
     algo roto que alguien puso, y callarlo deja el hueco vacío sin explicación.
     Se escala guardando la proporción, como el de TalleCNN."""
     if not config.RUTA_LOGO.exists():
-        return None, config.ANCHO_HUECO_LOGO
+        return None, 0
     try:
         from PIL import Image
         import numpy as np
@@ -418,14 +442,21 @@ def _cargar_logo():
         datos = np.asarray(imagen).flatten().astype("float32") / 255.0
     except Exception as e:
         print(f"[logo] {config.RUTA_LOGO} existe pero no se pudo cargar: {e}")
-        return None, config.ANCHO_HUECO_LOGO
+        return None, 0
     with dpg.texture_registry():
         textura = dpg.add_static_texture(ancho, config.ALTO_LOGO, datos)
     return textura, ancho
 
 
 def construir_fila_modulos() -> None:
-    """La fila de los botones de módulo y, a su derecha, el logo (spec §8.2).
+    """La fila de los botones de módulo y, a su derecha, la línea que dice qué
+    varía el módulo activo.
+
+    Esa línea estaba en el panel de controles (D111) y sube aquí, al sitio que
+    deja el logo al irse a la barra global: así queda pegada a los botones que la
+    cambian, y el panel de controles se queda con la otra mitad del principio del
+    enjambre, la línea de lo que es igual en todas las redes (spec §2, §8.5). Es
+    una prueba, como las otras dos líneas de texto de la banda.
 
     El botón principal ya no está aquí: se fue al panel 3 con los demás
     controles de la corrida, que es su sitio en la disposición de la suite
@@ -435,11 +466,10 @@ def construir_fila_modulos() -> None:
     la sincronización en el primer fotograma, para que el resaltado tenga un solo
     escritor. Enlazarlo también aquí dejaría su caché creyendo que no ha pintado
     nada, y a partir de ahí las dos vías podrían discrepar sin que nada avise."""
-    global _tema_modulo_activo, _tema_modulo_inactivo, _ancho_logo
+    global _tema_modulo_activo, _tema_modulo_inactivo
     _tema_modulo_activo = construir_tema_modulo_activo()
     _tema_modulo_inactivo = construir_tema_modulo_inactivo()
 
-    textura, _ancho_logo = _cargar_logo()
     with dpg.group(horizontal=True, tag="grp_modulos"):
         dpg.add_spacer(width=16)
         for clave in config.MODULOS:
@@ -448,17 +478,21 @@ def construir_fila_modulos() -> None:
                            width=120, height=config.ALTO_MODULOS - 4,
                            callback=_cb_boton_modulo, user_data=clave)
             dpg.add_spacer(width=4)
-        # El espaciador que empuja el logo a la derecha, medido por
-        # `_ajustar_espaciadores_barra`.
-        dpg.add_spacer(width=24, tag="sp_logo")
-        if textura is not None:
-            dpg.add_image(textura, tag="img_logo", width=_ancho_logo,
-                          height=config.ALTO_LOGO)
+        dpg.add_spacer(width=12)
+        # Un grupo con un espaciador encima para centrar el texto en el alto de
+        # los botones: un texto suelto en una fila horizontal se pega al borde
+        # de arriba y queda descolgado de ellos.
+        with dpg.group():
+            dpg.add_spacer(height=(config.ALTO_MODULOS
+                                   - config.ALTO_LINEA_ROTULO) // 2)
+            dpg.add_text(config.TEXTO_MODULO.get(orq.motor.modulo, ""),
+                         tag="txt_que_modulo", color=config.COLOR_TEXTO)
 
 
 # ── El panel 3: los controles del módulo ─────────────────────────────────────
 # El botón principal con su segundo Reiniciar, una casilla por valor del módulo
-# y, debajo, las dos líneas que dicen qué varía y qué queda fijo (spec §8.5).
+# y, debajo, la línea de lo que queda fijo de la base (spec §8.5). La de qué
+# varía el módulo está en la fila de los botones de módulo (D125).
 #
 # Cada casilla lleva, en este orden: la casilla con el nombre de su valor, el
 # cuadro del color de su red, su pérdida de prueba de la última época y la marca
@@ -517,7 +551,9 @@ def _cb_clic_cuadro(sender, app_data, user_data) -> None:
 
 def construir_panel3() -> None:
     """Monta los controles del módulo dentro del panel 3: el botón principal con
-    su segundo Reiniciar, las casillas y las dos líneas de abajo.
+    su segundo Reiniciar, las casillas y, debajo, la línea de lo que es igual en
+    todas las redes. La otra mitad de esa pareja —qué varía el módulo— está en
+    la fila de los botones de módulo.
 
     Se construyen todas las casillas que un módulo de esta versión puede tener,
     y se muestran las que el módulo activo use. Ni este panel ni la barra ni la
@@ -554,10 +590,6 @@ def construir_panel3() -> None:
                 dpg.add_spacer(width=8)
                 dpg.add_text("", tag=f"txt_casilla_{i}",
                              color=config.COLOR_TEXTO)
-        with dpg.group(horizontal=True):
-            dpg.add_spacer(width=8)
-            dpg.add_text(config.TEXTO_MODULO.get(orq.motor.modulo, ""),
-                         tag="txt_que_modulo", color=config.COLOR_TEXTO)
         with dpg.group(horizontal=True):
             dpg.add_spacer(width=8)
             dpg.add_text("", tag="txt_base_fija", color=config.COLOR_ATENUADO)
@@ -611,8 +643,8 @@ def _texto_de_casilla(fila) -> str:
 
 
 def sincronizar_panel3() -> None:
-    """Repinta las casillas del módulo activo y las dos líneas de abajo, una vez
-    por fotograma y con caché.
+    """Repinta las casillas del módulo activo y la línea de abajo, una vez por
+    fotograma y con caché.
 
     El valor de cada casilla se compara contra el widget y no contra la caché:
     un clic que el motor rechazó cambió el widget y no el estado, y una caché
@@ -669,8 +701,6 @@ def sincronizar_panel3() -> None:
         _escribir(f"colortxt/casilla_{i}", (tuple(base), seleccionada),
                   lambda v, n=i: dpg.configure_item(
                       f"txt_casilla_{n}", color=_color_de_fila(v[0], v[1])))
-    _escribir("txt_que_modulo", config.TEXTO_MODULO.get(orq.motor.modulo, ""),
-              lambda v: dpg.set_value("txt_que_modulo", v))
     _escribir("txt_base_fija",
               config.TEXTO_BASE_FIJA.format(texto=orq.texto_base_fija()),
               lambda v: dpg.set_value("txt_base_fija", v))
@@ -821,36 +851,79 @@ def _sincronizar_barra() -> None:
     _ajustar_espaciadores_banda()
 
 
-def _ajustar_espaciadores_banda() -> None:
-    """Empuja contra el borde derecho lo que va pegado a él: la notación de la
-    base y el dispositivo en la barra global, y el logo en la fila de módulos.
+def _cabe_el_logo() -> bool:
+    """Si el logo cabe a la derecha de la barra global sin comerse sitio a la
+    notación compacta de la base, que es el texto más largo de los dos renglones.
 
-    Cómo se mide. De cada fila se lee dónde acaba lo último que va por la
-    izquierda —el botón del dado, la línea del problema, el último botón de
-    módulo— y el espaciador se queda con lo que sobra hasta el borde menos lo
-    que mide lo de la derecha. El ancho del texto sale de contar caracteres,
-    porque la fuente es de paso fijo.
+    Lo que se compara es el ancho de la ventana contra tres cosas que no cambian
+    al mostrar u ocultar la imagen: dónde acaba el último control del primer
+    renglón, cuánto mide la notación de la base y cuánto mide el logo. Por eso
+    la decisión no oscila; en TalleCNN, donde el ancho del logo se restaba
+    siempre, era por lo mismo (D105 de allí).
+
+    Que se esconda en lugar de dibujarse cortado es deliberado: el nombre de la
+    herramienta está también en el título de la ventana, así que esconderlo no
+    quita nada, y un logo partido por el borde parece un fallo de dibujo. El
+    logo es lo primero que se va al angostar la ventana, y con el módulo Celda
+    hace falta una ventana de unos 1 390 píxeles de ancho para que quepa, medido
+    abriendo el programa: con la mínima, 1 100, y con la de arranque, 1 280, no
+    se ve."""
+    if not (_ancho_ventana and dpg.does_item_exist("btn_dado")
+            and dpg.does_item_exist("img_logo")):
+        return False
+    estado = dpg.get_item_state("btn_dado")
+    if "rect_max" not in estado:
+        return False
+    ancho_base = len(dpg.get_value("txt_base") or "") * config.ANCHO_CHAR_ROTULO
+    libre = (_ancho_ventana - config.MARGEN_DER_BANDA - _ancho_logo
+             - config.SEPARACION_LOGO - ancho_base - estado["rect_max"][0])
+    return libre >= config.SEPARACION_MINIMA
+
+
+def _ajustar_espaciadores_banda() -> None:
+    """Empuja contra el borde derecho lo que va pegado a él en la barra global:
+    la notación de la base en el primer renglón, el dispositivo en el segundo y,
+    a la derecha de los dos y ocupando el alto de la barra, el logo.
+
+    Cómo se mide. De cada renglón se lee dónde acaba lo último que va por la
+    izquierda —el botón del dado, la línea del problema— y el espaciador se
+    queda con lo que sobra hasta el borde derecho menos lo que mide el texto de
+    la derecha. El ancho del texto sale de contar caracteres, porque la fuente es
+    de paso fijo. El borde derecho de los textos no es el de la ventana cuando el
+    logo está puesto: entonces es el borde izquierdo del logo.
 
     El espaciador nunca baja de su mínimo, y eso es deliberado: con una ventana
     estrecha, un espaciador negativo empujaría el texto fuera del borde y lo que
-    se perdería sería justo lo que no se puede deducir de nada —el dispositivo y
-    su tope—. Es el mismo fallo que en TalleCNN sacaba el logo de la ventana al
-    angostarla (I25 de allí). Aquí, cuando no cabe, el texto se queda pegado a
-    lo de su izquierda en lugar de desaparecer.
+    se perdería sería justo lo que no se puede deducir de nada, el dispositivo.
+    Es el mismo fallo que en TalleCNN sacaba el logo de la ventana al angostarla
+    (I25 de allí). Aquí, cuando no cabe, el texto se queda pegado a lo de su
+    izquierda en lugar de desaparecer, y el que desaparece es el logo.
 
-    Las tres filas se miden cada vez y no se guarda nada: el ancho de la ventana
-    y el texto de la derecha cambian mientras el programa corre, y el único
-    efecto de pasarse es poner tres anchos que ya estaban puestos."""
+    El espaciador del logo se mide contra dónde acaba de verdad la columna de los
+    dos renglones y no contra dónde debería acabar: entre que se escribe un
+    espaciador y que Dear PyGui le da tamaño al grupo pasa un fotograma, y
+    midiendo lo que hay el desfase se corrige solo en el siguiente. No oscila,
+    porque mover el logo no cambia el ancho de esa columna.
+
+    Todo se mide cada vez y no se guarda nada: el ancho de la ventana y los
+    textos de la derecha cambian mientras el programa corre, y el único efecto de
+    pasarse es poner unos anchos que ya estaban puestos."""
     if not _ancho_ventana:
         return
+    cabe = _cabe_el_logo()
+    _escribir("show/img_logo", cabe,
+              lambda v: (dpg.configure_item("img_logo", show=v)
+                         if dpg.does_item_exist("img_logo") else None))
+
     derecho = _ancho_ventana - config.MARGEN_DER_BANDA
+    if cabe:
+        derecho -= _ancho_logo + config.SEPARACION_LOGO
     for tag_spacer, tag_izquierda, ancho_derecha in (
             ("sp_base", "btn_dado",
              len(dpg.get_value("txt_base") or "") * config.ANCHO_CHAR_ROTULO),
             ("sp_dispositivo", "txt_que_problema",
              len(dpg.get_value("txt_dispositivo") or "")
-             * config.ANCHO_CHAR_ROTULO),
-            ("sp_logo", f"btn_modulo_{config.MODULOS[-1]}", _ancho_logo)):
+             * config.ANCHO_CHAR_ROTULO)):
         if not (dpg.does_item_exist(tag_spacer)
                 and dpg.does_item_exist(tag_izquierda)):
             continue
@@ -861,16 +934,32 @@ def _ajustar_espaciadores_banda() -> None:
         _escribir(f"ancho/{tag_spacer}", max(hueco, config.SEPARACION_MINIMA),
                   lambda v, s=tag_spacer: dpg.configure_item(s, width=v))
 
+    if not dpg.does_item_exist("grp_barra_izquierda"):
+        return
+    estado = dpg.get_item_state("grp_barra_izquierda")
+    hueco = config.SEPARACION_LOGO
+    if cabe and "rect_max" in estado:
+        # Con el logo escondido el espaciador vuelve a su mínimo: un espaciador
+        # ancho al final de la fila ensancharía el contenido de la barra por
+        # detrás de un logo que no está.
+        hueco = max(int(_ancho_ventana - config.MARGEN_DER_BANDA - _ancho_logo
+                        - estado["rect_max"][0]), config.SEPARACION_LOGO)
+    _escribir("ancho/sp_logo", hueco,
+              lambda v: dpg.configure_item("sp_logo", width=v))
+
 
 def _sincronizar_modulos() -> None:
     """Los botones de módulo: apagados fuera del reposo, y el activo con su
-    color propio."""
+    color propio. Y la línea de qué varía el módulo, que va con ellos en su
+    fila."""
     en_reposo = estados.en_reposo()
     for clave in config.MODULOS:
         tag = f"btn_modulo_{clave}"
         _escribir(f"enabled/{tag}", en_reposo,
                   lambda v, t=tag: dpg.configure_item(t, enabled=v))
     _escribir("modulo_activo", orq.motor.modulo, _pintar_modulo_activo)
+    _escribir("txt_que_modulo", config.TEXTO_MODULO.get(orq.motor.modulo, ""),
+              lambda v: dpg.set_value("txt_que_modulo", v))
 
 
 def _pintar_modulo_activo(clave: str) -> None:
@@ -1115,8 +1204,14 @@ def sincronizar_panel2() -> None:
     dpg.configure_item(TAG_DIBUJO_PANEL2, width=ancho, height=alto)
     dpg.delete_item(TAG_DIBUJO_PANEL2, children_only=True)
 
+    # Cuántas filas se llevan los nombres de las redes, para descontarle a la
+    # gráfica de arriba lo que la banda de leyendas crezca. El ancho con que se
+    # cuentan es el que el área va a tener, que sale de los mismos márgenes.
+    filas_leyenda = max(1, len(_renglones_de_leyenda(
+        ancho - config.MARGEN_IZQ_PANEL2 - config.MARGEN_DER_PANEL2)))
     try:
-        area_perdida, area_gradiente = visual.dos_areas(ancho, alto)
+        area_perdida, area_gradiente = visual.dos_areas(ancho, alto,
+                                                        filas_leyenda)
     except RuntimeError as e:
         # Sin áreas no hay curvas dibujadas, así que tampoco hay dónde hacer
         # clic ni qué resaltar.
@@ -1290,6 +1385,72 @@ def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
     return tramos_px
 
 
+# Lo que una entrada de leyenda ocupa además de su texto: el trazo de muestra,
+# el hueco entre el trazo y el texto, y el hueco hasta la entrada siguiente.
+LARGO_TRAZO_LEYENDA = 16
+HUECO_TRAZO_TEXTO = 5
+HUECO_ENTRE_LEYENDAS = 18
+
+
+def _ancho_de_leyenda(entrada) -> float:
+    """Lo que mide una entrada de leyenda, trazo y huecos incluidos. El texto se
+    mide contando caracteres, porque la fuente es de paso fijo."""
+    return (len(entrada[0]) * config.ANCHO_CHAR_ROTULO + LARGO_TRAZO_LEYENDA
+            + HUECO_TRAZO_TEXTO + HUECO_ENTRE_LEYENDAS)
+
+
+def _repartir_leyenda(entradas, ancho: float) -> list:
+    """Las entradas de una leyenda repartidas en los renglones que hagan falta
+    para que ninguna se salga de `ancho`. Devuelve una lista de renglones.
+
+    Hace falta desde el módulo Unidades. Con las tres redes de Celda la leyenda
+    del panel de curvas cabía en un renglón en la ventana mínima; con las cuatro
+    de Unidades, cuyos nombres son más largos, no cabe: medido, pide 464 píxeles
+    y el panel deja 360, así que las dos últimas redes se dibujaban fuera de la
+    lista y no se veían. Una leyenda a la que le faltan redes es peor que una
+    leyenda alta: dice que hay dos curvas cuando hay cuatro.
+
+    Un renglón lleva al menos una entrada aunque no quepa, porque partir el
+    nombre de una red no arreglaría nada."""
+    renglones = []
+    actual, usado = [], 0.0
+    for entrada in entradas:
+        mide = _ancho_de_leyenda(entrada)
+        if actual and usado + mide > ancho:
+            renglones.append(actual)
+            actual, usado = [], 0.0
+        actual.append(entrada)
+        usado += mide
+    if actual:
+        renglones.append(actual)
+    return renglones
+
+
+def _renglones_de_leyenda(ancho_area: float) -> list:
+    """La leyenda de las redes del panel de curvas, repartida en los renglones
+    que su ancho pida: una entrada por red con su color, y una más que dice qué
+    marca la divergencia cuando alguna divergió.
+
+    La calculan dos sitios con el mismo ancho y tiene que dar lo mismo en los
+    dos: quien reparte el alto del panel, antes de dibujar nada, y quien dibuja
+    la banda. Por eso vive aquí y no dentro del dibujo.
+
+    El nombre de una red divergida va en rojo, como en todos los paneles, y su
+    trazo conserva el color de la red: la curva que quedó dibujada es de ese
+    color y la leyenda tiene que poder reconocerla (D35)."""
+    divergidas = set(orq.motor.divergencias)
+    redes = [(etiqueta,
+              config.COLOR_DIVERGENTE if i in divergidas
+              else orq.motor.colores[i],
+              False, orq.motor.colores[i])
+             for i, etiqueta in enumerate(orq.motor.etiquetas)]
+    if divergidas:
+        redes.append((config.TEXTO_DIVERGIO, config.COLOR_DIVERGENTE, True))
+    if not redes:
+        return []
+    return _repartir_leyenda(redes, ancho_area - config.ANCHO_TITULO_PANEL2)
+
+
 def _banda_leyenda(x, y, entradas, parent) -> float:
     """Una fila de leyenda: por cada entrada, un trazo de muestra y su texto, en
     el color que se le diga. Devuelve la x en que acaba, para poner otra cosa
@@ -1299,7 +1460,7 @@ def _banda_leyenda(x, y, entradas, parent) -> float:
     lo que representa es una recta de referencia y continuo cuando es la curva
     de una red, para que el trazo de la leyenda y lo que hay en la gráfica se
     reconozcan entre sí."""
-    largo_trazo = 16
+    largo_trazo = LARGO_TRAZO_LEYENDA
     for entrada in entradas:
         texto, color, punteado = entrada[:3]
         # El cuarto campo, si viene, es el color del trazo cuando no es el del
@@ -1316,9 +1477,9 @@ def _banda_leyenda(x, y, entradas, parent) -> float:
             dpg.draw_line((x, medio), (x + largo_trazo, medio),
                           color=color_trazo,
                           thickness=config.GROSOR_CURVA, parent=parent)
-        x += largo_trazo + 5
+        x += largo_trazo + HUECO_TRAZO_TEXTO
         _texto(x, y, texto, color, parent)
-        x += len(texto) * config.ANCHO_CHAR_ROTULO + 18
+        x += len(texto) * config.ANCHO_CHAR_ROTULO + HUECO_ENTRE_LEYENDAS
     return x
 
 
@@ -1379,23 +1540,25 @@ def _dibujar_panel2(area_perdida, area_gradiente) -> tuple:
             polilineas.append((indice, tramo))
 
     # La banda de leyendas, encima del área y no dentro: el título y las redes
-    # en la primera fila, las rectas de referencia en la segunda. Dentro las
+    # arriba, las rectas de referencia en las dos filas de abajo. Dentro las
     # tapaban las curvas, que es lo que Miguel vio en pantalla (D38).
-    fila1 = area_perdida.y0 - 3 * alto_linea - 2
+    #
+    # Las redes pueden llevarse más de una fila, y por eso la primera se cuenta
+    # desde abajo: la banda crece hacia arriba y las dos filas de las rectas se
+    # quedan donde estaban, pegadas al área. El alto que la banda necesita ya lo
+    # descontó `visual.dos_areas` con el mismo número de filas.
+    renglones = _renglones_de_leyenda(area_perdida.x1 - area_perdida.x0)
     fila2 = area_perdida.y0 - 2 * alto_linea - 1
+    # Al menos una fila aunque no haya ninguna red, que es el mismo número con
+    # que se repartió el alto: así el título cae donde el área lo espera.
+    fila1 = fila2 - max(1, len(renglones)) * alto_linea - 1
     _texto(area_perdida.x0, fila1, config.TITULO_GRAFICA_PERDIDA,
            config.COLOR_ATENUADO, dl)
-    redes = [(etiqueta,
-              config.COLOR_DIVERGENTE if i in divergidas
-              else orq.motor.colores[i],
-              False, orq.motor.colores[i])
-             for i, etiqueta in enumerate(orq.motor.etiquetas)]
-    if divergidas:
-        redes.append((config.TEXTO_DIVERGIO, config.COLOR_DIVERGENTE, True))
-    ancho_redes = sum(len(e[0]) * config.ANCHO_CHAR_ROTULO + 39
-                      for e in redes)
-    _banda_leyenda(max(area_perdida.x0 + 150, area_perdida.x1 - ancho_redes),
-                   fila1, redes, dl)
+    for numero, renglon in enumerate(renglones):
+        ancho_renglon = sum(_ancho_de_leyenda(e) for e in renglon)
+        _banda_leyenda(max(area_perdida.x0 + config.ANCHO_TITULO_PANEL2,
+                           area_perdida.x1 - ancho_renglon),
+                       fila1 + numero * alto_linea, renglon, dl)
     # Una fila por recta y no las dos en la misma: juntas no caben en el ancho
     # del panel y la segunda se cortaba por la derecha, que es lo que Miguel
     # vio en pantalla ("sumar todo sin mirar las ma").

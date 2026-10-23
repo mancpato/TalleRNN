@@ -33,7 +33,7 @@ class AreaGrafica(NamedTuple):
     y1: float
 
 
-def dos_areas(ancho: int, alto: int) -> tuple:
+def dos_areas(ancho: int, alto: int, filas_leyenda: int = 1) -> tuple:
     """Las dos gráficas del panel, la de la pérdida arriba y la del gradiente
     abajo, dentro de una lista de dibujo de `ancho` por `alto`.
 
@@ -53,14 +53,24 @@ def dos_areas(ancho: int, alto: int) -> tuple:
     una sola. Las leyendas están fuera del área porque dentro las tapaban las
     curvas: con T=100 la curva de la RNN simple corre pegada a la línea base de
     punta a punta, justo por donde pasaban el título y los rótulos de las
-    rectas."""
+    rectas.
+
+    `filas_leyenda` es cuántas filas se llevan los nombres de las redes, que con
+    cuatro redes de nombre largo no caben en una. Cada fila de más le quita a la
+    gráfica de arriba el alto de un renglón, y quien las cuenta es quien va a
+    dibujarlas: aquí solo se descuenta el alto, para que el área y la banda digan
+    lo mismo."""
+    if filas_leyenda < 1:
+        raise ValueError(f"la leyenda de las redes ocupa al menos una fila; se "
+                         f"pidieron {filas_leyenda}")
     separacion = config.SEPARACION_GRAFICAS_PANEL2
     alto_util = alto - separacion
     alto_arriba = int(alto_util * config.PROP_GRAFICA_PERDIDA)
 
     x0 = config.MARGEN_IZQ_PANEL2
     x1 = ancho - config.MARGEN_DER_PANEL2
-    arriba_y0 = config.MARGEN_SUP_PANEL2
+    arriba_y0 = (config.MARGEN_SUP_PANEL2
+                 + (filas_leyenda - 1) * config.ALTO_LINEA_ROTULO)
     arriba_y1 = alto_arriba - config.MARGEN_INF_PANEL2
     abajo_y0 = alto_arriba + separacion + config.MARGEN_SUP_GRAFICA_BAJA
     abajo_y1 = alto - config.MARGEN_INF_PANEL2

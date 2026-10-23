@@ -141,6 +141,12 @@ Verificadas en TalleRNN, con un arnés desechable:
   Por eso `experimentos/costo_enjambre.py` lo pide al importarse, leyendo
   `sys.argv` a mano.
 
+- Dear PyGui: una ventana hija no deja para su contenido todo el alto que se le
+  pide: mete un relleno propio de unos cuatro píxeles por arriba y otros tantos
+  por abajo. El logo, puesto a 52 píxeles dentro de una barra de 60, se dibujaba
+  cortado por el borde de abajo; con 48 y dos de espaciador cabe entero. Lo que
+  quepa dentro de una ventana hija se cuenta descontando ese relleno.
+
 - Dear PyGui: su fuente por omisión llega hasta el final del latín-1 y nada
   más. El punto medio y el signo de multiplicar se dibujan; la raya larga sale
   como una interrogación, que es lo que el panel de resumen enseñaba donde
@@ -208,24 +214,24 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: el hito A está cerrado. En la suma y con el módulo Celda
-  entrenan a la vez la RNN simple, la GRU y la LSTM, y los cuatro paneles están
-  completos: los mapas de las tres redes con la señal de error y las cuatro
-  vistas de la seleccionada en el panel 1, las curvas con el número de la época
-  en el panel 2, los controles con sus casillas en el panel 3 y los contadores
-  con la tabla de seis columnas en el panel 4. Una red se selecciona con un clic
-  en su mapa, en su curva o en el cuadro de su casilla, y se resalta en los
-  cuatro paneles: marco grueso en su mapa, curva más gruesa, y marca y plena
-  opacidad en su casilla y en su fila de la tabla (D121). El logo está en su
-  sitio. Último commit: el del cierre del hito A, en la punta de `main`.
-- Lo siguiente: la Etapa B, los módulos Unidades, Inicialización y Activación en
-  la suma, cada uno con su tabla de valores, su paleta y su línea de qué varía.
-  Al entrar el primero con cuatro valores se verá en pantalla lo que hoy solo
-  está medido: con cuatro redes los mapas del panel 1 quedan en cinco píxeles de
-  alto con la ventana en su tamaño mínimo.
-- Abierto: en la ventana mínima los mapas del panel 1 quedan en doce píxeles de
-  alto con las tres redes de Celda y en cinco con cuatro redes, con 61 épocas
-  dentro; el reparto se ajusta con `config.ALTO_FILA_INFERIOR` y
+- Dónde estamos: la suma corre con dos módulos. Celda entrena a la vez la RNN
+  simple, la GRU y la LSTM, y Unidades la misma RNN simple con 16, 32, 64 y 128
+  unidades, con su degradado de color y la de 64 como base. La banda de arriba
+  quedó en dos piezas: la barra global con el problema, la perilla, la semilla,
+  la notación compacta de la base, el dispositivo escrito solo "GPU" o "CPU"
+  (D123) y el logo en su esquina de arriba a la derecha (D124), y debajo la fila
+  de los botones de módulo con la línea de qué varía el módulo a su derecha
+  (D125). Último commit: el del módulo Unidades y la banda de arriba, en la
+  punta de `main`.
+- Lo siguiente: la Etapa B sigue con §B.2, el módulo Inicialización —la matriz
+  recurrente por omisión, ortogonal o identidad, con tanh— y §B.3, el módulo
+  Activación, tanh y ReLU.
+- Abierto: con la ventana en su tamaño de arranque, 1 280 píxeles, el logo no
+  cabe y no se ve; aparece a partir de unos 1 390, medido por Claude Code
+  abriendo el programa a varios anchos. Lo que lo cambia es `config.ALTO_LOGO`.
+  En la ventana mínima los mapas del panel 1 quedan en doce píxeles de alto con
+  las tres redes de Celda y en cinco con cuatro redes, con 61 épocas dentro; el
+  reparto se ajusta con `config.ALTO_FILA_INFERIOR` y
   `config.PROP_MAPAS_Y_SENAL`. El resalte del cursor es solo del panel de curvas
   (D118). No hay ninguna corrida completa de 60 épocas con la ventana abierta
   vista por Claude Code; las de Miguel sí. El hilo visual no admite la RNN de

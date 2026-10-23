@@ -58,8 +58,9 @@ class EstadoMotor:
         self.modulo = config.MODULO_DEFECTO
         self.semilla = config.SEMILLA_DEFECTO
         self.dispositivo = config.DISPOSITIVO_POR_OMISION
-        # El nombre de la tarjeta, para que la barra global pueda decirlo. Vacío
-        # mientras el dispositivo sea la CPU.
+        # El nombre de la tarjeta, para el aviso de arranque de la consola.
+        # Vacío mientras el dispositivo sea la CPU. En pantalla no se escribe:
+        # la barra global dice solo "GPU" o "CPU".
         self.nombre_dispositivo = ""
 
         # Las casillas de cada módulo: una tupla de bool por módulo, con una
@@ -444,7 +445,7 @@ def fijar_casilla(indice: int, valor: bool, entre_fases=None) -> bool:
     if problema == "maximo":
         estados.avisar(estados.MSG_MAXIMO_REDES.format(
             tope=config.tope_enjambre(motor.dispositivo),
-            dispositivo=texto_dispositivo_corto()))
+            dispositivo=texto_dispositivo()))
         return False
 
     motor.seleccion[motor.modulo] = nueva
@@ -518,7 +519,8 @@ def _entrada_de(estado, epoca: int, con_cero: bool = False):
                 for nombre, tensor in estado.copias[0].items()}
     return visualizador.EntradaRed(
         indice=estado.indice, etiqueta=estado.etiqueta, tipo=estado.red.tipo,
-        copia=copia, epoca=epoca, copia_cero=cero)
+        copia=copia, unidades=estado.red.unidades, epoca=epoca,
+        copia_cero=cero)
 
 
 def _peticion(epoca: int) -> visualizador.PeticionVisual:
@@ -1001,12 +1003,19 @@ def texto_base() -> str:
     de Dear PyGui llega hasta el final del latín-1 y la dibujaría como una
     interrogación (spec §8.2).
 
+    Las unidades se escriben con su número en todos los módulos menos en el de
+    Unidades, donde lo que varía es precisamente ese número: ahí va la letra H,
+    que es la que la línea usa detrás para enumerar sus valores, "H = 16, 32,
+    64, 128" (spec §8.2). Escribir el 64 de la base y luego los cuatro valores
+    diría dos cosas distintas de la misma red.
+
     Los valores salen de la tabla del módulo y no del enjambre cargado, así que
     la línea dice lo mismo con una casilla desmarcada; la base sale de `config`,
     que es donde está escrita."""
-    unidades = config.UNIDADES_BASE
+    unidades = ("H" if motor.modulo == config.MODULO_UNIDADES
+                else config.UNIDADES_BASE)
     salida = config.DIM_SALIDA.get(motor.problema, 1)
-    valores = ", ".join(v.etiqueta for v in gen.valores(motor.modulo))
+    valores = ", ".join(v.compacto for v in gen.valores(motor.modulo))
     # El separador es el corto y no el de tres espacios a cada lado de las
     # demás líneas del programa: con ése la línea medía 637 píxeles y no cabía
     # detrás de los controles en la ventana mínima, que deja 611.
@@ -1024,13 +1033,23 @@ def texto_base_fija() -> str:
     principio del enjambre, que las redes solo difieren en un hiperparámetro
     (spec §2). Lo que el módulo varía no se repite aquí.
 
-    En el módulo Celda lo fijo son las unidades, la capa, la activación del
-    candidato y la capa de salida: las tres celdas llevan las 64 unidades de la
-    base (D87) y la capa de salida se copia de la base (D88)."""
+    En el módulo Celda lo fijo son las unidades, la capa y la capa de salida:
+    las tres celdas llevan las 64 unidades de la base (D87) y la capa de salida
+    se copia de la base (D88).
+
+    En el módulo Unidades lo fijo es la celda, la activación y la capa, y la
+    capa de salida no está en la lista: su forma depende del número de unidades,
+    así que no se copia de la base y no es igual en todas (spec §4.2)."""
     if motor.modulo == config.MODULO_CELDA:
-        return (f"{config.UNIDADES_BASE} unidades, una capa, capa de salida "
-                f"copiada de la base, Adam {config.TASA_ADAM:g}, "
+        # "salida copiada de la base" y no "capa de salida copiada de la base":
+        # con la palabra "capa" la línea medía 94 caracteres y en la ventana
+        # mínima se le cortaban los dos últimos, que eran el tamaño del lote.
+        return (f"{config.UNIDADES_BASE} unidades, una capa, salida copiada "
+                f"de la base, Adam {config.TASA_ADAM:g}, "
                 f"lote {config.TAMANIO_LOTE}")
+    if motor.modulo == config.MODULO_UNIDADES:
+        return (f"RNN simple con tanh, una capa, "
+                f"Adam {config.TASA_ADAM:g}, lote {config.TAMANIO_LOTE}")
     return (f"Adam {config.TASA_ADAM:g}, lote {config.TAMANIO_LOTE}")
 
 
@@ -1318,23 +1337,23 @@ def _elegir_dispositivo(forzar_cpu: bool) -> None:
           f"puede dar números distintos en los últimos dígitos.")
 
 
-def texto_dispositivo_corto() -> str:
-    """"GPU" o "CPU", para los avisos."""
-    return ("GPU" if motor.dispositivo == config.DISPOSITIVO_GPU else "CPU")
-
-
 def texto_dispositivo() -> str:
-    """Qué dispositivo se está usando y cuántas redes caben en él, para la barra
-    global. El alumno tiene que poder saberlo sin mirar la consola: en la GPU la
-    corrida no se repite dígito a dígito, y eso explica que la misma semilla dé
-    números algo distintos en otra máquina."""
-    tope = config.tope_enjambre(motor.dispositivo)
-    if motor.dispositivo == config.DISPOSITIVO_GPU:
-        nombre = f"GPU: {motor.nombre_dispositivo}" if motor.nombre_dispositivo \
-            else "GPU"
-    else:
-        nombre = "CPU"
-    return f"{nombre} (tope {tope})"
+    """En qué dispositivo se está calculando: "GPU" o "CPU", y nada más.
+
+    Lo usan la barra global y los avisos de las casillas. El alumno tiene que
+    poder saberlo sin mirar la consola, porque en la GPU la corrida no se repite
+    dígito a dígito y eso explica que la misma semilla dé números algo distintos
+    en otra máquina (D50).
+
+    Lo que ya no dice, y por qué. Decía además la marca y el modelo de la tarjeta
+    y el tope de redes del dispositivo —"GPU: NVIDIA GeForce RTX 3060 (tope
+    8)"—, como pedía §8.2 de la especificación. La marca y el modelo no cambian
+    nada de lo que el alumno hace, y el tope solo importa en el momento en que
+    marca una casilla de más, que es cuando el aviso se lo dice con su número.
+    Ese renglón es el que tiene que ceder sitio en la banda de arriba: con el
+    texto largo, la línea de qué resuelve el problema y el dispositivo no caben
+    juntos cuando a la derecha hay logo."""
+    return "GPU" if motor.dispositivo == config.DISPOSITIVO_GPU else "CPU"
 
 
 def cerrar() -> None:
