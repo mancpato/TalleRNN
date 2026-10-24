@@ -2,7 +2,8 @@
 experimentos/verificar_memoria.py — TalleRNN
 Arnés de la matriz de memoria: comprueba que lo que `memoria.py` calcula es la
 norma de la jacobiana que dice ser, en las tres celdas —RNN simple, GRU y
-LSTM— y en los dos estados de la LSTM, el oculto y la celda.
+LSTM—, en los dos estados de la LSTM —el oculto y la celda— y en las dos
+activaciones de la RNN simple, que son las dos redes del módulo Activación.
 
 Se corre desde la raíz del repositorio, con el entorno activado:
 
@@ -38,9 +39,16 @@ Los controles negativos, uno por pregunta:
 
 El tamaño es pequeño a propósito —cuatro unidades y seis pasos, en doble
 precisión—: la referencia cuesta dos pasadas por cada componente de cada
-entrada, y lo que se comprueba es la fórmula, no el tamaño. No se usa ReLU
-porque con el codo en cero las diferencias centradas promedian dos derivadas
-distintas en las unidades cuyo estado es del orden de la perturbación.
+entrada, y lo que se comprueba es la fórmula, no el tamaño.
+
+Con ReLU la referencia no vale en todas partes, y por eso la calcula sabiendo
+qué activación lleva la red. La función tiene un codo en cero: si al perturbar
+una entrada alguna unidad de algún paso pasa de apagada a encendida, las dos
+evaluaciones de la diferencia centrada caen en ramas distintas y lo que sale es
+el promedio de dos derivadas que no son la misma. No es un error de lo que se
+comprueba —ahí la derivada no existe—, así que esas entradas de la matriz
+quedan fuera de la comparación, contadas y reportadas. Con tanh y con las dos
+celdas de compuertas no se excluye ninguna: son funciones suaves.
 """
 
 import sys
@@ -112,35 +120,52 @@ def _referencia_de_estados(red: modelos.RedRecurrente, cual: str):
 
 
 def _matriz_por_diferencias_finitas(estados, entrada: torch.Tensor,
-                                    canales=None) -> torch.Tensor:
+                                    canales=None,
+                                    hay_codo: bool = False) -> tuple:
     """La referencia: la misma matriz con diferencias centradas, perturbando una
-    componente de una entrada a la vez.
+    componente de una entrada a la vez. Devuelve (matriz, comparables).
 
     `canales` es el mismo subconjunto que recibe `matriz_de_memoria`, y por
-    omisión son todas."""
+    omisión son todas.
+
+    `comparables` marca las entradas de la matriz en que la diferencia centrada
+    es una referencia válida. Con ReLU no siempre lo es: si al perturbar la
+    entrada del paso s alguna unidad del paso t cambia de signo, las dos
+    evaluaciones caen en ramas distintas del codo y su promedio no es ninguna de
+    las dos derivadas. La entrada (t, s) queda entonces fuera. Sin codo están
+    todas dentro."""
     pasos, dimension = entrada.shape
     elegidos = (range(dimension) if canales is None
                 else sorted({int(c) for c in canales}))
     base = entrada.unsqueeze(0)
     matriz = torch.zeros(pasos, pasos, dtype=torch.float64)
+    comparables = torch.ones(pasos, pasos, dtype=torch.bool)
     for s in range(pasos):
         for j in elegidos:
             mas, menos = base.clone(), base.clone()
             mas[0, s, j] += EPSILON
             menos[0, s, j] -= EPSILON
-            derivada = (estados(mas) - estados(menos)) / (2 * EPSILON)
+            arriba, abajo = estados(mas), estados(menos)
+            derivada = (arriba - abajo) / (2 * EPSILON)
             # derivada es (T, unidades): la columna j de la jacobiana de cada t.
             matriz[:, s] += derivada.double().pow(2).sum(dim=1)
-    return matriz.sqrt()
+            if hay_codo:
+                cruza = ((arriba > 0) != (abajo > 0)).any(dim=1)
+                comparables[:, s] &= ~cruza
+    return matriz.sqrt(), comparables
 
 
-def _error_relativo(medida: torch.Tensor, referencia: torch.Tensor) -> float:
-    """El peor error relativo sobre el triángulo que la matriz sí mide y por
-    encima del piso. Las entradas diminutas quedan fuera porque ahí la
-    diferencia finita es casi todo redondeo."""
+def _error_relativo(medida: torch.Tensor, referencia: torch.Tensor,
+                    comparables: torch.Tensor = None) -> float:
+    """El peor error relativo sobre el triángulo que la matriz sí mide, por
+    encima del piso y donde la referencia vale. Las entradas diminutas quedan
+    fuera porque ahí la diferencia finita es casi todo redondeo, y las del codo
+    de la ReLU porque ahí la derivada no existe."""
     pasos = referencia.shape[0]
     indices = torch.tril(torch.ones(pasos, pasos, dtype=torch.bool))
     cuenta = indices & (referencia > PISO_COMPARACION)
+    if comparables is not None:
+        cuenta = cuenta & comparables
     if not bool(cuenta.any()):
         raise ValueError("la referencia no tiene ninguna entrada por encima del "
                          "piso; la comparación no distinguiría nada")
@@ -157,32 +182,45 @@ def _matriz(red: modelos.RedRecurrente, cual: str, entrada: torch.Tensor,
                                      red.unidades, canales)
 
 
-def verificar_celda(tipo: str, cual: str) -> bool:
+def verificar_celda(tipo: str, cual: str,
+                    activacion: str = modelos.ACTIVACION_TANH) -> bool:
     """Compara la matriz de una celda y un estado contra las diferencias
-    finitas, con sus controles negativos."""
+    finitas, con sus controles negativos.
+
+    `activacion` solo la tiene la RNN simple. Con ReLU, las entradas de la
+    matriz que el codo deja sin derivada quedan fuera de las comparaciones, y
+    cuántas son se dice en la línea."""
     nombre = f"{tipo}, estado {cual}"
+    if tipo == modelos.TIPO_RNN:
+        nombre += f", {activacion}"
     print(f"\n{nombre}: {UNIDADES} unidades, T={PASOS}, doble precisión")
     torch.manual_seed(SEMILLA)
-    red = modelos.RedRecurrente(tipo, CANALES, UNIDADES, 1).double()
+    red = modelos.RedRecurrente(tipo, CANALES, UNIDADES, 1,
+                                activacion=activacion).double()
     red.train()
     entrada = torch.randn(PASOS, CANALES, dtype=torch.float64)
     estados = _referencia_de_estados(red, cual)
     piso = FACTOR_CONTROL * TOLERANCIA
+    hay_codo = activacion == modelos.ACTIVACION_RELU
 
     bien = True
     for etiqueta, canales in (("vector completo", None),
                               (f"canal {CANAL_SOLO} solo", (CANAL_SOLO,))):
         medida = _matriz(red, cual, entrada, canales)
-        referencia = _matriz_por_diferencias_finitas(estados, entrada, canales)
-        error = _error_relativo(medida, referencia)
+        referencia, comparables = _matriz_por_diferencias_finitas(
+            estados, entrada, canales, hay_codo)
+        error = _error_relativo(medida, referencia, comparables)
+        fuera = int((~comparables).tril().sum())
+        nota = (f"; {fuera} entradas fuera por el codo de la ReLU" if fuera
+                else "")
         bien &= _linea(f"{etiqueta}: coincide con las diferencias finitas",
                        error < TOLERANCIA,
                        f"peor error relativo {error:.3e}, tolerancia "
-                       f"{TOLERANCIA:g}")
+                       f"{TOLERANCIA:g}{nota}")
 
         # Control negativo: la misma matriz con las columnas corridas un paso.
         control = _error_relativo(torch.roll(medida, shifts=1, dims=1),
-                                  referencia)
+                                  referencia, comparables)
         bien &= _linea(
             f"{etiqueta}: control negativo, con las columnas corridas no pasa",
             control > piso, f"error {control:.3e}, más de {piso:g}")
@@ -195,9 +233,10 @@ def verificar_celda(tipo: str, cual: str) -> bool:
     # Control negativo del subconjunto: la matriz de un canal contra la
     # referencia del vector completo. Sin él, una función que ignorara
     # `canales` pasaría las dos comparaciones de arriba.
-    cruzado = _error_relativo(
-        _matriz(red, cual, entrada, (CANAL_SOLO,)),
-        _matriz_por_diferencias_finitas(estados, entrada, None))
+    referencia, comparables = _matriz_por_diferencias_finitas(
+        estados, entrada, None, hay_codo)
+    cruzado = _error_relativo(_matriz(red, cual, entrada, (CANAL_SOLO,)),
+                              referencia, comparables)
     bien &= _linea(
         "control negativo: el canal solo contra la referencia del completo",
         cruzado > piso, f"error {cruzado:.3e}, más de {piso:g}")
@@ -205,9 +244,8 @@ def verificar_celda(tipo: str, cual: str) -> bool:
     # Y en la LSTM, el otro estado contra esta referencia: sin él, un
     # `estados_de` que devolviera siempre el oculto pasaría las dos.
     if cual == "c":
-        otro = _error_relativo(
-            _matriz(red, "h", entrada, None),
-            _matriz_por_diferencias_finitas(estados, entrada, None))
+        otro = _error_relativo(_matriz(red, "h", entrada, None), referencia,
+                               comparables)
         bien &= _linea(
             "control negativo: el estado oculto contra la referencia de la "
             "celda", otro > piso, f"error {otro:.3e}, más de {piso:g}")
@@ -220,10 +258,16 @@ def main() -> int:
           "finitas")
     print("=" * 72)
     bien = True
-    for tipo in (modelos.TIPO_RNN, modelos.TIPO_GRU, modelos.TIPO_LSTM):
+    # La RNN simple va con sus dos activaciones, que son las dos redes del
+    # módulo Activación; la GRU y la LSTM no eligen la suya.
+    casos = ((modelos.TIPO_RNN, modelos.ACTIVACION_TANH),
+             (modelos.TIPO_RNN, modelos.ACTIVACION_RELU),
+             (modelos.TIPO_GRU, modelos.ACTIVACION_TANH),
+             (modelos.TIPO_LSTM, modelos.ACTIVACION_TANH))
+    for tipo, activacion in casos:
         for cual in memoria.estados_de_una_red(
                 modelos.RedRecurrente(tipo, CANALES, UNIDADES, 1)):
-            bien &= verificar_celda(tipo, cual)
+            bien &= verificar_celda(tipo, cual, activacion)
     print("\n" + "=" * 72)
     print("MATRIZ DE MEMORIA: " + ("todo pasa" if bien else "HAY FALLAS"))
     print("=" * 72)

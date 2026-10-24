@@ -1869,6 +1869,52 @@ def _hay_celda() -> bool:
     return False
 
 
+def _estado_de_la_red(indice: int) -> str:
+    """El estado que se dibuja de esa red: el que el selector pide si la red lo
+    tiene, y el oculto si no.
+
+    El selector es uno para todo el enjambre y la celda solo existe en la LSTM
+    (spec §6.2), así que con el selector en la celda la RNN simple y la GRU
+    siguen dibujando lo único que tienen. Lo que no pueden es decir que están
+    dibujando la celda, y eso es lo que esta función arregla: de ella salen el
+    rótulo de cada mapa, el renglón de cada red en la leyenda de la señal de
+    error y el título y la escala de las vistas."""
+    if _estado_mirado == config.ESTADO_CELDA and not orq.tiene_celda(indice):
+        return config.ESTADO_OCULTO
+    return _estado_mirado
+
+
+def _estados_de_las_redes() -> tuple:
+    """(el estado que dibuja cada red, si no todas dibujan el mismo).
+
+    Cuando todas dibujan el mismo, el estado se dice una sola vez, en el título
+    de encima de los mapas; cuando no, el título deja de nombrarlo y lo dice el
+    rótulo de cada mapa. Así no se repite cuatro veces lo que vale para todas, y
+    nunca queda una red rotulada con un estado que no es el suyo."""
+    suyos = [_estado_de_la_red(indice)
+             for indice in range(len(orq.motor.etiquetas))]
+    return suyos, len(set(suyos)) > 1
+
+
+def _nombre_de_la_red(indice: int, mezcla: bool, breve: bool = False) -> str:
+    """Cómo se rotula una red en el panel 1: su etiqueta, y detrás el estado que
+    dibuja cuando no todas dibujan el mismo.
+
+    `breve` escribe el estado con su letra, h o c, en lugar de con su nombre. Lo
+    usa la leyenda de la señal de error, donde el renglón de cada red lleva
+    además su factor por paso y los pasos sobre los que se ajustó: con el nombre
+    entero mide 68 caracteres y en la ventana mínima le caben 67, así que se
+    salía del panel por la derecha. Las letras no se quedan sin explicar: son
+    las que el selector de arriba y el rótulo de cada mapa dicen con todas sus
+    palabras, y el mapa de cada red está justo encima de su renglón."""
+    if not mezcla:
+        return orq.motor.etiquetas[indice]
+    suyo = _estado_de_la_red(indice)
+    return config.TEXTO_RED_Y_ESTADO.format(
+        etiqueta=orq.motor.etiquetas[indice],
+        estado=suyo if breve else config.ETIQUETAS_ESTADO[suyo])
+
+
 def _clave_de_los_mapas():
     """Lo que obliga a repintar los mapas: la vigencia del enjambre, cuántas
     redes tiene, cuál está seleccionada, qué épocas tienen ya su fila, qué red
@@ -2018,19 +2064,23 @@ def _dibujar_mapas(areas, area_gt) -> None:
     pasos = orq.motor.perilla_cargada
     primera = areas[0]
 
-    filas_por_red = [_filas_de(indice, _estado_mirado)
+    suyos, mezcla = _estados_de_las_redes()
+    filas_por_red = [_filas_de(indice, suyos[indice])
                      for indice in range(len(areas))]
 
-    # La banda de encima: qué se está mirando y qué significa el color.
-    _texto(primera.x0, primera.y0 - 2 * alto_linea - 2,
-           config.TITULO_MAPAS.format(
-               estado=config.ETIQUETAS_ESTADO[_estado_mirado]),
+    # La banda de encima: qué se está mirando y qué significa el color. El
+    # estado se nombra aquí solo si es el mismo en todas; si no, lo dice el
+    # rótulo de cada mapa.
+    titulo = (config.TITULO_MAPAS_MEZCLA if mezcla
+              else config.TITULO_MAPAS.format(
+                  estado=config.ETIQUETAS_ESTADO[_estado_mirado]))
+    _texto(primera.x0, primera.y0 - 2 * alto_linea - 2, titulo,
            config.COLOR_ATENUADO, dl)
     _leyenda_color(primera, dl)
 
     for indice, (area, filas) in enumerate(zip(areas, filas_por_red)):
         _dibujar_un_mapa(area, indice, filas, dl)
-        etiqueta = orq.motor.etiquetas[indice]
+        etiqueta = _nombre_de_la_red(indice, mezcla)
         color = (config.COLOR_DIVERGENTE if indice in orq.motor.divergencias
                  else orq.motor.colores[indice])
         _texto(area.x0, area.y0 - alto_linea - 1, etiqueta, color, dl)
@@ -2101,7 +2151,8 @@ def _dibujar_mapas(areas, area_gt) -> None:
         plantilla = (config.TEXTO_FACTOR_PASO_EPOCA if epocas[indice] != epoca
                      else config.TEXTO_FACTOR_PASO)
         entradas.append((plantilla.format(
-            red=orq.motor.etiquetas[indice], epoca=epocas[indice],
+            red=_nombre_de_la_red(indice, mezcla, breve=True),
+            epoca=epocas[indice],
             factor=factor, inicio=inicio, fin=fin),
             config.COLOR_DIVERGENTE if indice in orq.motor.divergencias
             else color, False, color))
@@ -2177,7 +2228,7 @@ def _factores_por_paso():
     Vive aquí y no en el motor porque sale de las filas de la sonda tal como la
     interfaz las lee por estado —el oculto o la celda, según el selector—, y lo
     que el motor guarda es el paquete entero."""
-    filas_por_red = [_filas_de(indice, _estado_mirado)
+    filas_por_red = [_filas_de(indice, _estado_de_la_red(indice))
                      for indice in range(len(orq.motor.etiquetas))]
     _, series, epocas = _sondas_de_la_epoca(filas_por_red)
     salida = []
@@ -2649,16 +2700,18 @@ def _dibujar_vista_matriz(area, ancho: int) -> None:
         _marco_vista(area, dl)
         return
 
+    # Si la red no tiene el estado que el selector pide —la celda solo existe en
+    # la LSTM— se dibuja el oculto, que es lo único que tiene, y el título lo
+    # dice.
+    suyo = _estado_de_la_red(resultado.indice)
     filas = None
     if resultado.matrices is not None:
-        # Si la red no tiene el estado que se mira —la celda solo existe en la
-        # LSTM— se dibuja el oculto, que es lo único que tiene.
-        filas = (resultado.matrices.get(_estado_mirado)
+        filas = (resultado.matrices.get(suyo)
                  or resultado.matrices.get("h"))
 
     _texto(area.x0, area.y0 - 2 * alto_linea - 2,
            config.TITULO_VISTA_MATRIZ.format(
-               estado=config.ETIQUETAS_ESTADO[_estado_mirado]),
+               estado=config.ETIQUETAS_ESTADO[suyo]),
            config.COLOR_ATENUADO, dl)
     _leyenda_barra(ancho - config.MARGEN_DER_PANEL1, area.y0,
                    config.PISO_MATRIZ_MEMORIA, config.TECHO_MATRIZ_MEMORIA,
@@ -2766,17 +2819,23 @@ def _dibujar_vista_estado(area, ancho: int) -> None:
         _marco_vista(area, dl)
         return
 
-    filas = detalle.estado.get(_estado_mirado) or detalle.estado.get("h")
+    # El estado que se dibuja es el de esta red y no el que el selector pide:
+    # con el selector en la celda y una red que no la tiene, lo que hay es el
+    # oculto, y entonces el título y la escala tienen que ser los del oculto. Con
+    # la escala del selector, el oculto de una RNN simple se dibujaba contra el
+    # tope de la celda, casi siete veces mayor, y salía todo blanco.
+    suyo = _estado_de_la_red(detalle.indice)
+    filas = detalle.estado.get(suyo) or detalle.estado.get("h")
     # El rango es común a todas las redes, para que un color signifique lo mismo
     # en todas; simétrico, porque el blanco de la paleta está en el cero; y fijo
     # durante la corrida, para que lo sea también entre dos épocas. El tope de
     # cada estado y lo que satura con él están en `config` (D70).
-    tope = config.TOPE_ESTADO[_estado_mirado]
+    tope = config.TOPE_ESTADO[suyo]
     minimo, maximo = -tope, tope
 
     _texto(area.x0, area.y0 - 2 * alto_linea - 2,
            config.TITULO_VISTA_ESTADO.format(
-               estado=config.ETIQUETAS_ESTADO[_estado_mirado]),
+               estado=config.ETIQUETAS_ESTADO[suyo]),
            config.COLOR_ATENUADO, dl)
     _leyenda_barra(ancho - config.MARGEN_DER_PANEL1, area.y0,
                    minimo, maximo, True, dl)

@@ -890,3 +890,52 @@ poda.
   faltan redes dice que hay dos curvas cuando hay cuatro, que es peor que una
   gráfica más baja. Es la misma forma que ya tiene la leyenda de la señal de
   error del panel 1, una red por renglón (D110).
+
+## Etapa B, §B.2 y §B.3 — los módulos Inicialización y Activación
+
+- **D128** — El estado que una red dibuja en el panel 1 es el que el selector
+  pide si esa red lo tiene y el oculto si no, y de ahí salen también el título
+  de su mapa, su renglón de la leyenda de la señal de error, el título de su
+  vista del estado y la escala con que esa vista se pinta. Antes todo decía el
+  estado del selector, así que con el selector en la celda el mapa de la RNN
+  simple se rotulaba "celda c" dibujando el estado oculto, y la vista del estado
+  de una red sin celda se pintaba contra el tope de la celda, 8.0 en lugar de
+  1.2, y salía casi toda blanca. Cuando todas las redes dibujan el mismo estado
+  se dice una sola vez, en el título de encima de los mapas; cuando no, el
+  título deja de nombrarlo y lo dice el rótulo de cada mapa. En la leyenda de la
+  señal de error el estado va con su letra, h o c, y no con su nombre: con el
+  nombre entero el renglón mide 68 caracteres y en la ventana mínima caben 67.
+- **D129** — El mapa de la LSTM sí cambia entre el estado oculto y la celda, y
+  lo que no cambia es lo que se ve: la mayor diferencia entre los dos, medida
+  por Claude Code sobre la suma con T=10 y con T=100 en las primeras épocas, es
+  de ×2.4 a ×2.6 en razón, que son 0.4 décadas de las 12.5 que abarca la escala
+  de color del mapa, un 3 % de la rampa. Por eso al mover el selector solo se ve
+  moverse la gráfica de la señal de error, cuyo eje vertical sigue a los datos.
+  No hay nada que corregir en el mapa; lo que se corrige es que los rótulos
+  dijeran un estado que no era el suyo (D128).
+- **D130** — La activación de la capa recurrente viaja con la copia de los pesos
+  al hilo visual, como el tipo de celda y el número de unidades. Es la única de
+  las tres que no se caza sola: una red con ReLU y una con tangente hiperbólica
+  tienen exactamente los mismos pesos, así que rehacer la copia de una con la
+  otra no da ningún error y la sonda sale limpia midiendo una red que no es.
+  Un tipo o un número de unidades que no cuadren los rechaza `load_state_dict`.
+- **D131** — Lo que una red copia de la base es todo lo que en ella tiene la
+  misma forma, y no una lista de capas por nombre. Es la regla general del
+  enjambre escrita en una línea (spec §2): en Celda no coincide la capa
+  recurrente y sí la de salida, en Unidades no coincide ninguna de las dos, y en
+  Inicialización y en Activación coinciden todas, que es justo lo que esos dos
+  módulos necesitan —sus redes parten de los mismos pesos y lo que cambia se
+  escribe después—. Reemplaza al filtro por prefijo, que nombraba la capa de
+  salida y la incrustación.
+- **D132** — La matriz ortogonal del módulo Inicialización se sortea tras
+  sembrar la semilla otra vez, justo antes de escribirla, y no con el azar que
+  quede después de construir la red. Es lo mismo que D97 hace con la
+  construcción: así la matriz depende solo de la semilla y del valor, y no de
+  cuántos números aleatorios haya consumido la red antes.
+- **D133** — En la notación compacta de la barra global, la base escribe el
+  símbolo de lo que el módulo varía en lugar de su valor: la H de las unidades y
+  la f de la activación, que son las letras que la línea usa detrás para
+  enumerar los valores. El módulo Inicialización usa la W de la matriz
+  recurrente, aunque §8.2 de la especificación reserve los símbolos para los
+  módulos que varían un número: con las palabras "matriz recurrente" la línea
+  medía 104 caracteres y en la ventana mínima caben 85.

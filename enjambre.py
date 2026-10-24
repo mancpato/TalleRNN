@@ -11,9 +11,12 @@ de `config.UNIDADES_BASE` y una capa, con los pesos que PyTorch da por omisión�
 que es la misma en todos los módulos, y cada red del enjambre es una copia de
 esa base hecha con la semilla a la que se le cambia solo lo que su valor cambia
 (D85). Lo que el valor no toca empieza igual en todas: en el módulo Celda, la
-capa de salida, y en el texto también la incrustación (D88). Cuando el valor
-cambia el tamaño de una capa, como en el módulo Unidades, esa capa no se puede
-copiar y nace de la semilla; de eso se ocupa `_cargar_lo_que_no_cambia`.
+capa de salida, y en el texto también la incrustación (D88). Lo que decide qué
+se copia es la forma: se carga de la base todo lo que en la red tiene la misma
+forma, así que una capa cuyo tamaño cambia —la recurrente y la de salida del
+módulo Unidades— nace de la semilla, y en Inicialización y en Activación, donde
+no cambia ninguna forma, las redes parten de los pesos de la base y lo que su
+valor cambia se escribe encima (D131).
 
 Por qué las reglas de las casillas viven aquí y no en la interfaz. Son las de
 TalleCNN (D158 a D163 de allí): mínimo dos redes, porque con una no hay nada que
@@ -60,17 +63,37 @@ class Valor:
     hiperparámetro ya dice; con las cuatro etiquetas enteras, esa línea se salía
     del borde derecho de la ventana en su tamaño mínimo.
 
-    Los dos últimos describen la red entera y no solo lo que el módulo varía, y
-    eso es deliberado: así la tabla de cualquier módulo dice con qué se
+    Los cuatro últimos describen la red entera y no solo lo que el módulo
+    varía, y eso es deliberado: así la tabla de cualquier módulo dice con qué se
     construye cada una de sus redes sin que haya que saber qué módulo es. En
     Celda las tres filas llevan las unidades de la base y en Unidades las cuatro
-    llevan la RNN simple; lo que varía es lo que cambia de una fila a otra."""
+    llevan la RNN simple; lo que varía es lo que cambia de una fila a otra.
+
+    `inicializacion` es con qué empieza la matriz recurrente —la de PyTorch por
+    omisión, una ortogonal sorteada con la semilla o la identidad— y solo la
+    cambia el módulo Inicialización (spec §4.3). `activacion` es la de la capa
+    recurrente, y solo la cambia el módulo Activación (spec §4.4); las celdas de
+    compuertas no eligen la suya, así que en sus filas es siempre la de la
+    base."""
     clave:    str
     etiqueta: str
     compacto: str
     color:    tuple
     tipo:     str
     unidades: int
+    inicializacion: str = "omision"
+    activacion:     str = modelos.ACTIVACION_TANH
+
+
+# ── Con qué empieza la matriz recurrente ─────────────────────────────────────
+# Los tres valores del módulo Inicialización (spec §4.3). Cambian SOLO la matriz
+# recurrente: los sesgos, los pesos de entrada y la capa de salida se quedan
+# como los de la base (D85, D88). La receta IRNN, que además cambia la
+# activación, los sesgos y la escala de la entrada, no entra (D86).
+INIT_OMISION = "omision"
+INIT_ORTOGONAL = "ortogonal"
+INIT_IDENTIDAD = "identidad"
+INICIALIZACIONES = (INIT_OMISION, INIT_ORTOGONAL, INIT_IDENTIDAD)
 
 
 # ── Las tablas de los módulos ────────────────────────────────────────────────
@@ -97,14 +120,44 @@ _VALORES = {
               modelos.TIPO_RNN, h)
         for i, h in enumerate((16, 32, 64, 128))
     ),
+    # Inicialización: la misma RNN simple con tanh y las unidades de la base,
+    # con tres matrices recurrentes de partida (spec §4.3). La etiqueta dice la
+    # matriz, porque es lo único que distingue una red de otra. En la notación
+    # compacta la primera va sin el "por": con él la línea medía 87 caracteres y
+    # en la ventana mínima se le cortaban los dos últimos.
+    config.MODULO_INICIALIZACION: (
+        Valor("omision",   "por omisión", "omisión",
+              config.PALETA_INICIALIZACION[0], modelos.TIPO_RNN,
+              config.UNIDADES_BASE, inicializacion=INIT_OMISION),
+        Valor("ortogonal", "ortogonal",   "ortogonal",
+              config.PALETA_INICIALIZACION[1], modelos.TIPO_RNN,
+              config.UNIDADES_BASE, inicializacion=INIT_ORTOGONAL),
+        Valor("identidad", "identidad",   "identidad",
+              config.PALETA_INICIALIZACION[2], modelos.TIPO_RNN,
+              config.UNIDADES_BASE, inicializacion=INIT_IDENTIDAD),
+    ),
+    # Activación: la misma RNN simple de la base con las dos activaciones que
+    # `nn.RNN` admite (spec §4.4). Las dos redes tienen los mismos pesos
+    # iniciales; lo único que cambia es la función.
+    config.MODULO_ACTIVACION: (
+        Valor("tanh", "tanh", "tanh", config.PALETA_ACTIVACION[0],
+              modelos.TIPO_RNN, config.UNIDADES_BASE,
+              activacion=modelos.ACTIVACION_TANH),
+        Valor("relu", "ReLU", "ReLU", config.PALETA_ACTIVACION[1],
+              modelos.TIPO_RNN, config.UNIDADES_BASE,
+              activacion=modelos.ACTIVACION_RELU),
+    ),
 }
 
 # Cuál de los valores de cada módulo es el de la base, por su posición en la
 # tabla. En Celda es la RNN simple, que es la base entera (spec §3.1); en
-# Unidades, la de 64, que son las unidades de la base.
+# Unidades, la de 64, que son las unidades de la base; en Inicialización, la
+# matriz que PyTorch pone por omisión; y en Activación, la tangente hiperbólica.
 _VARIANTE_BASE = {
     config.MODULO_CELDA: 0,
     config.MODULO_UNIDADES: 2,
+    config.MODULO_INICIALIZACION: 0,
+    config.MODULO_ACTIVACION: 0,
 }
 
 
@@ -241,59 +294,106 @@ def construir_red(problema: str, modulo: str, variante: int, semilla: int,
     cambiaría los pesos iniciales de la LSTM y el alumno vería moverse una red
     que no tocó.
 
-    Qué se copia de la base. El valor de la base se carga entero de la base, así
-    que es la base bit a bit; en el módulo Unidades eso hace que la red de 64
-    sea la misma red que la RNN simple del módulo Celda. Los demás valores
-    copian de la base lo que su valor no toca, que es lo que
-    `_cargar_lo_que_no_cambia` decide (D85, D88)."""
+    Qué se copia de la base, en tres pasos. La red se construye con la semilla;
+    después se le carga de la base todo lo que en ella tiene la misma forma, que
+    es lo que su valor no cambia; y al final se aplica lo que su valor sí
+    cambia y no estaba ya en la construcción, que hoy es la matriz recurrente
+    del módulo Inicialización. El valor de la base se carga entero y de una vez,
+    así que es la base bit a bit: en Unidades eso hace que la red de 64 sea la
+    misma red que la RNN simple del módulo Celda, y en Inicialización y en
+    Activación, que la de "por omisión" y la de tanh lo sean también."""
     valor = valores(modulo)[variante]
     torch.manual_seed(semilla)
     red = modelos.construir(problema, valor.tipo, tamanio_vocabulario,
-                            unidades=valor.unidades)
+                            unidades=valor.unidades,
+                            activacion=valor.activacion)
     if es_la_base(modulo, variante):
+        # Entero y en modo estricto: si la red de este valor no tuviera
+        # exactamente las piezas de la base, aquí se sabría en lugar de salir
+        # una red a medio copiar que nadie distingue de la base.
         red.load_state_dict(pesos_base)
-        return red
-    _cargar_lo_que_no_cambia(red, pesos_base)
+    else:
+        _cargar_lo_que_no_cambia(red, pesos_base)
+    _iniciar_matriz_recurrente(red, valor.inicializacion, semilla)
     return red
 
 
 def _cargar_lo_que_no_cambia(red: modelos.RedRecurrente,
                              pesos_base: dict) -> None:
-    """Carga en la red los pesos de la base que su valor no toca: la capa de
-    salida y, cuando existe, la incrustación, y solo si tienen la misma forma
-    que en la base.
+    """Carga en la red todos los pesos de la base que tienen en ella la misma
+    forma, que es la regla general del enjambre: lo que el valor no cambia
+    empieza igual en todas las redes (spec §2, D85, D88).
 
-    Los nombres se filtran por el prefijo del submódulo, que es como
-    `state_dict` los escribe: `salida.weight`, `incrustacion.weight`. La capa
-    recurrente no se toca, porque es lo que el tipo de celda cambia y sus pesos
-    ni siquiera tienen la misma forma en las tres celdas.
+    Por qué la forma es el criterio, y qué pasa en cada módulo:
 
-    Por qué además se comparan las formas, que es lo que trae el módulo
-    Unidades. En Celda la capa de salida tiene la misma forma en las tres redes
-    —las tres llevan las unidades de la base—, así que copiarla es lo que hace
-    que la diferencia entre ellas sea la celda y nada más (D88). En Unidades no:
-    la capa de salida lee el estado, así que con otro número de unidades cambia
-    de forma y no hay nada que copiar. Esa red nace entera de la semilla, que es
-    lo más cerca de la base que se puede estar cuando la forma no coincide (spec
-    §4.2); la semilla es la misma, así que la corrida se repite.
+    - en Celda, la capa recurrente de la GRU y la de la LSTM no tienen la forma
+      de la de la base —son sus compuertas apiladas—, así que no se copia; la
+      capa de salida sí, porque las tres celdas llevan las unidades de la base,
+      y copiarla es lo que hace que la diferencia entre ellas sea la celda y
+      nada más (D88);
+    - en Unidades no coincide nada: con otro número de unidades cambian de forma
+      tanto la capa recurrente como la de salida, que lee el estado. Esa red
+      nace entera de la semilla, que es lo más cerca de la base que se puede
+      estar cuando la forma no coincide (spec §4.2); la semilla es la misma, así
+      que la corrida se repite;
+    - en Inicialización y en Activación coincide todo, y eso es lo que se
+      quiere: las redes de esos dos módulos parten de los mismos pesos y lo que
+      cambia es la matriz recurrente que se escribe después, o la función que se
+      les aplica (spec §4.3, §4.4).
 
-    Una forma que no coincide se salta en silencio y una pieza que falta en la
-    base es un error: lo primero es el caso normal de un módulo que cambia el
-    tamaño, y lo segundo quiere decir que la base no es la red que se cree."""
-    prefijos = ["salida."]
-    if red.incrustacion is not None:
-        prefijos.append("incrustacion.")
+    Una pieza de la base que no exista en la red se ignora y una de la red que
+    no exista en la base es un error: lo primero es el caso normal de un módulo
+    que cambia la forma de una capa, y lo segundo quiere decir que la base no es
+    la red que se cree."""
     destino = red.state_dict()
-    esperados = [nombre for nombre in destino
-                 if any(nombre.startswith(p) for p in prefijos)]
-    faltan = [nombre for nombre in esperados if nombre not in pesos_base]
+    faltan = [nombre for nombre in destino if nombre not in pesos_base]
     if faltan:
         raise RuntimeError(
-            f"la base no trae los pesos que esta red debe copiar de ella: "
-            f"faltan {faltan}")
-    recortado = {nombre: pesos_base[nombre] for nombre in esperados
-                 if pesos_base[nombre].shape == destino[nombre].shape}
+            f"la base no trae piezas que esta red tiene: faltan {faltan}")
+    recortado = {nombre: pesos_base[nombre] for nombre, tensor in destino.items()
+                 if pesos_base[nombre].shape == tensor.shape}
     red.load_state_dict(recortado, strict=False)
+
+
+def _iniciar_matriz_recurrente(red: modelos.RedRecurrente, cual: str,
+                               semilla: int) -> None:
+    """Escribe en la matriz recurrente la que pida el valor del módulo
+    Inicialización, y nada más: los sesgos, los pesos de entrada y la capa de
+    salida se quedan con los de la base (spec §4.3).
+
+    Con "por omisión" no se toca nada, porque los pesos que la red ya tiene son
+    los que PyTorch puso o los que se copiaron de la base.
+
+    La ortogonal se sortea tras sembrar la semilla otra vez, por lo mismo que se
+    siembra antes de construir cada red (D97): así la matriz depende solo de la
+    semilla y del valor, y no de cuántos números aleatorios haya consumido la
+    construcción de esta red en particular. Dos corridas con la misma semilla
+    dan la misma matriz.
+
+    Qué enseñan las otras dos, que es por lo que el módulo existe. Las dos
+    conservan la señal de error hacia atrás mucho mejor que la de PyTorch: al
+    nacer, el factor por paso pasa de ×0.58 a ×0.93 con la identidad y a ×0.96
+    con la ortogonal, medido en `experimentos/resultados/receta_irnn.txt` sobre
+    cinco semillas en la suma con T=10. Empezar así no basta: con T=100 ninguna
+    de las tres aprende, y el entrenamiento vuelve a apagar la señal."""
+    if cual not in INICIALIZACIONES:
+        raise ValueError(f"inicialización desconocida: {cual!r}; las que hay "
+                         f"son {INICIALIZACIONES}")
+    if cual == INIT_OMISION:
+        return
+    matriz = red.recurrente.weight_hh_l0
+    filas, columnas = matriz.shape
+    if filas != columnas:
+        raise RuntimeError(
+            f"la inicialización {cual!r} escribe la matriz recurrente entera y "
+            f"la de una red de tipo {red.tipo!r} no es cuadrada: es de "
+            f"{filas}×{columnas}, las compuertas apiladas")
+    with torch.no_grad():
+        if cual == INIT_IDENTIDAD:
+            matriz.copy_(torch.eye(filas, dtype=matriz.dtype))
+        else:
+            torch.manual_seed(semilla)
+            nn.init.orthogonal_(matriz)
 
 
 def generar(problema: str, modulo: str, semilla: int, seleccion: tuple,

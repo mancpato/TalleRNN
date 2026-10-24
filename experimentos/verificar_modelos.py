@@ -68,6 +68,18 @@ PUERTAS = {
 TOLERANCIA_FUNCIONAL = 1e-4
 MARGEN_CONTROL_NEGATIVO = 0.1
 SESGO_DE_CONTROL = 1.0
+# Cuánto puede alejarse de la ortogonalidad una matriz que se sorteó ortogonal:
+# `nn.init.orthogonal_` trabaja en la precisión de la matriz, que es float32, y
+# W^T·W acumula 64 productos por entrada, así que el redondeo deja del orden de
+# 1e-6. No está ajustada a lo que salió: con la matriz de la base, que no es
+# ortogonal, la misma medida da 0.7.
+TOLERANCIA_ORTOGONAL = 1e-5
+# La prueba funcional de la activación: con cuántos pasos y cuántas muestras se
+# recorre la capa, y cuánto tiene que bajar de cero el menor estado de la red
+# con tanh para que el control negativo distinga algo.
+PASOS_ACTIVACION = 20
+MUESTRAS_ACTIVACION = 16
+MARGEN_ACTIVACION = 0.05
 
 
 def _linea(etiqueta: str, veredicto: bool, detalle: str = "") -> bool:
@@ -176,7 +188,141 @@ def verificar_unidades() -> bool:
     return bien
 
 
-# ── 3. La LSTM recién construida ─────────────────────────────────────────────
+# ── 3. Las redes de Inicialización y de Activación ───────────────────────────
+
+def _matriz(red: modelos.RedRecurrente) -> torch.Tensor:
+    """La matriz recurrente de una RNN simple, que es la que el módulo
+    Inicialización escribe."""
+    return red.recurrente.weight_hh_l0.detach()
+
+
+def _distancia_a_ortogonal(matriz: torch.Tensor) -> float:
+    """Cuánto le falta a una matriz para ser ortogonal: el mayor valor absoluto
+    de W^T·W − I. En una ortogonal de verdad es cero salvo el redondeo."""
+    identidad = torch.eye(matriz.shape[0], dtype=matriz.dtype)
+    return float((matriz.T @ matriz - identidad).abs().max())
+
+
+def _distancia_a_identidad(matriz: torch.Tensor) -> float:
+    """El mayor valor absoluto de W − I."""
+    return float((matriz - torch.eye(matriz.shape[0],
+                                     dtype=matriz.dtype)).abs().max())
+
+
+def _resto_igual_a_la_base(red: modelos.RedRecurrente, base: dict) -> bool:
+    """Si todo lo de la red menos la matriz recurrente es bit a bit lo de la
+    base. `torch.equal` compara forma y valores exactos, no "parecidos"."""
+    suyo = red.state_dict()
+    return all(torch.equal(suyo[nombre], tensor)
+               for nombre, tensor in base.items()
+               if nombre != "recurrente.weight_hh_l0")
+
+
+def verificar_inicializacion() -> bool:
+    """Una fila por red del módulo Inicialización: su matriz recurrente es la
+    que su valor dice, y lo demás es bit a bit la base (spec §4.3).
+
+    Las dos rutas son distintas. La que se comprueba es
+    `enjambre.construir_red`, que construye con la semilla, copia de la base lo
+    que la forma permite y escribe la matriz al final. La referencia es la
+    propiedad escrita aquí: W^T·W = I para la ortogonal, W = I para la
+    identidad, y la matriz de la base para la de por omisión.
+
+    Los controles negativos son las mismas pruebas sobre la matriz de la base:
+    la de por omisión no es ortogonal ni es la identidad, así que si pasaran, la
+    prueba no distinguiría una matriz escrita de una que no se tocó."""
+    print("\nLas tres redes del módulo Inicialización, en la suma")
+    base = gen.pesos_de_la_base("suma", SEMILLA)
+    matriz_base = base["recurrente.weight_hh_l0"]
+    bien = True
+    for variante, valor in enumerate(gen.valores(config.MODULO_INICIALIZACION)):
+        red = gen.construir_red("suma", config.MODULO_INICIALIZACION, variante,
+                                SEMILLA, base)
+        suya = _matriz(red)
+        if valor.inicializacion == gen.INIT_OMISION:
+            cumple = torch.equal(suya, matriz_base)
+            detalle = "la matriz es bit a bit la de la base"
+        elif valor.inicializacion == gen.INIT_ORTOGONAL:
+            distancia = _distancia_a_ortogonal(suya)
+            cumple = distancia < TOLERANCIA_ORTOGONAL
+            detalle = (f"|W^T·W - I| = {distancia:.2e}, menos de "
+                       f"{TOLERANCIA_ORTOGONAL:g}")
+        else:
+            distancia = _distancia_a_identidad(suya)
+            cumple = distancia == 0.0
+            detalle = f"|W - I| = {distancia:.1e}"
+        bien &= _linea(f"{valor.etiqueta}: la matriz recurrente es la suya",
+                       cumple, detalle)
+        bien &= _linea(f"{valor.etiqueta}: lo demás es bit a bit la base",
+                       _resto_igual_a_la_base(red, base))
+
+    # Controles negativos: la matriz de la base no pasa ninguna de las dos
+    # pruebas de arriba.
+    bien &= _linea(
+        "control negativo: la matriz de la base no es ortogonal",
+        _distancia_a_ortogonal(matriz_base) > TOLERANCIA_ORTOGONAL,
+        f"|W^T·W - I| = {_distancia_a_ortogonal(matriz_base):.3f}")
+    bien &= _linea(
+        "control negativo: la matriz de la base no es la identidad",
+        _distancia_a_identidad(matriz_base) > 0.0,
+        f"|W - I| = {_distancia_a_identidad(matriz_base):.3f}")
+    return bien
+
+
+def _estados_de_una_pasada(red: modelos.RedRecurrente,
+                           entrada: torch.Tensor) -> torch.Tensor:
+    """Los estados ocultos de todos los pasos de una pasada por la capa
+    recurrente."""
+    with torch.no_grad():
+        secuencia, _ = red.recurrente(red.entrada_recurrente(entrada))
+    return secuencia
+
+
+def verificar_activacion() -> bool:
+    """Una fila por red del módulo Activación: la capa lleva la activación que
+    su valor dice, las dos redes tienen los mismos pesos que la base, y la red
+    calcula de verdad con esa activación (spec §4.4).
+
+    Que la capa diga "relu" y que calcule con ReLU son dos cosas, y la segunda
+    es la que importa: la prueba funcional pasa la misma secuencia por las dos
+    redes, que tienen los mismos pesos, y mira el signo de los estados. Con ReLU
+    ningún estado puede ser negativo; con tanh los hay, y ése es el control
+    negativo. Sin él, una red que ignorara el argumento y construyera siempre
+    tanh pasaría la comparación de los pesos."""
+    print("\nLas dos redes del módulo Activación, en la suma")
+    base = gen.pesos_de_la_base("suma", SEMILLA)
+    d = datos.cargar_suma(SEMILLA, PASOS_ACTIVACION)
+    entrada = d.entrada_prueba[:MUESTRAS_ACTIVACION]
+    bien = True
+    minimos = {}
+    for variante, valor in enumerate(gen.valores(config.MODULO_ACTIVACION)):
+        red = gen.construir_red("suma", config.MODULO_ACTIVACION, variante,
+                                SEMILLA, base)
+        suyo = red.state_dict()
+        mismos = all(torch.equal(suyo[nombre], tensor)
+                     for nombre, tensor in base.items())
+        bien &= _linea(
+            f"{valor.etiqueta}: la capa lleva {valor.activacion!r} y los pesos "
+            f"son bit a bit los de la base",
+            red.recurrente.nonlinearity == valor.activacion and mismos,
+            f"la capa dice {red.recurrente.nonlinearity!r}")
+        minimos[valor.activacion] = float(
+            _estados_de_una_pasada(red, entrada).min())
+
+    menor_relu = minimos[modelos.ACTIVACION_RELU]
+    menor_tanh = minimos[modelos.ACTIVACION_TANH]
+    bien &= _linea(
+        "con ReLU ningún estado es negativo",
+        menor_relu >= 0.0, f"el menor estado es {menor_relu:.4f}")
+    bien &= _linea(
+        "control negativo: con tanh y los mismos pesos sí los hay",
+        menor_tanh < -MARGEN_ACTIVACION,
+        f"el menor estado es {menor_tanh:.4f}, por debajo de "
+        f"-{MARGEN_ACTIVACION:g}")
+    return bien
+
+
+# ── 4. La LSTM recién construida ─────────────────────────────────────────────
 
 def _sesgo_de_olvido(red: modelos.RedRecurrente) -> torch.Tensor:
     """El sesgo TOTAL de la compuerta de olvido, que es la suma de los dos que
@@ -234,7 +380,7 @@ def verificar_olvido() -> bool:
     return bien
 
 
-# ── 4. La solución exacta de la suma con dos unidades ReLU ───────────────────
+# ── 5. La solución exacta de la suma con dos unidades ReLU ───────────────────
 
 def _red_a_mano(recurrente_identidad: bool) -> modelos.RedRecurrente:
     """La red de dos unidades ReLU que resuelve la suma, con los pesos escritos
@@ -306,6 +452,8 @@ def main() -> int:
 
     bien = verificar_conteos(vocabulario)
     bien &= verificar_unidades()
+    bien &= verificar_inicializacion()
+    bien &= verificar_activacion()
     bien &= verificar_olvido()
     bien &= verificar_funcional()
 

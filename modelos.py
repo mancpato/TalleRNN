@@ -1,8 +1,8 @@
 """
 modelos.py — TalleRNN
-Las redes del proyecto —la RNN simple con tanh, la GRU y la LSTM— con su capa de
-salida y, en el texto, su capa de incrustación. No entrena, no dibuja y no
-conoce la interfaz: construye y ejecuta.
+Las redes del proyecto —la RNN simple, con tangente hiperbólica o con ReLU, la
+GRU y la LSTM— con su capa de salida y, en el texto, su capa de incrustación.
+No entrena, no dibuja y no conoce la interfaz: construye y ejecuta.
 
 Por qué las tres piezas están separadas y a la vista. El entrenamiento usa la
 red completa, pero la sonda del gradiente tiene que llamar a la capa recurrente
@@ -48,12 +48,22 @@ import config
 # La receta IRNN —ReLU, matriz recurrente igual a la identidad, sesgos en cero
 # y pesos de entrada de una gaussiana estrecha— no está: sin recorte no aprende
 # la suma con T=100 en más de una semilla de cinco, medido en
-# `experimentos/receta_irnn.py` (D86). La ReLU a secas, que es otra cosa, entra
-# con el módulo Activación.
+# `experimentos/receta_irnn.py` (D86). La ReLU a secas y la matriz identidad a
+# secas sí están, cada una en su módulo —Activación e Inicialización—, y son
+# otra cosa: cada una cambia una sola cosa de la base.
 TIPO_RNN = "rnn"
 TIPO_GRU = "gru"
 TIPO_LSTM = "lstm"
 TIPOS = (TIPO_RNN, TIPO_GRU, TIPO_LSTM)
+
+# Las dos activaciones que `nn.RNN` admite, escritas como las escribe PyTorch
+# porque es el valor que se le pasa en `nonlinearity`. La base es la tangente
+# hiperbólica y la ReLU entra con el módulo Activación (spec §4.4). Solo la RNN
+# simple las tiene: la GRU y la LSTM llevan las suyas dentro de sus compuertas y
+# no se eligen.
+ACTIVACION_TANH = "tanh"
+ACTIVACION_RELU = "relu"
+ACTIVACIONES = (ACTIVACION_TANH, ACTIVACION_RELU)
 
 
 class RedRecurrente(nn.Module):
@@ -67,7 +77,8 @@ class RedRecurrente(nn.Module):
 
     def __init__(self, tipo: str, dim_entrada: int, unidades: int,
                  dim_salida: int, todos_los_pasos: bool = False,
-                 tamanio_vocabulario: int = 0):
+                 tamanio_vocabulario: int = 0,
+                 activacion: str = ACTIVACION_TANH):
         super().__init__()
         if tipo not in TIPOS:
             raise ValueError(
@@ -75,9 +86,22 @@ class RedRecurrente(nn.Module):
         if unidades < 1:
             raise ValueError(f"la capa recurrente necesita al menos una unidad; "
                              f"se pidió {unidades}")
+        if activacion not in ACTIVACIONES:
+            raise ValueError(f"activación desconocida: {activacion!r}; las que "
+                             f"hay son {ACTIVACIONES}")
+        # La activación es de la RNN simple y de nadie más: la GRU y la LSTM
+        # llevan las suyas dentro de sus compuertas y `nn.GRU` y `nn.LSTM` no
+        # admiten elegirlas. Pedir una ReLU con una celda de compuertas sería
+        # pedir algo que el programa no puede hacer, así que se dice en lugar de
+        # construir callando una red que no es la que se pidió.
+        if tipo != TIPO_RNN and activacion != ACTIVACION_TANH:
+            raise ValueError(
+                f"solo la RNN simple elige activación; se pidió "
+                f"{activacion!r} con una celda de tipo {tipo!r}")
 
         self.tipo = tipo
         self.unidades = unidades
+        self.activacion = activacion
         self.todos_los_pasos = todos_los_pasos
 
         # La incrustación solo existe cuando la entrada son índices. Con ella,
@@ -94,7 +118,7 @@ class RedRecurrente(nn.Module):
             self.recurrente = nn.GRU(dim_entrada, unidades, batch_first=True)
         else:
             self.recurrente = nn.RNN(dim_entrada, unidades, batch_first=True,
-                                     nonlinearity="tanh")
+                                     nonlinearity=activacion)
         self.salida = nn.Linear(unidades, dim_salida)
 
     def entrada_recurrente(self, x: torch.Tensor) -> torch.Tensor:
@@ -127,7 +151,8 @@ class RedRecurrente(nn.Module):
 
 
 def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0,
-              unidades: int = None) -> RedRecurrente:
+              unidades: int = None,
+              activacion: str = ACTIVACION_TANH) -> RedRecurrente:
     """Arma la red de un problema con los tamaños de `config`.
 
     El tamaño del vocabulario se pasa desde fuera y no vive en `config`: lo fija
@@ -137,7 +162,9 @@ def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0,
     `unidades` sin dar son las de la base, `config.UNIDADES_BASE`, que es lo que
     llevan las redes de todos los módulos menos el de Unidades: ahí el número de
     unidades es precisamente lo que varía de una red a otra (spec §4.2), y quien
-    lo sabe es la tabla de ese módulo en `enjambre.py`."""
+    lo sabe es la tabla de ese módulo en `enjambre.py`. Lo mismo con
+    `activacion`, que es la de la base en todos los módulos menos en el de
+    Activación (spec §4.4)."""
     if problema not in config.PERILLAS:
         raise ValueError(f"problema desconocido: {problema!r}")
 
@@ -153,14 +180,15 @@ def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0,
                 f"{tamanio_vocabulario}")
         return RedRecurrente(tipo, config.DIM_INCRUSTACION, unidades,
                              tamanio_vocabulario, todos_los_pasos,
-                             tamanio_vocabulario)
+                             tamanio_vocabulario, activacion)
 
     if tamanio_vocabulario:
         raise ValueError(
             f"el problema {problema!r} no lleva incrustación; no se le pasa "
             f"tamaño de vocabulario")
     return RedRecurrente(tipo, config.DIM_ENTRADA[problema], unidades,
-                         config.DIM_SALIDA[problema], todos_los_pasos)
+                         config.DIM_SALIDA[problema], todos_los_pasos,
+                         activacion=activacion)
 
 
 def contar_parametros(modelo: nn.Module) -> int:

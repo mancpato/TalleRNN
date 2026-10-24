@@ -519,8 +519,8 @@ def _entrada_de(estado, epoca: int, con_cero: bool = False):
                 for nombre, tensor in estado.copias[0].items()}
     return visualizador.EntradaRed(
         indice=estado.indice, etiqueta=estado.etiqueta, tipo=estado.red.tipo,
-        copia=copia, unidades=estado.red.unidades, epoca=epoca,
-        copia_cero=cero)
+        copia=copia, unidades=estado.red.unidades,
+        activacion=estado.red.activacion, epoca=epoca, copia_cero=cero)
 
 
 def _peticion(epoca: int) -> visualizador.PeticionVisual:
@@ -1003,23 +1003,28 @@ def texto_base() -> str:
     de Dear PyGui llega hasta el final del latín-1 y la dibujaría como una
     interrogación (spec §8.2).
 
-    Las unidades se escriben con su número en todos los módulos menos en el de
-    Unidades, donde lo que varía es precisamente ese número: ahí va la letra H,
-    que es la que la línea usa detrás para enumerar sus valores, "H = 16, 32,
-    64, 128" (spec §8.2). Escribir el 64 de la base y luego los cuatro valores
-    diría dos cosas distintas de la misma red.
+    Donde el módulo varía algo que la base nombra, la base escribe el símbolo de
+    ese algo en lugar de su valor: la H de las unidades en el módulo Unidades y
+    la f de la activación en el de Activación, que son las letras que la línea
+    usa detrás para enumerar los valores, "H = 16, 32, 64, 128" (spec §8.2).
+    Escribir el 64 de la base y luego los cuatro valores diría dos cosas
+    distintas de la misma red. En Celda y en Inicialización no hace falta: lo
+    que varía no aparece en la notación de la base, que no dice ni el tipo de
+    celda ni con qué empieza la matriz recurrente.
 
     Los valores salen de la tabla del módulo y no del enjambre cargado, así que
     la línea dice lo mismo con una casilla desmarcada; la base sale de `config`,
     que es donde está escrita."""
     unidades = ("H" if motor.modulo == config.MODULO_UNIDADES
                 else config.UNIDADES_BASE)
+    activacion = ("f" if motor.modulo == config.MODULO_ACTIVACION
+                  else modelos.ACTIVACION_TANH)
     salida = config.DIM_SALIDA.get(motor.problema, 1)
     valores = ", ".join(v.compacto for v in gen.valores(motor.modulo))
     # El separador es el corto y no el de tres espacios a cada lado de las
     # demás líneas del programa: con ése la línea medía 637 píxeles y no cabía
     # detrás de los controles en la ventana mínima, que deja 611.
-    return (f"RNN tanh({unidades})->Lineal({salida})"
+    return (f"RNN {activacion}({unidades})->Lineal({salida})"
             f" · {config.SIMBOLO_MODULO[motor.modulo]} = {valores}"
             f" · Adam {config.TASA_ADAM:g}"
             f" · lote {config.TAMANIO_LOTE}")
@@ -1039,7 +1044,14 @@ def texto_base_fija() -> str:
 
     En el módulo Unidades lo fijo es la celda, la activación y la capa, y la
     capa de salida no está en la lista: su forma depende del número de unidades,
-    así que no se copia de la base y no es igual en todas (spec §4.2)."""
+    así que no se copia de la base y no es igual en todas (spec §4.2).
+
+    En Inicialización y en Activación lo fijo es la red entera menos lo que el
+    módulo cambia, porque las redes de esos dos módulos parten de los mismos
+    pesos: en el primero solo se reescribe la matriz recurrente y en el segundo
+    no se reescribe nada (spec §4.3, §4.4). La línea no lo dice pieza por pieza
+    porque no cabe en el ancho del panel con la ventana en su tamaño mínimo;
+    quien lo dice entera es la línea de qué varía, que está arriba."""
     if motor.modulo == config.MODULO_CELDA:
         # "salida copiada de la base" y no "capa de salida copiada de la base":
         # con la palabra "capa" la línea medía 94 caracteres y en la ventana
@@ -1050,6 +1062,13 @@ def texto_base_fija() -> str:
     if motor.modulo == config.MODULO_UNIDADES:
         return (f"RNN simple con tanh, una capa, "
                 f"Adam {config.TASA_ADAM:g}, lote {config.TAMANIO_LOTE}")
+    if motor.modulo == config.MODULO_INICIALIZACION:
+        return (f"RNN simple con tanh, {config.UNIDADES_BASE} unidades, una "
+                f"capa, Adam {config.TASA_ADAM:g}, "
+                f"lote {config.TAMANIO_LOTE}")
+    if motor.modulo == config.MODULO_ACTIVACION:
+        return (f"RNN simple, {config.UNIDADES_BASE} unidades, una capa, los "
+                f"mismos pesos, Adam {config.TASA_ADAM:g}")
     return (f"Adam {config.TASA_ADAM:g}, lote {config.TAMANIO_LOTE}")
 
 
@@ -1180,6 +1199,20 @@ def etiqueta_seleccionada() -> str:
     if not motor.etiquetas:
         return ""
     return motor.etiquetas[motor.seleccionada]
+
+
+def tiene_celda(indice: int) -> bool:
+    """Si la red de ese índice tiene estado de celda, que es lo que decide si su
+    mapa y sus vistas pueden dibujar la celda o dibujan el estado oculto (spec
+    §6.2).
+
+    Solo la LSTM lo tiene. La interfaz lo pregunta porque el selector entre los
+    dos estados es uno para todo el enjambre y las redes que no tienen celda
+    siguen dibujando lo único que tienen; lo que no puede es decir que están
+    dibujando la celda."""
+    if motor.enjambre is None or not 0 <= indice < len(motor.tipos):
+        return False
+    return motor.tipos[indice] == modelos.TIPO_LSTM
 
 
 def hay_vista_de_espectro() -> bool:

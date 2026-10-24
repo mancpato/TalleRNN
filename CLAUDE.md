@@ -141,6 +141,15 @@ Verificadas en TalleRNN, con un arnés desechable:
   Por eso `experimentos/costo_enjambre.py` lo pide al importarse, leyendo
   `sys.argv` a mano.
 
+- `nn.RNN` guarda la activación fuera de los pesos, así que una red con
+  tangente hiperbólica y una con ReLU tienen exactamente el mismo `state_dict`.
+  `load_state_dict` carga sin una queja los pesos de una en la otra, y la red
+  resultante corre limpia midiendo algo que no es lo que se pidió. El tipo de
+  celda y el número de unidades sí los caza, porque cambian la forma de los
+  tensores. Por eso la activación viaja con la copia de los pesos al hilo visual
+  (D130), y lo comprueba un control negativo: la misma copia rehecha con la otra
+  activación tiene que dar otra sonda.
+
 - Dear PyGui: una ventana hija no deja para su contenido todo el alto que se le
   pide: mete un relleno propio de unos cuatro píxeles por arriba y otros tantos
   por abajo. El logo, puesto a 52 píxeles dentro de una barra de 60, se dibujaba
@@ -214,20 +223,22 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: la suma corre con dos módulos. Celda entrena a la vez la RNN
-  simple, la GRU y la LSTM, y Unidades la misma RNN simple con 16, 32, 64 y 128
-  unidades, con su degradado de color y la de 64 como base. La banda de arriba
-  quedó en dos piezas: la barra global con el problema, la perilla, la semilla,
-  la notación compacta de la base, el dispositivo escrito solo "GPU" o "CPU"
-  (D123) y el logo en su esquina de arriba a la derecha (D124), y debajo la fila
-  de los botones de módulo con la línea de qué varía el módulo a su derecha
-  (D125). Último commit: el del módulo Unidades y la banda de arriba, en la
-  punta de `main`.
-- Lo siguiente: la Etapa B sigue con §B.2, el módulo Inicialización —la matriz
-  recurrente por omisión, ortogonal o identidad, con tanh— y §B.3, el módulo
-  Activación, tanh y ReLU.
-- Abierto: con la ventana en su tamaño de arranque, 1 280 píxeles, el logo no
-  cabe y no se ve; aparece a partir de unos 1 390, medido por Claude Code
+- Dónde estamos: la suma corre con los cuatro módulos de esta versión. Celda
+  entrena a la vez la RNN simple, la GRU y la LSTM; Unidades, la misma RNN
+  simple con 16, 32, 64 y 128 unidades; Inicialización, con la matriz recurrente
+  de PyTorch, una ortogonal y la identidad; y Activación, con tangente
+  hiperbólica y con ReLU. El selector entre el estado oculto y la celda cambia
+  solo lo de las LSTM, y cada mapa, cada renglón de la leyenda y cada vista
+  dicen qué estado dibujan (D128). Último commit: el de los módulos
+  Inicialización y Activación, en la punta de `main`.
+- Lo siguiente: el hito B lo cierra el recorrido de Miguel por los cuatro
+  módulos en la suma, con T pequeña y grande. Después, la Etapa C, los
+  paréntesis.
+- Abierto: el mapa del gradiente de la LSTM cambia muy poco entre el estado
+  oculto y la celda —0.4 décadas de las 12.5 de la escala de color, un 3 % de la
+  rampa, medido por Claude Code—, así que al mover el selector solo se ve
+  moverse la gráfica de la señal de error (D129). Con la ventana en su tamaño de
+  arranque, 1 280 píxeles, el logo no cabe y no se ve; aparece a partir de unos 1 390, medido por Claude Code
   abriendo el programa a varios anchos. Lo que lo cambia es `config.ALTO_LOGO`.
   En la ventana mínima los mapas del panel 1 quedan en doce píxeles de alto con
   las tres redes de Celda y en cinco con cuatro redes, con 61 épocas dentro; el

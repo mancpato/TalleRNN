@@ -125,12 +125,15 @@ def tope_enjambre(dispositivo: str) -> int:
 
 # ── Entrenamiento ────────────────────────────────────────────────────────────
 # Los módulos. Cada uno es un hiperparámetro de la base, y las redes del
-# enjambre difieren solo en su valor (spec §4). Están Celda y Unidades, en el
-# orden de la tabla de §4; Inicialización y Activación entran después, y Capas
-# al final. La tabla de valores de cada uno vive en `enjambre.py`.
+# enjambre difieren solo en su valor (spec §4). Están los cuatro de esta
+# versión, en el orden de la tabla de §4; Capas entra al final. La tabla de
+# valores de cada uno vive en `enjambre.py`.
 MODULO_CELDA = "celda"
 MODULO_UNIDADES = "unidades"
-MODULOS = (MODULO_CELDA, MODULO_UNIDADES)
+MODULO_INICIALIZACION = "inicializacion"
+MODULO_ACTIVACION = "activacion"
+MODULOS = (MODULO_CELDA, MODULO_UNIDADES, MODULO_INICIALIZACION,
+           MODULO_ACTIVACION)
 
 # El orden de los lotes es una permutación nueva en cada época, compartida por
 # todas las redes del enjambre (spec §9.1). El tamaño del lote está dentro del
@@ -341,6 +344,10 @@ TEXTO_MODULO = {
                    "recurrente."),
     MODULO_UNIDADES: ("Unidades: las redes difieren solo en el número de "
                       "unidades de la RNN simple."),
+    MODULO_INICIALIZACION: ("Inicialización: las redes difieren solo en la "
+                            "matriz recurrente con que empiezan."),
+    MODULO_ACTIVACION: ("Activación: las redes difieren solo en la función de "
+                        "activación."),
 }
 
 # ── Interfaz: paleta ────────────────────────────────────────────────────────
@@ -388,7 +395,9 @@ NOMBRE_PERILLA = {"suma": "T", "parentesis": "L", "manchas": "W", "texto": "T"}
 # que el alumno tiene que ver antes de subir la perilla.
 PERILLA_DEFECTO = {"suma": 10, "parentesis": 20, "manchas": 12, "texto": 25}
 
-ETIQUETAS_MODULO = {MODULO_CELDA: "Celda", MODULO_UNIDADES: "Unidades"}
+ETIQUETAS_MODULO = {MODULO_CELDA: "Celda", MODULO_UNIDADES: "Unidades",
+                    MODULO_INICIALIZACION: "Inicialización",
+                    MODULO_ACTIVACION: "Activación"}
 MODULO_DEFECTO = MODULO_CELDA
 
 # Cómo se nombra el hiperparámetro de cada módulo dentro de la notación compacta
@@ -396,7 +405,8 @@ MODULO_DEFECTO = MODULO_CELDA
 # LSTM". En los módulos que varían un número es su símbolo, como la H de las
 # unidades en el ejemplo de §8.2 de la especificación; en los de categorías, la
 # palabra.
-SIMBOLO_MODULO = {MODULO_CELDA: "celda", MODULO_UNIDADES: "H"}
+SIMBOLO_MODULO = {MODULO_CELDA: "celda", MODULO_UNIDADES: "H",
+                  MODULO_INICIALIZACION: "W", MODULO_ACTIVACION: "f"}
 
 SEMILLA_DEFECTO = 42
 SEMILLA_MIN = 0
@@ -529,6 +539,22 @@ PALETA_UNIDADES = (
     (133, 183, 235, 255),                  # 32, azul medio #85B7EB
     COLOR_BASE,                            # 64, la base
     (59, 109, 17, 255),                    # 128, verde oscuro #3B6D11
+)
+
+# Inicialización y Activación son módulos de categorías, como Celda, así que
+# sus valores llevan colores distintos y no un degradado. Son los mismos tres
+# colores de Celda, y repetirlos entre módulos es correcto: dos módulos nunca
+# están en pantalla a la vez, y es lo que TalleCNN hace entre los suyos (D85 y
+# §11.4 de allí). El valor de la base lleva el azul #378ADD en los dos, como en
+# todos los módulos (spec §8.7).
+PALETA_INICIALIZACION = (
+    COLOR_BASE,                            # por omisión, la base
+    (232, 131, 42, 255),                   # ortogonal, naranja #E8832A
+    (123, 94, 167, 255),                   # identidad, violeta #7B5EA7
+)
+PALETA_ACTIVACION = (
+    COLOR_BASE,                            # tanh, la base
+    (232, 131, 42, 255),                   # ReLU, naranja #E8832A
 )
 
 GROSOR_CURVA = 2.0
@@ -764,6 +790,13 @@ ETIQUETAS_ESTADO = {ESTADO_OCULTO: "estado oculto h",
 # barra de la leyenda, con sus dos extremos en potencias de diez, y decirlo dos
 # veces chocaba en pantalla.
 TITULO_MAPAS = "gradiente de la pérdida respecto a {estado}"
+# El mismo título cuando no todas las redes dibujan el mismo estado, que pasa
+# con el selector en la celda y alguna red que no tiene celda: entonces el
+# estado no cabe en el título común y lo dice el rótulo de cada mapa.
+TITULO_MAPAS_MEZCLA = "gradiente de la pérdida respecto al estado de cada red"
+# Cómo se rotula una red cuando hay que decir qué estado dibuja: en el rótulo de
+# su mapa y al principio de su renglón de la leyenda de la señal de error.
+TEXTO_RED_Y_ESTADO = "{etiqueta} · {estado}"
 # El título de la gráfica de la señal de error, en dos renglones y a la
 # izquierda de la leyenda. Antes ocupaba una fila entera encima de ella, y esa
 # fila es alto que con la ventana en su tamaño mínimo les hace falta a los

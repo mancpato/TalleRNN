@@ -1,10 +1,10 @@
 """
 experimentos/verificar_sonda.py — TalleRNN
 Arnés de la sonda del gradiente: comprueba que mide de verdad el gradiente
-respecto a cada estado intermedio en las tres celdas —RNN simple, GRU y LSTM—,
-que el paso de la LSTM escrito con las compuertas a la vista calcula lo mismo
-que `nn.LSTM`, y que recorrer la secuencia paso a paso coincide con la capa
-completa.
+respecto a cada estado intermedio en las tres celdas —RNN simple, GRU y LSTM—
+y en las dos activaciones de la RNN simple, que el paso de la LSTM escrito con
+las compuertas a la vista calcula lo mismo que `nn.LSTM`, y que recorrer la
+secuencia paso a paso coincide con la capa completa.
 
 Se corre desde la raíz del repositorio, con el entorno activado:
 
@@ -75,9 +75,15 @@ def _error_relativo(aproximado: torch.Tensor, exacto: torch.Tensor,
     return float(diferencia.max()) / escala
 
 
-def _caso(problema: str, tipo: str) -> tuple:
+def _caso(problema: str, tipo: str,
+          activacion: str = modelos.ACTIVACION_TANH) -> tuple:
     """Devuelve (red en doble precisión, entrada, objetivo) con la secuencia
-    corta y el lote pequeño que las diferencias finitas pueden permitirse."""
+    corta y el lote pequeño que las diferencias finitas pueden permitirse.
+
+    `activacion` solo la tiene la RNN simple, y es lo que el módulo Activación
+    varía (spec §4.4): con ReLU la sonda recorre el mismo camino, pero la
+    referencia no vale en las componentes que caen en el codo, y de eso se
+    ocupa `_gradiente_numerico`."""
     if problema == "suma":
         d = datos.cargar_suma(SEMILLA, PASOS_PRUEBA)
         vocabulario = 0
@@ -88,7 +94,8 @@ def _caso(problema: str, tipo: str) -> tuple:
         raise ValueError(f"caso no previsto: {problema!r}")
 
     torch.manual_seed(SEMILLA)
-    red = modelos.construir(problema, tipo, vocabulario).double()
+    red = modelos.construir(problema, tipo, vocabulario,
+                            activacion=activacion).double()
     entrada = d.entrada_prueba[:MUESTRAS_PRUEBA]
     objetivo = d.objetivo_prueba[:MUESTRAS_PRUEBA]
     if problema != "texto":
@@ -213,12 +220,18 @@ def verificar_contra_diferencias_finitas() -> bool:
     print(f"  (T={PASOS_PRUEBA}, {MUESTRAS_PRUEBA} muestras, doble precisión, "
           f"perturbación {PERTURBACION:g})")
     bien = True
-    casos = (("suma", modelos.TIPO_RNN), ("suma", modelos.TIPO_GRU),
-             ("suma", modelos.TIPO_LSTM), ("texto", modelos.TIPO_GRU),
-             ("texto", modelos.TIPO_LSTM))
+    # La RNN simple va dos veces, una por activación: son las dos redes del
+    # módulo Activación, y la de ReLU es la única que mete componentes en el
+    # codo, que es lo que la referencia tiene que saber excluir.
+    casos = (("suma", modelos.TIPO_RNN, modelos.ACTIVACION_TANH),
+             ("suma", modelos.TIPO_RNN, modelos.ACTIVACION_RELU),
+             ("suma", modelos.TIPO_GRU, modelos.ACTIVACION_TANH),
+             ("suma", modelos.TIPO_LSTM, modelos.ACTIVACION_TANH),
+             ("texto", modelos.TIPO_GRU, modelos.ACTIVACION_TANH),
+             ("texto", modelos.TIPO_LSTM, modelos.ACTIVACION_TANH))
 
-    for problema, tipo in casos:
-        red, entrada, objetivo = _caso(problema, tipo)
+    for problema, tipo, activacion in casos:
+        red, entrada, objetivo = _caso(problema, tipo, activacion)
         grad_h, grad_c = sonda.gradientes(red, entrada, objetivo, problema)
         with torch.no_grad():
             recorrido = sonda.recorrer(red, entrada)
@@ -256,7 +269,8 @@ def verificar_contra_diferencias_finitas() -> bool:
                 if t == PASOS_PRUEBA - 1:
                     numerico_ultima_celda = numerico_c
 
-        etiqueta = f"{problema}, {tipo}"
+        etiqueta = (f"{problema}, {tipo}" if tipo != modelos.TIPO_RNN
+                    else f"{problema}, {tipo} con {activacion}")
         nota = ""
         if excluidas:
             nota = (f"; {excluidas} de {totales} componentes fuera de la "
