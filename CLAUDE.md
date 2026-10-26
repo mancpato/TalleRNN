@@ -229,12 +229,22 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   de PyTorch, una ortogonal y la identidad; y Activación, con tangente
   hiperbólica y con ReLU. El selector entre el estado oculto y la celda cambia
   solo lo de las LSTM, y cada mapa, cada renglón de la leyenda y cada vista
-  dicen qué estado dibujan (D128). Último commit: el de los módulos
-  Inicialización y Activación, en la punta de `main`.
-- Lo siguiente: el hito B lo cierra el recorrido de Miguel por los cuatro
-  módulos en la suma, con T pequeña y grande. Después, la Etapa C, los
-  paréntesis.
-- Abierto: el mapa del gradiente de la LSTM cambia muy poco entre el estado
+  dicen qué estado dibujan (D128). `experimentos/epocas_suma.py` mide los
+  cuatro módulos con 100 épocas en la suma, con T=50, 100 y 200 y las cinco
+  semillas de `celdas_suma.py`, y da por módulo y por red lo que cambia con un
+  corte en 60, 80 y 100 épocas. Último commit: el de ese arnés, en la punta de
+  `main`.
+- Lo siguiente: Miguel decide si la suma se queda en 60 épocas o sube a 80 o a
+  100 (D49), con la tabla de `experimentos/resultados/epocas_suma.txt` delante.
+  Después, el recorrido por los cuatro módulos que cierra el hito B, y la Etapa
+  C, los paréntesis.
+- Abierto: cuántas épocas entrena la suma. Medido con 100 épocas: en el módulo
+  Celda no cambia nada entre 60, 80 y 100 con T=100 ni con T=200 —la LSTM
+  aprende en tres semillas de cinco y las otras dos se quedan en la línea base
+  las cien épocas—, y lo que sí cambia está en T=50, donde la red base pasa de
+  una semilla de cinco a las sesenta épocas a tres a las cien, y en las
+  divergencias de la ReLU y de la ortogonal, que aparecen después de la época
+  60. El mapa del gradiente de la LSTM cambia muy poco entre el estado
   oculto y la celda —0.4 décadas de las 12.5 de la escala de color, un 3 % de la
   rampa, medido por Claude Code—, así que al mover el selector solo se ve
   moverse la gráfica de la señal de error (D129). Con la ventana en su tamaño de
