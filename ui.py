@@ -693,14 +693,14 @@ def sincronizar_panel3() -> None:
                   lambda v, n=i: _pintar_cuadro(n, v[0], v[1]))
         _escribir(f"txt/casilla_{i}", _texto_de_casilla(fila["fila"]),
                   lambda v, n=i: dpg.set_value(f"txt_casilla_{n}", v))
-        # La pérdida de la red seleccionada va a plena intensidad y las demás
-        # con menos, como las filas de la tabla del panel 4.
+        # La pérdida va a plena opacidad en todas las casillas, como las filas
+        # de la tabla del panel 4 (D141).
         base = (config.COLOR_DIVERGENTE
                 if fila["fila"] and fila["fila"]["divergio"]
                 else config.COLOR_TEXTO)
-        _escribir(f"colortxt/casilla_{i}", (tuple(base), seleccionada),
+        _escribir(f"colortxt/casilla_{i}", tuple(base),
                   lambda v, n=i: dpg.configure_item(
-                      f"txt_casilla_{n}", color=_color_de_fila(v[0], v[1])))
+                      f"txt_casilla_{n}", color=v))
     _escribir("txt_base_fija",
               config.TEXTO_BASE_FIJA.format(texto=orq.texto_base_fija()),
               lambda v: dpg.set_value("txt_base_fija", v))
@@ -3342,27 +3342,14 @@ def sincronizar_panel4() -> None:
         _escribir(tag, _fila_panel4(fila, factor, seleccionada),
                   lambda v, t=tag: dpg.set_value(t, v))
         # El color de su red, y el rojo de la divergencia por encima: el rojo
-        # no está en ninguna paleta, así que no le quita el sitio a nadie. La
-        # fila de la red seleccionada va a plena intensidad y las demás con
-        # menos opacidad, que es lo que la hace salir sin quitarle a ninguna el
-        # color que la ata a su curva y a su mapa (spec §8.7).
+        # no está en ninguna paleta, así que no le quita el sitio a nadie.
+        # Todas las filas van a plena opacidad, también las que no son la
+        # seleccionada: a esa la señala su marca delante (D121), y bajarle la
+        # opacidad a las demás dejaba su texto por debajo del contraste que se
+        # lee (D141).
         base = (config.COLOR_DIVERGENTE if fila["divergio"] else fila["color"])
-        _escribir(f"color/{tag}", (tuple(base), seleccionada),
-                  lambda v, t=tag: dpg.configure_item(
-                      t, color=_color_de_fila(v[0], v[1])))
-
-
-def _color_de_fila(color, seleccionada: bool):
-    """El color con que se escribe una fila de la tabla: el de su red a plena
-    opacidad si es la seleccionada, y con menos si no.
-
-    Por opacidad y no por tono, porque el tono ya está ocupado: es lo que ata
-    la fila a la curva y al mapa de esa red (spec §8.7). Dear PyGui mezcla el
-    texto con el fondo según la cuarta componente, así que la fila sigue siendo
-    del color de su red y solo baja de intensidad."""
-    r, g, b = color[0], color[1], color[2]
-    return (r, g, b, 255 if seleccionada
-            else config.ALFA_FILA_NO_SELECCIONADA)
+        _escribir(f"color/{tag}", tuple(base),
+                  lambda v, t=tag: dpg.configure_item(t, color=v))
 
 
 # ── Redimensionado ───────────────────────────────────────────────────────────

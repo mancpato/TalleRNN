@@ -32,3 +32,4 @@ experimentos/resultados/*
 !experimentos/resultados/barrido_suma.txt
 !experimentos/resultados/receta_irnn.txt
 !experimentos/resultados/celdas_suma.txt
+!experimentos/resultados/epocas_suma.txt

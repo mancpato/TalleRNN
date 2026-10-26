@@ -939,3 +939,57 @@ poda.
   recurrente, aunque §8.2 de la especificación reserve los símbolos para los
   módulos que varían un número: con las palabras "matriz recurrente" la línea
   medía 104 caracteres y en la ventana mínima caben 85.
+
+## Cierre del hito B — la legibilidad de los colores y el criterio de tiempo
+
+- **D134** — La suma se queda con 60 épocas. Precisa D49 con la medición de
+  `experimentos/epocas_suma.py`: con 80 y con 100 no cambia nada con T=100 ni
+  con T=200 —la LSTM aprende en tres semillas de cinco a las sesenta y en las
+  mismas tres a las cien, y las otras dos se quedan en la línea base las cien—,
+  y lo único que más épocas añaden ahí son divergencias de la ReLU. Con T=50 sí
+  cambia, y para peor: la RNN simple pasa de aprender en una semilla de cinco a
+  aprender en tres, así que la lección de Celda se debilita.
+- **D135** — En la suma, el caso largo de Celda para clase es T=100: la RNN
+  simple no aprende en ninguna de las cinco semillas y la GRU y la LSTM aprenden
+  en las cinco, así que la diferencia entre la celda simple y las de compuerta
+  se ve entera. T=200 pasa a ser el experimento del límite: ahí la LSTM aprende
+  solo en tres de cinco, también con cien épocas.
+- **D136** — La lección del módulo Unidades deja de ser una hipótesis (spec §4).
+  Medido en `experimentos/epocas_suma.py`: con T=100 y con T=200 no aprende
+  ninguna de las cuatro, tampoco la de 128, que tiene casi los parámetros de la
+  LSTM de 64; y con T=50 aprenden más las chicas que las grandes —16 unidades en
+  cuatro semillas de cinco, 32 en cuatro, 64 en una y 128 en ninguna—. Más
+  unidades no alargan la memoria, y en el caso intermedio la estorban.
+- **D137** — `experimentos/resultados/epocas_suma.txt` va a git, como las tablas
+  de D100. Se aparta de D47, que deja fuera todo `experimentos/resultados/` por
+  regenerable: esa tabla es lo que respalda D134, D135 y D136, y regenerarla
+  cuesta cincuenta y seis minutos de GPU. Lo crudo —el `.json`— sigue fuera.
+- **D138** — El criterio de tiempo de `experimentos/verificar_redondeo.py` mide
+  las dos perillas alternando dentro de la misma corrida y compara la mediana de
+  los cocientes de cada vuelta, como D101 hizo con `costo_enjambre.py`. El tope
+  de 2.2 no cambia. Midiendo primero las cinco épocas de T=100 y después las
+  cinco de T=200, la deriva de la máquina entre las dos tandas se iba entera al
+  cociente: con el mismo código el factor salió entre 1.95 y 2.38 en seis
+  corridas de un mismo día, y el criterio pasó en tres y falló en tres.
+- **D139** — El `README.md` lleva, por problema y por módulo, los experimentos
+  sugeridos y lo que hay que observar en cada uno. Se escribe en la Etapa G, que
+  es la del paquete para alumnos; los de la suma salen del recorrido del hito B
+  y de `epocas_suma.txt`.
+- **D140** — El color de una red se elige para que su nombre se lea escrito con
+  él, y eso manda sobre venir de las paletas de TalleCNN (spec §8.7, D91). El
+  criterio es 3 a 1 de contraste contra el fondo de los paneles, que es lo que
+  WCAG 2 pide para el texto grande, y lo mide
+  `experimentos/verificar_contraste.py` en los cuatro módulos. Cambian dos
+  cosas: el naranja del segundo valor de Celda, Inicialización y Activación, que
+  daba 2.46 a 1, pasa de #E8832A a #C2690F; y el degradado de Unidades, cuyos
+  dos azules claros daban 1.39 y 1.91, deja de ir de claro a oscuro. No puede
+  ir: el azul de la base está fijado y da 3.25, así que por encima de él no hay
+  sitio. Va de menos a más color dentro de la banda que se lee.
+- **D141** — Las filas de la tabla del panel 4 y las cifras de las casillas del
+  panel 3 van todas a plena opacidad, también las de las redes que no son la
+  seleccionada. Deja sin efecto esa mitad de D121; la otra mitad, la marca de
+  dos caracteres delante de la fila, se queda y es la que señala la
+  seleccionada. Medido: con la opacidad en 130 de 255 ningún color del programa
+  llega a 3 a 1, ni siquiera el gris del texto corriente, que se queda en 2.83;
+  y con el azul de la base, que da 3.25 a plena opacidad, no hay ninguna
+  opacidad que se note y deje el texto por encima del criterio.

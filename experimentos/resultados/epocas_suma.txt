@@ -1,0 +1,79 @@
+epocas_suma — redondeo de subnormales: aceptado
+
+==========================================================================================
+SUMA · T = 50 · 100 épocas · semillas 0, 1, 42, 556, 6226 · cuda
+  aprende = la pérdida de prueba baja de 0.05 en alguna época (D60)
+  corte = cuántas épocas tendría la corrida; la de 100 contiene las de 60 y 80
+  apr = de cuántas semillas aprende · div = en cuántas diverge · ép. = mediana de la época
+==========================================================================================
+  módulo          red                       corte 60            corte 80           corte 100
+                                  apr  div       ép.  apr  div       ép.  apr  div       ép.
+  Celda           RNN simple      1/5    0        59  2/5    0        64  3/5    0        68
+                  GRU             5/5    0         9  5/5    0         9  5/5    0         9
+                  LSTM            5/5    0        19  5/5    0        19  5/5    0        19
+  Unidades        16 unidades     4/5    0        55  5/5    0        58  5/5    0        58
+                  32 unidades     4/5    0        47  4/5    0        47  4/5    0        47
+                  64 unidades     1/5    0        59  2/5    0        64  3/5    0        68
+                  128 unidades    0/5    0         —  0/5    0         —  0/5    0         —
+  Inicialización  por omisión     1/5    0        59  2/5    0        64  3/5    0        68
+                  ortogonal       4/5    0        29  4/5    0        29  4/5    1        29
+                  identidad       0/5    0         —  0/5    0         —  0/5    0         —
+  Activación      tanh            1/5    0        59  2/5    0        64  3/5    0        68
+                  ReLU            5/5    0        16  5/5    0        16  5/5    0        16
+
+  divergencias, una por una (criterio de D56)
+  Inicialización · ortogonal · semilla 6226: época 81, la pérdida se multiplicó de una época a la siguiente
+
+==========================================================================================
+SUMA · T = 100 · 100 épocas · semillas 0, 1, 42, 556, 6226 · cuda
+  aprende = la pérdida de prueba baja de 0.05 en alguna época (D60)
+  corte = cuántas épocas tendría la corrida; la de 100 contiene las de 60 y 80
+  apr = de cuántas semillas aprende · div = en cuántas diverge · ép. = mediana de la época
+==========================================================================================
+  módulo          red                       corte 60            corte 80           corte 100
+                                  apr  div       ép.  apr  div       ép.  apr  div       ép.
+  Celda           RNN simple      0/5    0         —  0/5    0         —  0/5    0         —
+                  GRU             5/5    0        12  5/5    0        12  5/5    0        12
+                  LSTM            5/5    0        28  5/5    0        28  5/5    0        28
+  Unidades        16 unidades     0/5    0         —  0/5    0         —  0/5    0         —
+                  32 unidades     0/5    0         —  0/5    0         —  0/5    0         —
+                  64 unidades     0/5    0         —  0/5    0         —  0/5    0         —
+                  128 unidades    0/5    0         —  0/5    0         —  0/5    0         —
+  Inicialización  por omisión     0/5    0         —  0/5    0         —  0/5    0         —
+                  ortogonal       0/5    0         —  0/5    0         —  0/5    0         —
+                  identidad       0/5    0         —  0/5    0         —  0/5    0         —
+  Activación      tanh            0/5    0         —  0/5    0         —  0/5    0         —
+                  ReLU            1/5    2        44  1/5    2        44  2/5    3        68
+
+  divergencias, una por una (criterio de D56)
+  Activación · ReLU · semilla 1: época 97, pérdida muy por encima de la línea base
+  Activación · ReLU · semilla 556: época 37, pérdida muy por encima de la línea base
+  Activación · ReLU · semilla 6226: época 30, pérdida muy por encima de la línea base
+
+==========================================================================================
+SUMA · T = 200 · 100 épocas · semillas 0, 1, 42, 556, 6226 · cuda
+  aprende = la pérdida de prueba baja de 0.05 en alguna época (D60)
+  corte = cuántas épocas tendría la corrida; la de 100 contiene las de 60 y 80
+  apr = de cuántas semillas aprende · div = en cuántas diverge · ép. = mediana de la época
+==========================================================================================
+  módulo          red                       corte 60            corte 80           corte 100
+                                  apr  div       ép.  apr  div       ép.  apr  div       ép.
+  Celda           RNN simple      0/5    0         —  0/5    0         —  0/5    0         —
+                  GRU             5/5    0        16  5/5    0        16  5/5    0        16
+                  LSTM            3/5    0        56  3/5    0        56  3/5    0        56
+  Unidades        16 unidades     0/5    0         —  0/5    0         —  0/5    0         —
+                  32 unidades     0/5    0         —  0/5    0         —  0/5    0         —
+                  64 unidades     0/5    0         —  0/5    0         —  0/5    0         —
+                  128 unidades    0/5    0         —  0/5    0         —  0/5    0         —
+  Inicialización  por omisión     0/5    0         —  0/5    0         —  0/5    0         —
+                  ortogonal       0/5    0         —  0/5    0         —  0/5    0         —
+                  identidad       0/5    0         —  0/5    0         —  0/5    0         —
+  Activación      tanh            0/5    0         —  0/5    0         —  0/5    0         —
+                  ReLU            0/5    1         —  0/5    2         —  0/5    3         —
+
+  divergencias, una por una (criterio de D56)
+  Activación · ReLU · semilla 1: época 41, pérdida muy por encima de la línea base
+  Activación · ReLU · semilla 42: época 63, pérdida muy por encima de la línea base
+  Activación · ReLU · semilla 6226: época 90, pérdida muy por encima de la línea base
+
+TIEMPO — 60 corridas de enjambre, 56.2 minutos en total, mediana 58 s por corrida

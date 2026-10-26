@@ -65,7 +65,12 @@ COMPONENTES = 100_000_000
 SEMILLA = 42
 EPOCAS_CONTROL = 3        # las que se comparan bit a bit
 EPOCAS_TIEMPO = 5         # las de la mediana, tras una de calentamiento
-FACTOR_MAXIMO = 2.2       # T=200 sobre T=100, fijado antes de medir
+# El tope del cociente del tiempo por época de T=200 sobre el de T=100 con el
+# redondeo puesto, fijado antes de medir. Sin el redondeo ese cociente pasa de
+# seis, porque con T=200 el gradiente se desvanece hasta los subnormales y cada
+# operación con uno cuesta mucho más; con el redondeo tiene que quedarse cerca
+# del dos que la secuencia del doble de larga justifica.
+FACTOR_MAXIMO = 2.2
 
 
 # ── 1. Una operación con resultado subnormal, en cada hilo que calcula ───────
@@ -149,22 +154,46 @@ def _enjambre(perilla: int, epocas: int):
                                         dispositivo=config.DISPOSITIVO_CPU)
 
 
-def tiempo_por_epoca(perilla: int) -> float:
-    """La mediana del tiempo de una época de la RNN simple, tras una de
-    calentamiento.
+def tiempos_alternando() -> dict:
+    """Los tiempos por época de la RNN simple con T=100 y con T=200, medidos
+    alternando una y otra dentro de la misma corrida, y la mediana de los
+    cocientes de cada vuelta.
+
+    Devuelve {"t100", "t200", "factor"}: las dos primeras son las medianas de
+    cada perilla y están para el informe; la que es criterio es "factor".
+
+    Por qué alternando, que es lo que D101 enseñó en
+    `experimentos/costo_enjambre.py`. Esta máquina es un escritorio y el tiempo
+    por época de la misma red varía casi al doble entre dos momentos según lo
+    que tenga abierto. Midiendo primero las cinco épocas de T=100 y después las
+    cinco de T=200, cualquier deriva de la máquina entre las dos tandas se iba
+    entera al cociente: con el mismo código, el factor salió entre 1.95 y 2.38
+    en seis corridas de un mismo día y el criterio, que está en 2.2, pasó en
+    tres y falló en tres. Alternando, las dos medidas de cada vuelta comparten
+    el momento, y lo que se compara es el cociente de cada vuelta y no el de dos
+    tandas distintas.
 
     De una sola red y no del enjambre, porque es lo que el redondeo cambia: la
     RNN con tangente hiperbólica es la que desvanece su gradiente hasta los
     subnormales, y mezclarla con la GRU y la LSTM diluiría la diferencia que se
     quiere medir. El tiempo sale del campo que el bucle cronometra por red."""
     import statistics
-    enj = _enjambre(perilla, 10_000)
-    entrenamiento.avanzar_epoca(enj)          # calentamiento
-    tiempos = []
+    enjambres = {perilla: _enjambre(perilla, 10_000) for perilla in (100, 200)}
+    for enj in enjambres.values():
+        entrenamiento.avanzar_epoca(enj)      # calentamiento
+    tiempos = {100: [], 200: []}
+    cocientes = []
     for _ in range(EPOCAS_TIEMPO):
-        entrenamiento.avanzar_epoca(enj)
-        tiempos.append(enj.redes[0].historial[-1]["segundos"])
-    return statistics.median(tiempos)
+        vuelta = {}
+        for perilla, enj in enjambres.items():
+            entrenamiento.avanzar_epoca(enj)
+            vuelta[perilla] = enj.redes[0].historial[-1]["segundos"]
+            tiempos[perilla].append(vuelta[perilla])
+        cocientes.append(vuelta[200] / vuelta[100])
+    return {"t100": statistics.median(tiempos[100]),
+            "t200": statistics.median(tiempos[200]),
+            "factor": statistics.median(cocientes),
+            "cocientes": cocientes}
 
 
 # ── 3. La pérdida, que no debe cambiar ──────────────────────────────────────
@@ -212,8 +241,7 @@ def bateria() -> dict:
     return {
         "redondeo": REDONDEO,
         "hilos": comprobar_hilos(),
-        "t100": tiempo_por_epoca(100),
-        "t200": tiempo_por_epoca(200),
+        "tiempos": tiempos_alternando(),
         "perdidas": perdidas_de_control(),
         "gt_cero": pasos_con_gt_cero(),
     }
@@ -286,14 +314,20 @@ def informe(con: dict, sin: dict) -> None:
           f"con {torch.get_num_threads()} hilos")
 
     print(f"\n2. TIEMPO POR ÉPOCA DE LA RNN SIMPLE, CPU, SEMILLA {SEMILLA}")
-    factor = con["t200"] / con["t100"]
+    print(f"   las dos perillas se miden alternando dentro de la misma "
+          f"corrida, y el factor\n   es la mediana de los cocientes de las "
+          f"{EPOCAS_TIEMPO} vueltas (D101)")
+    factor = con["tiempos"]["factor"]
     ok_factor = factor <= FACTOR_MAXIMO
     bien = bien and ok_factor
-    print(f"   con redondeo: T=100 {con['t100']:.3f} s, T=200 "
-          f"{con['t200']:.3f} s, factor {factor:.2f}x "
+    print(f"   con redondeo: T=100 {con['tiempos']['t100']:.3f} s, T=200 "
+          f"{con['tiempos']['t200']:.3f} s, factor {factor:.2f}x "
           f"(tope {FACTOR_MAXIMO}) {'✓' if ok_factor else '✗'}")
-    print(f"   sin redondeo (control): T=100 {sin['t100']:.3f} s, T=200 "
-          f"{sin['t200']:.3f} s, factor {sin['t200'] / sin['t100']:.2f}x")
+    print("   sus cocientes vuelta a vuelta: "
+          + ", ".join(f"{c:.2f}" for c in con["tiempos"]["cocientes"]))
+    print(f"   sin redondeo (control): T=100 {sin['tiempos']['t100']:.3f} s, "
+          f"T=200 {sin['tiempos']['t200']:.3f} s, factor "
+          f"{sin['tiempos']['factor']:.2f}x")
 
     print(f"\n3. CONTROL: LA PÉRDIDA DE LAS PRIMERAS {EPOCAS_CONTROL} ÉPOCAS "
           f"DE CELDA CON T=100")

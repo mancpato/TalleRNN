@@ -2,6 +2,51 @@
 
 Una entrada por hito.
 
+### Hito B — Los otros tres módulos en la suma — 2026-10-26
+
+- Qué quedó: los cuatro módulos de esta versión corren en la suma. Unidades
+  entrena la misma RNN simple con 16, 32, 64 y 128 unidades; Inicialización, con
+  la matriz recurrente de PyTorch, una ortogonal sorteada con la semilla y la
+  identidad; y Activación, con tangente hiperbólica y con ReLU. La capa
+  recurrente elige su activación y ésa viaja con la copia de los pesos al hilo
+  visual, que es la única de las tres cosas que describen una red que
+  `load_state_dict` no caza. Lo que una red copia de la base pasa a ser todo lo
+  que en ella tiene la misma forma. La banda de arriba se repartió de otro modo:
+  el dispositivo se escribe solo "GPU" o "CPU", el logo pasó a la esquina de
+  arriba a la derecha de la barra global y la línea de qué varía el módulo subió
+  a la fila de los botones. El selector entre el estado oculto y la celda cambia
+  solo lo de las LSTM, y cada mapa, cada renglón de la leyenda y cada vista dicen
+  qué estado dibujan. Los colores de las redes se eligieron para que su nombre se
+  lea escrito con ellos.
+- Línea base: los diez arneses de `experimentos/verificar_*.py` pasan enteros,
+  sin ✗ conocidos y sin mutaciones. `verificar_sonda.py` y `verificar_memoria.py`
+  cubren la ReLU con las componentes del codo fuera de la referencia;
+  `verificar_modelos.py` tiene fila por red de los cuatro módulos;
+  `verificar_contraste.py` mide los quince colores de texto del programa contra
+  los dos fondos, con el degradado anterior de Unidades como control negativo; y
+  el criterio de tiempo de `verificar_redondeo.py` dejó de medir las dos perillas
+  en tandas separadas. Con arneses desechables: las redes de cada módulo
+  entrenan, se detienen y continúan en los dos dispositivos; el hilo visual
+  rehace cada una desde su copia y le calcula la sonda, el estado, las
+  compuertas, el espectro y la matriz de memoria, con la copia rehecha con la
+  otra activación como control; una ReLU forzada diverge y la otra sigue; y con
+  el selector en la celda, las filas que el panel 1 dibuja de la LSTM son las de
+  la sonda de c y las de las demás las de h.
+- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060, en GPU y
+  con `--cpu`. `experimentos/epocas_suma.py` entrenó los cuatro módulos 100
+  épocas con T=50, 100 y 200 y cinco semillas, sesenta corridas de enjambre en
+  56.2 minutos; su corte en 60 épocas reproduce los seis números de las redes de
+  Celda de `celdas_suma.txt`. Lo de pantalla lo recorrió Miguel en la suma por
+  los cuatro módulos.
+- Abierto: el mapa del gradiente de la LSTM cambia muy poco entre el estado
+  oculto y la celda, 0.4 décadas de las 12.5 de la escala de color, así que al
+  mover el selector solo se ve moverse la gráfica de la señal de error. Con la
+  ventana en su tamaño de arranque el logo no cabe y no se ve. En la ventana
+  mínima los mapas quedan en cinco píxeles de alto con cuatro redes. El hilo
+  visual no admite la RNN de dos capas. Las épocas de los otros tres problemas y
+  los valores de sus perillas siguen provisionales.
+- Decisiones: D123 a D141.
+
 ### Hito A — El enjambre en la suma, con el módulo Celda — 2026-10-23
 
 - Qué quedó: el par de redes es un enjambre y la ventana está completa. En la
@@ -36,39 +81,3 @@ Una entrada por hito.
   admite la RNN de dos capas. Las épocas de los otros tres problemas y los
   valores de sus perillas siguen provisionales.
 - Decisiones: D102 a D122.
-
-### Hito 5 — La inspección y el resumen, con la suma — 2026-10-08
-
-- Qué quedó: la suma completa en pantalla. El panel de una muestra tiene tres
-  vistas de la misma muestra con el eje de los pasos compartido y las dos marcas
-  señaladas: la matriz de memoria, el estado de cada red por unidad y por paso, y
-  las compuertas de entrada y de olvido de la LSTM; el estado y las compuertas se
-  calculan en cada época y se ven en vivo, y junto al selector de muestra hay una
-  línea con sus marcas, su objetivo y lo que predice cada red. El panel de
-  resumen dice la pérdida final, la época en que aprendió cada red, los
-  parámetros y el tiempo por época, con el tratamiento del divergente de
-  TalleCNN. El detector de divergencia por razón entre épocas pide ahora que la
-  pérdida nueva quede por encima de la línea base.
-- Línea base: los cuatro arneses de verificación pasan enteros. Con el detector
-  nuevo, de las trece divergencias de la IRNN del barrido quedan cinco: las ocho
-  de T=25, que rebotaban de 1e-4 a 1e-3 después de resolver el problema, ya no se
-  marcan, y las cinco de T=200, con la pérdida de entrenamiento entre 4 y 2123,
-  siguen marcadas. Con arneses desechables: las tres vistas dibujan, el estado
-  cambia de una época a la siguiente, las compuertas quedan entre cero y uno, la
-  muestra mostrada es siempre la del control después de mover el selector dos
-  veces seguidas, una marca en el primer paso se dibuja entera, y en los tres
-  paneles ningún texto se sale ni se encima con la ventana en su tamaño mínimo.
-- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060, en GPU. En
-  Celda con T=100 y semilla 42, al cabo de las sesenta épocas, la LSTM aprendió
-  en la época 36 y terminó en 0.0030, y la RNN simple no aprendió y terminó en
-  0.1620 contra una línea base de 0.1667. En esa LSTM entrenada, cinco de sus
-  treinta y dos unidades abren la compuerta de entrada más del doble en las
-  marcas que fuera —la unidad 14, veinte veces más: 0.772 contra 0.037—, y
-  ninguna tiene la de olvido por encima de 0.9 en todos los pasos: la que más
-  conserva es esa misma unidad 14, con media 0.985 y mínimo 0.82. Lo que se ve en
-  pantalla lo revisa Miguel.
-- Abierto: el módulo Recorte, que con las tres tasas medidas no explota en ningún
-  T porque en la suma el gradiente se desvanece al crecer T en lugar de crecer.
-  Las épocas de los otros tres problemas, su tasa del descenso de gradiente
-  estocástico y el umbral de recorte siguen provisionales en `config.py`.
-- Decisiones: D56 a D62.

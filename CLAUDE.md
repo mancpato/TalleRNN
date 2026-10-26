@@ -223,50 +223,42 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: la suma corre con los cuatro módulos de esta versión. Celda
-  entrena a la vez la RNN simple, la GRU y la LSTM; Unidades, la misma RNN
-  simple con 16, 32, 64 y 128 unidades; Inicialización, con la matriz recurrente
-  de PyTorch, una ortogonal y la identidad; y Activación, con tangente
-  hiperbólica y con ReLU. El selector entre el estado oculto y la celda cambia
-  solo lo de las LSTM, y cada mapa, cada renglón de la leyenda y cada vista
-  dicen qué estado dibujan (D128). `experimentos/epocas_suma.py` mide los
-  cuatro módulos con 100 épocas en la suma, con T=50, 100 y 200 y las cinco
-  semillas de `celdas_suma.py`, y da por módulo y por red lo que cambia con un
-  corte en 60, 80 y 100 épocas. Último commit: el de ese arnés, en la punta de
-  `main`.
-- Lo siguiente: Miguel decide si la suma se queda en 60 épocas o sube a 80 o a
-  100 (D49), con la tabla de `experimentos/resultados/epocas_suma.txt` delante.
-  Después, el recorrido por los cuatro módulos que cierra el hito B, y la Etapa
-  C, los paréntesis.
-- Abierto: cuántas épocas entrena la suma. Medido con 100 épocas: en el módulo
-  Celda no cambia nada entre 60, 80 y 100 con T=100 ni con T=200 —la LSTM
-  aprende en tres semillas de cinco y las otras dos se quedan en la línea base
-  las cien épocas—, y lo que sí cambia está en T=50, donde la red base pasa de
-  una semilla de cinco a las sesenta épocas a tres a las cien, y en las
-  divergencias de la ReLU y de la ortogonal, que aparecen después de la época
-  60. El mapa del gradiente de la LSTM cambia muy poco entre el estado
+- Dónde estamos: el hito B está cerrado. La suma corre con los cuatro módulos de
+  esta versión —Celda, Unidades, Inicialización y Activación—, Miguel los
+  recorrió y la lección de los cuatro se ve en pantalla, así que no se quita
+  ninguno. La suma se queda con 60 épocas (D134), su caso largo de Celda para
+  clase es T=100 y T=200 queda como experimento del límite (D135). Los colores
+  de las redes se eligen ahora para que su nombre se lea escrito con ellos, con
+  un criterio de 3 a 1 que mide `experimentos/verificar_contraste.py` (D140).
+  Último commit: el del cierre del hito B, en la punta de `main`.
+- Lo siguiente: la Etapa C, los paréntesis. Los datos ya existen; al verlo
+  correr se fijan las épocas, la tasa, los valores de L y la vista propia del
+  problema, y el costo se revisa con `experimentos/costo_enjambre.py`.
+- Abierto: el mapa del gradiente de la LSTM cambia muy poco entre el estado
   oculto y la celda —0.4 décadas de las 12.5 de la escala de color, un 3 % de la
   rampa, medido por Claude Code—, así que al mover el selector solo se ve
   moverse la gráfica de la señal de error (D129). Con la ventana en su tamaño de
-  arranque, 1 280 píxeles, el logo no cabe y no se ve; aparece a partir de unos 1 390, medido por Claude Code
-  abriendo el programa a varios anchos. Lo que lo cambia es `config.ALTO_LOGO`.
-  En la ventana mínima los mapas del panel 1 quedan en doce píxeles de alto con
-  las tres redes de Celda y en cinco con cuatro redes, con 61 épocas dentro; el
-  reparto se ajusta con `config.ALTO_FILA_INFERIOR` y
-  `config.PROP_MAPAS_Y_SENAL`. El resalte del cursor es solo del panel de curvas
-  (D118). No hay ninguna corrida completa de 60 épocas con la ventana abierta
-  vista por Claude Code; las de Miguel sí. El hilo visual no admite la RNN de
-  dos capas: `sonda.reconstruir` no acepta su copia de pesos. Las épocas de los
-  otros tres problemas y los valores de sus perillas siguen provisionales en
-  `config.py`. El tiempo por época de una RNN tanh con T=200 no es constante a
-  lo largo del entrenamiento, así que las proyecciones de
-  `experimentos/costo_enjambre.py` hechas con la mediana de seis épocas son un
-  techo donde no hay corrida completa. A eso se suma que esta máquina es un
-  escritorio y el tiempo por época de la misma red varía casi al doble entre dos
-  corridas según lo que tenga abierto el navegador: por eso el punto 4 mide su
-  propia base en la misma corrida (D101). Con la base medida a la vez, el hilo
-  visual no encarece la época: −4 % con dos y con cuatro redes en la CPU, y de
-  −34 % a −41 % en la GPU, donde el entrenamiento y el hilo visual se solapan.
-  Las demás tablas del límite de tiempo siguen cruzando números de corridas
-  distintas, así que son orientativas; rehacerlas con una base medida a la vez
-  es trabajo de la etapa que decida el enjambre de verdad.
+  arranque, 1 280 píxeles, el logo no cabe y no se ve; aparece a partir de unos
+  1 390, medido por Claude Code abriendo el programa a varios anchos. Lo que lo
+  cambia es `config.ALTO_LOGO`. En la ventana mínima los mapas del panel 1
+  quedan en doce píxeles de alto con las tres redes de Celda y en cinco con
+  cuatro redes, con 61 épocas dentro; el reparto se ajusta con
+  `config.ALTO_FILA_INFERIOR` y `config.PROP_MAPAS_Y_SENAL`. El resalte del
+  cursor es solo del panel de curvas (D118). No hay ninguna corrida completa de
+  60 épocas con la ventana abierta vista por Claude Code; las de Miguel sí. El
+  hilo visual no admite la RNN de dos capas: `sonda.reconstruir` no acepta su
+  copia de pesos. Las épocas de los otros tres problemas y los valores de sus
+  perillas siguen provisionales en `config.py`. El tiempo por época de una RNN
+  tanh con T=200 no es constante a lo largo del entrenamiento, así que las
+  proyecciones de `experimentos/costo_enjambre.py` hechas con la mediana de seis
+  épocas son un techo donde no hay corrida completa. A eso se suma que esta
+  máquina es un escritorio y el tiempo por época de la misma red varía casi al
+  doble entre dos corridas según lo que tenga abierto el navegador: por eso el
+  punto 4 mide su propia base en la misma corrida (D101) y el criterio de tiempo
+  de `verificar_redondeo.py` mide las dos perillas alternando (D138). Con la
+  base medida a la vez, el hilo visual no encarece la época: −4 % con dos y con
+  cuatro redes en la CPU, y de −34 % a −41 % en la GPU, donde el entrenamiento y
+  el hilo visual se solapan. Las demás tablas del límite de tiempo siguen
+  cruzando números de corridas distintas, así que son orientativas; rehacerlas
+  con una base medida a la vez es trabajo de la etapa que decida el enjambre de
+  verdad.

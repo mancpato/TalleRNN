@@ -520,23 +520,44 @@ DECIMALES_MAX_ETIQUETA_Y = 5
 # Ningún color tiene dos papeles: el rojo de la divergencia y el rosa del cero
 # exacto del mapa no están aquí.
 COLOR_BASE = (55, 138, 221, 255)          # #378ADD
+# El naranja de los módulos de categorías, el del segundo valor de Celda, de
+# Inicialización y de Activación. No es ninguno de los de TalleCNN y tiene que
+# cumplir dos cosas a la vez: leerse como texto y no confundirse con el rojo de
+# la divergencia, que se ve a su lado en cuanto una red explota. El naranja que
+# el proyecto traía, #E8832A, daba 2.46 a 1 contra el fondo de los paneles y no
+# llegaba al criterio de 3 a 1 de `experimentos/verificar_contraste.py`; el
+# naranja oscuro de TalleCNN, #D85A30, se lee —3.50 a 1— pero queda a 32 del
+# rojo, menos de la mitad de lo que distaba el anterior. Éste da 3.57 a 1 y
+# queda a 74 del rojo.
+COLOR_SEGUNDO = (194, 105, 15, 255)       # #C2690F
 PALETA_CELDA = (
     COLOR_BASE,                            # RNN simple, la base
-    (232, 131, 42, 255),                   # GRU, naranja #E8832A
+    COLOR_SEGUNDO,                         # GRU
     (123, 94, 167, 255),                   # LSTM, violeta #7B5EA7
 )
 
 # Unidades es un módulo de valores en orden, así que su paleta es un degradado
 # y no cuatro colores distintos: el orden del color dice el orden del valor, y
 # con cuatro curvas en la misma gráfica eso es lo que deja leer de un vistazo
-# cuál es la de más unidades. Es el degradado de Filtros de TalleCNN (§11.2 de
-# allí), que también va de menos a más con cuatro valores y el azul de la base
-# en el tercero: dos azules cada vez más saturados, el azul de la base y el
-# verde oscuro del extremo. El de 64 es el azul #378ADD porque es la base, y la
-# base lleva ese azul en todos los módulos (spec §8.7).
+# cuál es la de más unidades. El de 64 es el azul #378ADD porque es la base, y
+# la base lleva ese azul en todos los módulos (spec §8.7).
+#
+# Por qué el degradado no va de claro a oscuro, que es lo natural y es lo que
+# hace el de Filtros de TalleCNN (§11.2 de allí). Estos colores se escriben como
+# texto —el rótulo de cada mapa, la leyenda de la señal de error, la del panel de
+# curvas y la fila de la tabla del resumen—, y un color más claro que el azul de
+# la base no se lee sobre el fondo de los paneles: los dos azules claros de
+# Filtros daban 1.39 y 1.91 a 1, medido por
+# `experimentos/verificar_contraste.py`, contra un criterio de 3 a 1. Y el azul
+# de la base, que está fijado, da 3.25, así que no hay sitio por encima de él.
+# El degradado va entonces de menos a más color, dentro de la banda que se lee:
+# un verde azulado apagado, un azul apagado, el azul vivo de la base y el verde
+# oscuro del extremo. Los dos primeros no son el gris de los casos mínimos de
+# TalleCNN (D164 de allí) porque ese gris queda a 21 de distancia del gris de
+# los rótulos del programa y una fila de red se leería como un rótulo.
 PALETA_UNIDADES = (
-    (181, 212, 244, 255),                  # 16, azul claro #B5D4F4
-    (133, 183, 235, 255),                  # 32, azul medio #85B7EB
+    (13, 126, 138, 255),                   # 16, verde azulado #0D7E8A
+    (79, 127, 165, 255),                   # 32, azul apagado #4F7FA5
     COLOR_BASE,                            # 64, la base
     (59, 109, 17, 255),                    # 128, verde oscuro #3B6D11
 )
@@ -549,12 +570,12 @@ PALETA_UNIDADES = (
 # todos los módulos (spec §8.7).
 PALETA_INICIALIZACION = (
     COLOR_BASE,                            # por omisión, la base
-    (232, 131, 42, 255),                   # ortogonal, naranja #E8832A
+    COLOR_SEGUNDO,                         # ortogonal
     (123, 94, 167, 255),                   # identidad, violeta #7B5EA7
 )
 PALETA_ACTIVACION = (
     COLOR_BASE,                            # tanh, la base
-    (232, 131, 42, 255),                   # ReLU, naranja #E8832A
+    COLOR_SEGUNDO,                         # ReLU
 )
 
 GROSOR_CURVA = 2.0
@@ -1112,7 +1133,13 @@ ANCHO_SELECTOR_VISTA = 210
 # carácter que hacía falta sale del conteo de parámetros, que va sin la coma de
 # los miles: con cuatro o cinco dígitos se lee igual, y ninguna red de esta
 # versión pasa de cinco.
-ANCHOS_TABLA_PANEL4 = (2, 12, 9, 11, 6, 5, 8, 8)
+#
+# Y lo mismo vale para lo que la columna escribe, no solo para su rótulo: con
+# "aprendió" en once, que es justo lo que mide "no aprendió", la fila decía
+# "0.1673no aprendió". Ese carácter sale del factor por paso, cuyo rótulo mide
+# seis y cuyo valor, "×0.58", cinco; la suma de los anchos no cambia, que es lo
+# que tiene que seguir cabiendo en el ancho del panel.
+ANCHOS_TABLA_PANEL4 = (2, 12, 9, 12, 6, 5, 7, 8)
 ROTULOS_TABLA_PANEL4 = ("", "", "prueba", "aprendió", "par.", "pasa",
                         "factor", "s/época")
 # La marca de la red seleccionada delante de su fila, en la tabla del resumen y
@@ -1122,11 +1149,6 @@ ROTULOS_TABLA_PANEL4 = ("", "", "prueba", "aprendió", "par.", "pasa",
 # Dear PyGui; una flecha o un triángulo saldrían como una interrogación.
 MARCA_SELECCIONADA = "» "
 MARCA_NO_SELECCIONADA = "  "
-# Con cuánta opacidad se escribe la fila de una red que no es la seleccionada.
-# Cada fila va del color de su red, que es lo que la ata a su curva y a su mapa,
-# así que la seleccionada no puede distinguirse por el color sino por ser la
-# única a plena intensidad.
-ALFA_FILA_NO_SELECCIONADA = 130
 # El factor por paso en la tabla, solo la cifra: sobre qué pasos se ajustó lo
 # dice la leyenda de la gráfica de la señal de error, que es donde se mira el
 # ajuste.
