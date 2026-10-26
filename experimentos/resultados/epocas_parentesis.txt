@@ -1,0 +1,217 @@
+epocas_parentesis — redondeo de subnormales: aceptado
+
+=====================================================================================================
+PARÉNTESIS · L = 20 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  línea base: acierto 50%, entropía cruzada ln 2 = 0.6931
+  90 %, 95 %, 99 % = de cuántas semillas el acierto de prueba llega, y mediana de la época
+  div = en cuántas diverge · ac L, ac 2L, ent = medianas en la mejor época de acierto en L
+=====================================================================================================
+  módulo          red                     90%          95%          99%                        medianas
+                                    n     ép.    n     ép.    n     ép.  div     ac L    ac 2L      ent
+  Celda           RNN simple      5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  GRU             5/5       2  5/5       3  5/5       4    0    1.000    0.644   0.0033
+                  LSTM            5/5       2  5/5       3  5/5       3    0    1.000    0.402   0.0032
+  Unidades        16 unidades     5/5       5  5/5       9  5/5      16    0    1.000    0.630   0.0056
+                  32 unidades     5/5       3  5/5       8  5/5      13    0    1.000    0.512   0.0035
+                  64 unidades     5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  128 unidades    5/5       2  5/5       5  5/5      11    0    1.000    0.404   0.0028
+  Inicialización  por omisión     5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  ortogonal       5/5       1  5/5       3  5/5       5    1    1.000    0.624   0.0031
+                  identidad       5/5       3  5/5       4  5/5       7    0    1.000    0.806   0.0048
+  Activación      tanh            5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  ReLU            5/5       2  5/5       3  5/5       4    0    1.000    0.432   0.0016
+
+=====================================================================================================
+PARÉNTESIS · L = 20 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  línea base: acierto 50%, entropía cruzada ln 2 = 0.6931
+  90 %, 95 %, 99 % = de cuántas semillas el acierto de prueba llega, y mediana de la época
+  div = en cuántas diverge · ac L, ac 2L, ent = medianas en la mejor época de acierto en L
+=====================================================================================================
+  módulo          red                     90%          95%          99%                        medianas
+                                    n     ép.    n     ép.    n     ép.  div     ac L    ac 2L      ent
+  Celda           RNN simple      5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  GRU             5/5       2  5/5       3  5/5       4    0    1.000    0.644   0.0033
+                  LSTM            5/5       2  5/5       3  5/5       3    0    1.000    0.402   0.0032
+  Unidades        16 unidades     5/5       5  5/5       9  5/5      16    0    1.000    0.630   0.0056
+                  32 unidades     5/5       3  5/5       8  5/5      13    0    1.000    0.512   0.0035
+                  64 unidades     5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  128 unidades    5/5       2  5/5       5  5/5      11    0    1.000    0.404   0.0028
+  Inicialización  por omisión     5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  ortogonal       5/5       1  5/5       3  5/5       5    1    1.000    0.624   0.0031
+                  identidad       5/5       3  5/5       4  5/5       7    0    1.000    0.806   0.0048
+  Activación      tanh            5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  ReLU            5/5       2  5/5       3  5/5       4    0    1.000    0.432   0.0016
+
+=====================================================================================================
+PARÉNTESIS · L = 20 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  línea base: acierto 50%, entropía cruzada ln 2 = 0.6931
+  90 %, 95 %, 99 % = de cuántas semillas el acierto de prueba llega, y mediana de la época
+  div = en cuántas diverge · ac L, ac 2L, ent = medianas en la mejor época de acierto en L
+=====================================================================================================
+  módulo          red                     90%          95%          99%                        medianas
+                                    n     ép.    n     ép.    n     ép.  div     ac L    ac 2L      ent
+  Celda           RNN simple      5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  GRU             5/5       2  5/5       3  5/5       4    0    1.000    0.644   0.0033
+                  LSTM            5/5       2  5/5       3  5/5       3    0    1.000    0.402   0.0032
+  Unidades        16 unidades     5/5       5  5/5       9  5/5      16    0    1.000    0.630   0.0056
+                  32 unidades     5/5       3  5/5       8  5/5      13    0    1.000    0.512   0.0035
+                  64 unidades     5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  128 unidades    5/5       2  5/5       5  5/5      11    0    1.000    0.404   0.0028
+  Inicialización  por omisión     5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  ortogonal       5/5       1  5/5       3  5/5       5    1    1.000    0.624   0.0031
+                  identidad       5/5       3  5/5       4  5/5       7    0    1.000    0.806   0.0048
+  Activación      tanh            5/5       3  5/5       5  5/5      10    0    1.000    0.476   0.0049
+                  ReLU            5/5       2  5/5       3  5/5       4    0    1.000    0.432   0.0016
+
+  divergencias con L = 20, una por una (criterio de D56)
+  Inicialización · ortogonal · semilla 42: época 42, la pérdida se multiplicó de una época a la siguiente
+
+=====================================================================================================
+PARÉNTESIS · L = 40 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  línea base: acierto 50%, entropía cruzada ln 2 = 0.6931
+  90 %, 95 %, 99 % = de cuántas semillas el acierto de prueba llega, y mediana de la época
+  div = en cuántas diverge · ac L, ac 2L, ent = medianas en la mejor época de acierto en L
+=====================================================================================================
+  módulo          red                     90%          95%          99%                        medianas
+                                    n     ép.    n     ép.    n     ép.  div     ac L    ac 2L      ent
+  Celda           RNN simple      5/5      11  5/5      16  4/5      32    0    0.999    0.623   0.0078
+                  GRU             5/5       4  5/5       8  5/5      13    0    1.000    0.547   0.0025
+                  LSTM            5/5       4  5/5       6  5/5      12    0    1.000    0.351   0.0029
+  Unidades        16 unidades     5/5      21  5/5      32  1/5      56    0    0.986    0.531   0.0498
+                  32 unidades     5/5      11  5/5      19  5/5      39    0    0.996    0.620   0.0240
+                  64 unidades     5/5      11  5/5      16  4/5      32    0    0.999    0.623   0.0078
+                  128 unidades    5/5      11  5/5      13  5/5      22    0    1.000    0.688   0.0026
+  Inicialización  por omisión     5/5      11  5/5      16  4/5      32    0    0.999    0.623   0.0078
+                  ortogonal       5/5       4  5/5       8  5/5      19    1    1.000    0.420   0.0025
+                  identidad       5/5       6  5/5       8  5/5      17    1    0.999    0.272   0.0071
+  Activación      tanh            5/5      11  5/5      16  4/5      32    0    0.999    0.623   0.0078
+                  ReLU            5/5       5  5/5       5  5/5       5    0    1.000    0.833   0.0026
+
+=====================================================================================================
+PARÉNTESIS · L = 40 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  línea base: acierto 50%, entropía cruzada ln 2 = 0.6931
+  90 %, 95 %, 99 % = de cuántas semillas el acierto de prueba llega, y mediana de la época
+  div = en cuántas diverge · ac L, ac 2L, ent = medianas en la mejor época de acierto en L
+=====================================================================================================
+  módulo          red                     90%          95%          99%                        medianas
+                                    n     ép.    n     ép.    n     ép.  div     ac L    ac 2L      ent
+  Celda           RNN simple      5/5      11  5/5      16  5/5      34    0    1.000    0.645   0.0018
+                  GRU             5/5       4  5/5       8  5/5      13    0    1.000    0.547   0.0025
+                  LSTM            5/5       4  5/5       6  5/5      12    0    1.000    0.351   0.0029
+  Unidades        16 unidades     5/5      21  5/5      32  3/5      63    0    0.992    0.536   0.0300
+                  32 unidades     5/5      11  5/5      19  5/5      39    0    0.999    0.649   0.0135
+                  64 unidades     5/5      11  5/5      16  5/5      34    0    1.000    0.645   0.0018
+                  128 unidades    5/5      11  5/5      13  5/5      22    0    1.000    0.688   0.0020
+  Inicialización  por omisión     5/5      11  5/5      16  5/5      34    0    1.000    0.645   0.0018
+                  ortogonal       5/5       4  5/5       8  5/5      19    1    1.000    0.420   0.0025
+                  identidad       5/5       6  5/5       8  5/5      17    1    0.999    0.272   0.0060
+  Activación      tanh            5/5      11  5/5      16  5/5      34    0    1.000    0.645   0.0018
+                  ReLU            5/5       5  5/5       5  5/5       5    0    1.000    0.833   0.0026
+
+=====================================================================================================
+PARÉNTESIS · L = 40 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  línea base: acierto 50%, entropía cruzada ln 2 = 0.6931
+  90 %, 95 %, 99 % = de cuántas semillas el acierto de prueba llega, y mediana de la época
+  div = en cuántas diverge · ac L, ac 2L, ent = medianas en la mejor época de acierto en L
+=====================================================================================================
+  módulo          red                     90%          95%          99%                        medianas
+                                    n     ép.    n     ép.    n     ép.  div     ac L    ac 2L      ent
+  Celda           RNN simple      5/5      11  5/5      16  5/5      34    1    1.000    0.645   0.0018
+                  GRU             5/5       4  5/5       8  5/5      13    0    1.000    0.547   0.0025
+                  LSTM            5/5       4  5/5       6  5/5      12    0    1.000    0.351   0.0029
+  Unidades        16 unidades     5/5      21  5/5      32  3/5      63    0    0.995    0.560   0.0219
+                  32 unidades     5/5      11  5/5      19  5/5      39    0    0.999    0.649   0.0135
+                  64 unidades     5/5      11  5/5      16  5/5      34    1    1.000    0.645   0.0018
+                  128 unidades    5/5      11  5/5      13  5/5      22    0    1.000    0.688   0.0020
+  Inicialización  por omisión     5/5      11  5/5      16  5/5      34    1    1.000    0.645   0.0018
+                  ortogonal       5/5       4  5/5       8  5/5      19    1    1.000    0.420   0.0025
+                  identidad       5/5       6  5/5       8  5/5      17    1    1.000    0.347   0.0035
+  Activación      tanh            5/5      11  5/5      16  5/5      34    1    1.000    0.645   0.0018
+                  ReLU            5/5       5  5/5       5  5/5       5    0    1.000    0.833   0.0026
+
+  divergencias con L = 40, una por una (criterio de D56)
+  Celda · RNN simple · semilla 42: época 89, la pérdida se multiplicó de una época a la siguiente
+  Unidades · 64 unidades · semilla 42: época 89, la pérdida se multiplicó de una época a la siguiente
+  Inicialización · por omisión · semilla 42: época 89, la pérdida se multiplicó de una época a la siguiente
+  Inicialización · ortogonal · semilla 556: época 37, la pérdida se multiplicó de una época a la siguiente
+  Inicialización · identidad · semilla 1: época 26, la pérdida se multiplicó de una época a la siguiente
+  Activación · tanh · semilla 42: época 89, la pérdida se multiplicó de una época a la siguiente
+
+=====================================================================================================
+PARÉNTESIS · L = 80 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  línea base: acierto 50%, entropía cruzada ln 2 = 0.6931
+  90 %, 95 %, 99 % = de cuántas semillas el acierto de prueba llega, y mediana de la época
+  div = en cuántas diverge · ac L, ac 2L, ent = medianas en la mejor época de acierto en L
+=====================================================================================================
+  módulo          red                     90%          95%          99%                        medianas
+                                    n     ép.    n     ép.    n     ép.  div     ac L    ac 2L      ent
+  Celda           RNN simple      0/5       —  0/5       —  0/5       —    0    0.755    0.696   0.4845
+                  GRU             5/5       8  5/5       9  5/5       9    1    1.000    0.681   0.0052
+                  LSTM            5/5       8  5/5      12  5/5      21    0    1.000    0.629   0.0046
+  Unidades        16 unidades     1/5      53  0/5       —  0/5       —    0    0.812    0.705   0.4208
+                  32 unidades     1/5      34  0/5       —  0/5       —    0    0.714    0.699   0.5172
+                  64 unidades     0/5       —  0/5       —  0/5       —    0    0.755    0.696   0.4845
+                  128 unidades    0/5       —  0/5       —  0/5       —    0    0.715    0.702   0.5221
+  Inicialización  por omisión     0/5       —  0/5       —  0/5       —    0    0.755    0.696   0.4845
+                  ortogonal       4/5      24  3/5      36  1/5      49    0    0.969    0.490   0.0926
+                  identidad       4/5      12  4/5      25  1/5      58    0    0.975    0.611   0.0807
+  Activación      tanh            0/5       —  0/5       —  0/5       —    0    0.755    0.696   0.4845
+                  ReLU            2/5      24  2/5      26  2/5      26    0    0.859    0.760   0.4514
+
+=====================================================================================================
+PARÉNTESIS · L = 80 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  línea base: acierto 50%, entropía cruzada ln 2 = 0.6931
+  90 %, 95 %, 99 % = de cuántas semillas el acierto de prueba llega, y mediana de la época
+  div = en cuántas diverge · ac L, ac 2L, ent = medianas en la mejor época de acierto en L
+=====================================================================================================
+  módulo          red                     90%          95%          99%                        medianas
+                                    n     ép.    n     ép.    n     ép.  div     ac L    ac 2L      ent
+  Celda           RNN simple      0/5       —  0/5       —  0/5       —    0    0.755    0.696   0.4845
+                  GRU             5/5       8  5/5       9  5/5       9    2    1.000    0.681   0.0052
+                  LSTM            5/5       8  5/5      12  5/5      21    0    1.000    0.732   0.0043
+  Unidades        16 unidades     2/5      64  2/5      74  0/5       —    0    0.832    0.731   0.3891
+                  32 unidades     1/5      34  0/5       —  0/5       —    0    0.726    0.707   0.5128
+                  64 unidades     0/5       —  0/5       —  0/5       —    0    0.755    0.696   0.4845
+                  128 unidades    0/5       —  0/5       —  0/5       —    0    0.718    0.704   0.5149
+  Inicialización  por omisión     0/5       —  0/5       —  0/5       —    0    0.755    0.696   0.4845
+                  ortogonal       4/5      24  3/5      36  1/5      49    0    0.983    0.643   0.0545
+                  identidad       4/5      12  4/5      25  1/5      58    0    0.979    0.518   0.0660
+  Activación      tanh            0/5       —  0/5       —  0/5       —    0    0.755    0.696   0.4845
+                  ReLU            2/5      24  2/5      26  2/5      26    0    0.859    0.760   0.4514
+
+=====================================================================================================
+PARÉNTESIS · L = 80 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  línea base: acierto 50%, entropía cruzada ln 2 = 0.6931
+  90 %, 95 %, 99 % = de cuántas semillas el acierto de prueba llega, y mediana de la época
+  div = en cuántas diverge · ac L, ac 2L, ent = medianas en la mejor época de acierto en L
+=====================================================================================================
+  módulo          red                     90%          95%          99%                        medianas
+                                    n     ép.    n     ép.    n     ép.  div     ac L    ac 2L      ent
+  Celda           RNN simple      0/5       —  0/5       —  0/5       —    0    0.780    0.711   0.4660
+                  GRU             5/5       8  5/5       9  5/5       9    2    1.000    0.681   0.0052
+                  LSTM            5/5       8  5/5      12  5/5      21    0    1.000    0.732   0.0043
+  Unidades        16 unidades     3/5      75  3/5      78  1/5      86    0    0.987    0.779   0.0656
+                  32 unidades     1/5      34  0/5       —  0/5       —    0    0.726    0.707   0.5128
+                  64 unidades     0/5       —  0/5       —  0/5       —    0    0.780    0.711   0.4660
+                  128 unidades    0/5       —  0/5       —  0/5       —    0    0.723    0.704   0.5149
+  Inicialización  por omisión     0/5       —  0/5       —  0/5       —    0    0.780    0.711   0.4660
+                  ortogonal       4/5      24  4/5      40  1/5      49    0    0.983    0.592   0.0545
+                  identidad       4/5      12  4/5      25  1/5      58    0    0.983    0.480   0.0616
+  Activación      tanh            0/5       —  0/5       —  0/5       —    0    0.780    0.711   0.4660
+                  ReLU            2/5      24  2/5      26  2/5      26    0    0.859    0.760   0.4514
+
+  divergencias con L = 80, una por una (criterio de D56)
+  Celda · GRU · semilla 1: época 73, la pérdida se multiplicó de una época a la siguiente
+  Celda · GRU · semilla 6226: época 45, la pérdida se multiplicó de una época a la siguiente
+
+GENERALIZACIÓN EN LONGITUD — en cuántas corridas el acierto en 2L queda por debajo del de L
+  en la mejor época de acierto en L, con el corte de 100 épocas; una corrida es una red con una semilla
+  L = 20: 60 de 60 corridas; mediana de la caída +0.481, peor +0.730
+  L = 40: 60 de 60 corridas; mediana de la caída +0.377, peor +0.775
+  L = 80: 60 de 60 corridas; mediana de la caída +0.105, peor +0.610
+  en total: 180 de 180 corridas
+
+CONTROL — la red base, entrenada cuatro veces, una por módulo
+  (sin líneas arriba, las cuatro coinciden en todas las perillas y semillas)
+
+TIEMPO — 60 corridas de enjambre, 52.0 minutos en total, mediana 53 s por corrida

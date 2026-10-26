@@ -33,3 +33,4 @@ experimentos/resultados/*
 !experimentos/resultados/receta_irnn.txt
 !experimentos/resultados/celdas_suma.txt
 !experimentos/resultados/epocas_suma.txt
+!experimentos/resultados/epocas_parentesis.txt

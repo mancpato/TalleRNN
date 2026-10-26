@@ -993,3 +993,11 @@ poda.
   llega a 3 a 1, ni siquiera el gris del texto corriente, que se queda en 2.83;
   y con el azul de la base, que da 3.25 a plena opacidad, no hay ninguna
   opacidad que se note y deje el texto por encima del criterio.
+
+## Etapa C — la medición de los paréntesis
+- **D142** — `experimentos/resultados/epocas_parentesis.txt` va a git, por el
+  mismo motivo que D137 puso ahí la tabla de la suma: es lo que respalda las
+  decisiones de la Etapa C y regenerarla cuesta cincuenta y dos minutos de GPU.
+  Precisa el comentario del `.gitignore`, que hablaba de "los arneses ya
+  cerrados": este no lo está, porque las decisiones que su tabla respalda
+  todavía no se toman. Lo crudo —el `.json`— sigue fuera.

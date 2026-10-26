@@ -223,25 +223,37 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 
 ## Dónde estamos
 
-- Dónde estamos: el hito B está cerrado. La suma corre con los cuatro módulos de
-  esta versión —Celda, Unidades, Inicialización y Activación—, Miguel los
-  recorrió y la lección de los cuatro se ve en pantalla, así que no se quita
-  ninguno. La suma se queda con 60 épocas (D134), su caso largo de Celda para
-  clase es T=100 y T=200 queda como experimento del límite (D135). Los colores
-  de las redes se eligen ahora para que su nombre se lea escrito con ellos, con
-  un criterio de 3 a 1 que mide `experimentos/verificar_contraste.py` (D140).
-  Último commit: el del cierre del hito B, en la punta de `main`.
-- Lo siguiente: la Etapa C, los paréntesis. Los datos ya existen; al verlo
-  correr se fijan las épocas, la tasa, los valores de L y la vista propia del
-  problema, y el costo se revisa con `experimentos/costo_enjambre.py`.
-- Abierto: el mapa del gradiente de la LSTM cambia muy poco entre el estado
-  oculto y la celda —0.4 décadas de las 12.5 de la escala de color, un 3 % de la
-  rampa, medido por Claude Code—, así que al mover el selector solo se ve
-  moverse la gráfica de la señal de error (D129). Con la ventana en su tamaño de
-  arranque, 1 280 píxeles, el logo no cabe y no se ve; aparece a partir de unos
-  1 390, medido por Claude Code abriendo el programa a varios anchos. Lo que lo
-  cambia es `config.ALTO_LOGO`. En la ventana mínima los mapas del panel 1
-  quedan en doce píxeles de alto con las tres redes de Celda y en cinco con
+- Dónde estamos: los paréntesis están medidos con 100 épocas en los cuatro
+  módulos, las tres longitudes de D4 y las cinco semillas de la suma, y la tabla
+  es `experimentos/resultados/epocas_parentesis.txt` (D142). El motor no hizo
+  falta tocarlo: ya entrenaba los paréntesis con un logit y entropía cruzada
+  binaria (D7), anotaba el acierto de prueba de cada época y evaluaba el
+  conjunto de longitud 2L. Último commit: el de esa medición, en la punta de
+  `main`.
+- Lo siguiente: Miguel decide sobre esa tabla las épocas de los paréntesis, los
+  valores de L y el acierto a partir del cual una red "aprendió"; después, la
+  vista propia del problema y el costo con `experimentos/costo_enjambre.py`.
+  `config.EPOCAS["parentesis"]` sigue en 40, que es lo provisional.
+- Abierto: lo que la tabla deja sobre la mesa. Con L=20 y L=40 las doce redes
+  llegan al 99 % de acierto en las cinco semillas, salvo la de 16 unidades con
+  L=40, así que ninguno de esos dos valores separa a las redes; la lección de
+  Celda se ve entera con L=80, donde la RNN simple no llega al 90 % en ninguna
+  semilla y la GRU y la LSTM llegan al 99 % en las cinco. Con L=80 la lección
+  del módulo Inicialización sale al revés que en la suma: la matriz ortogonal y
+  la identidad llegan al 90 % en cuatro semillas de cinco y la de por omisión en
+  ninguna. Subir el corte de 60 a 100 épocas con L=80 cambia dos filas —la de 16
+  unidades pasa de una semilla a tres en el 90 % y la ortogonal de tres a cuatro
+  en el 95 %— y añade una divergencia de la GRU. En las 180 corridas el acierto
+  con longitud 2L queda por debajo del de L, con una caída mediana de 0.481 con
+  L=20, 0.377 con L=40 y 0.105 con L=80, medido por Claude Code. De antes
+  sigue abierto esto: el mapa del gradiente de la LSTM cambia muy poco entre el
+  estado oculto y la celda —0.4 décadas de las 12.5 de la escala de color, un
+  3 % de la rampa, medido por Claude Code—, así que al mover el selector solo se
+  ve moverse la gráfica de la señal de error (D129). Con la ventana en su tamaño
+  de arranque, 1 280 píxeles, el logo no cabe y no se ve; aparece a partir de
+  unos 1 390, medido por Claude Code abriendo el programa a varios anchos. Lo
+  que lo cambia es `config.ALTO_LOGO`. En la ventana mínima los mapas del panel
+  1 quedan en doce píxeles de alto con las tres redes de Celda y en cinco con
   cuatro redes, con 61 épocas dentro; el reparto se ajusta con
   `config.ALTO_FILA_INFERIOR` y `config.PROP_MAPAS_Y_SENAL`. El resalte del
   cursor es solo del panel de curvas (D118). No hay ninguna corrida completa de
