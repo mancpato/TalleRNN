@@ -220,32 +220,36 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
 - `RNN_Spec.md` y `RNN_Plan.md` — versión 1.0, de arranque; no se mantienen al
   día. Las decisiones D1 a D84 se refieren a la especificación 0.3, que está en
   el commit `6ef2eb9`.
-
 ## Dónde estamos
 
-- Dónde estamos: los paréntesis están medidos con 100 épocas en los cuatro
-  módulos, las tres longitudes de D4 y las cinco semillas de la suma, y la tabla
-  es `experimentos/resultados/epocas_parentesis.txt` (D142). El motor no hizo
-  falta tocarlo: ya entrenaba los paréntesis con un logit y entropía cruzada
-  binaria (D7), anotaba el acierto de prueba de cada época y evaluaba el
-  conjunto de longitud 2L. Último commit: el de esa medición, en la punta de
-  `main`.
-- Lo siguiente: Miguel decide sobre esa tabla las épocas de los paréntesis, los
-  valores de L y el acierto a partir del cual una red "aprendió"; después, la
-  vista propia del problema y el costo con `experimentos/costo_enjambre.py`.
-  `config.EPOCAS["parentesis"]` sigue en 40, que es lo provisional.
-- Abierto: lo que la tabla deja sobre la mesa. Con L=20 y L=40 las doce redes
-  llegan al 99 % de acierto en las cinco semillas, salvo la de 16 unidades con
-  L=40, así que ninguno de esos dos valores separa a las redes; la lección de
-  Celda se ve entera con L=80, donde la RNN simple no llega al 90 % en ninguna
-  semilla y la GRU y la LSTM llegan al 99 % en las cinco. Con L=80 la lección
-  del módulo Inicialización sale al revés que en la suma: la matriz ortogonal y
-  la identidad llegan al 90 % en cuatro semillas de cinco y la de por omisión en
-  ninguna. Subir el corte de 60 a 100 épocas con L=80 cambia dos filas —la de 16
-  unidades pasa de una semilla a tres en el 90 % y la ortogonal de tres a cuatro
-  en el 95 %— y añade una divergencia de la GRU. En las 180 corridas el acierto
-  con longitud 2L queda por debajo del de L, con una caída mediana de 0.481 con
-  L=20, 0.377 con L=40 y 0.105 con L=80, medido por Claude Code. De antes
+- Dónde estamos: los paréntesis ya tienen fijadas sus tres cosas provisionales.
+  Entrenan 60 épocas, las mismas que la suma (D144), su perilla se queda en 20,
+  40 y 80 (D145) y una red aprendió cuando su acierto de prueba llega al 90 %
+  (D143), que es el análogo del umbral de la suma: queda veintiún puntos por
+  encima del 68.8 % que logra solo el atajo de la profundidad media de la cadena
+  (D3), medido en `experimentos/atajos_parentesis.py`. Ese mismo arnés comprueba
+  que no hay fuga en los datos: la profundidad final y el número de paréntesis
+  que abren aciertan el 50.0 % exacto en las tres longitudes y las cinco
+  semillas, porque las dos clases acaban en profundidad cero y tienen L/2
+  paréntesis que abren. Último commit: el de estas tres decisiones, en la punta
+  de `main`.
+- Lo siguiente: la vista propia de los paréntesis, que la especificación propone
+  que sea una sonda lineal de la profundidad real sobre el estado oculto, paso a
+  paso, con su coeficiente R² (§5.2); y revisar el costo del problema con
+  `experimentos/costo_enjambre.py`.
+- Abierto: el criterio de "aprendió" dejó de ser uno solo, y ahora vive en
+  `app._aprendio_en_esta_epoca`; las manchas y el texto no tienen el suyo
+  medido, así que de sus redes no se dice que ninguna aprendió hasta que su
+  etapa lo mida, y sus épocas y los valores de sus perillas siguen provisionales
+  en `config.py`. Con L=80 la lección del módulo Inicialización sale al revés
+  que en la suma: la matriz ortogonal y la identidad llegan al 90 % en cuatro
+  semillas de cinco y la de por omisión en ninguna, y con esa misma longitud la
+  red de 16 unidades aprende y las de 64 y 128 no; las dos cosas están en
+  `experimentos/resultados/epocas_parentesis.txt` y hay que decidir qué se
+  enseña con ellas. La columna de "aprendió" con el umbral nuevo está
+  comprobada hasta lo que la interfaz recibe —con L=20 da las épocas 3, 2 y 2 en
+  las tres redes de Celda, las mismas medianas de la tabla—, pero nadie la ha
+  visto dibujada en una corrida con la ventana abierta. De antes
   sigue abierto esto: el mapa del gradiente de la LSTM cambia muy poco entre el
   estado oculto y la celda —0.4 décadas de las 12.5 de la escala de color, un
   3 % de la rampa, medido por Claude Code—, así que al mover el selector solo se
@@ -259,16 +263,15 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   cursor es solo del panel de curvas (D118). No hay ninguna corrida completa de
   60 épocas con la ventana abierta vista por Claude Code; las de Miguel sí. El
   hilo visual no admite la RNN de dos capas: `sonda.reconstruir` no acepta su
-  copia de pesos. Las épocas de los otros tres problemas y los valores de sus
-  perillas siguen provisionales en `config.py`. El tiempo por época de una RNN
-  tanh con T=200 no es constante a lo largo del entrenamiento, así que las
-  proyecciones de `experimentos/costo_enjambre.py` hechas con la mediana de seis
-  épocas son un techo donde no hay corrida completa. A eso se suma que esta
-  máquina es un escritorio y el tiempo por época de la misma red varía casi al
-  doble entre dos corridas según lo que tenga abierto el navegador: por eso el
-  punto 4 mide su propia base en la misma corrida (D101) y el criterio de tiempo
-  de `verificar_redondeo.py` mide las dos perillas alternando (D138). Con la
-  base medida a la vez, el hilo visual no encarece la época: −4 % con dos y con
+  copia de pesos. El tiempo por época de una RNN tanh con T=200 no es constante
+  a lo largo del entrenamiento, así que las proyecciones de
+  `experimentos/costo_enjambre.py` hechas con la mediana de seis épocas son un
+  techo donde no hay corrida completa. A eso se suma que esta máquina es un
+  escritorio y el tiempo por época de la misma red varía casi al doble entre dos
+  corridas según lo que tenga abierto el navegador: por eso el punto 4 mide su
+  propia base en la misma corrida (D101) y el criterio de tiempo de
+  `verificar_redondeo.py` mide las dos perillas alternando (D138). Con la base
+  medida a la vez, el hilo visual no encarece la época: −4 % con dos y con
   cuatro redes en la CPU, y de −34 % a −41 % en la GPU, donde el entrenamiento y
   el hilo visual se solapan. Las demás tablas del límite de tiempo siguen
   cruzando números de corridas distintas, así que son orientativas; rehacerlas

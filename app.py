@@ -1251,17 +1251,37 @@ def espectro_para_dibujar():
     }
 
 
+def _aprendio_en_esta_epoca(cifras: dict) -> bool:
+    """Si las cifras de una época cumplen el criterio de "aprendió" del problema
+    que corre.
+
+    Cada problema mira la cifra que le corresponde y en la dirección que le
+    corresponde, y por eso el criterio no puede ser uno solo: en la suma es la
+    pérdida de prueba, que baja, y en los paréntesis es el acierto de prueba,
+    que sube. Las manchas y el texto todavía no tienen criterio medido, así que
+    de ellos no se dice que ninguna red aprendió; cuando su etapa lo mida, su
+    umbral entra aquí y en `config`."""
+    if motor.problema == "suma":
+        return cifras["perdida_prueba"] < config.UMBRAL_APRENDE
+    if motor.problema == "parentesis":
+        return cifras["metrica_prueba"] >= config.UMBRAL_APRENDE_PARENTESIS
+    return False
+
+
 def resumen_redes() -> list:
     """Lo que el panel de resumen dice de cada red: su etiqueta, su estado, la
     pérdida de prueba final, los parámetros totales, la época en que aprendió y
     lo que tarda una de sus épocas.
 
-    Qué quiere decir que aprendió, y por qué no es "superó la línea base". En la
-    suma, las redes cruzan 1/6 en las primeras épocas al llegar a la meseta de
-    1/6 - 1/(3T), que es sumar sin seleccionar: esa época no dice nada. Lo que
-    dice algo es cuándo la pérdida de prueba baja de 0.05, que está por debajo de
-    1/12 —el error de recordar solo la marca cercana— y por tanto exige haber
-    usado las dos marcas (D60).
+    Qué quiere decir que aprendió, y por qué no es "superó la línea base". En
+    los dos problemas que hoy tienen criterio, el umbral queda del lado difícil
+    de lo que logra el atajo del problema, y no en la línea base. En la suma las
+    redes cruzan 1/6 en las primeras épocas al llegar a la meseta de 1/6 -
+    1/(3T), que es sumar sin seleccionar: esa época no dice nada, y la que dice
+    algo es cuándo la pérdida de prueba baja de 0.05, por debajo de 1/12, el
+    error de recordar solo la marca cercana (D60). En los paréntesis la línea
+    base es el 50 % de acierto, el atajo de la profundidad media de la cadena
+    llega al 68.8 %, y el umbral es el 90 % (D143).
 
     `aprendio` en `None` no quiere decir que no aprendió: quiere decir que
     todavía no, y mientras queden épocas puede dejar de ser verdad. Para que
@@ -1273,7 +1293,7 @@ def resumen_redes() -> list:
         serie = motor.series[indice]
         aprendio = None
         for cifras in serie:
-            if cifras["perdida_prueba"] < config.UMBRAL_APRENDE:
+            if _aprendio_en_esta_epoca(cifras):
                 aprendio = cifras["epoca"]
                 break
         divergio = indice in motor.divergencias

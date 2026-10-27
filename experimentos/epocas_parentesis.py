@@ -1,13 +1,19 @@
 """epocas_parentesis.py — arnés de medición para TalleRNN
 
 Cuántas épocas necesitan los paréntesis, con qué valores de la perilla y a
-partir de qué acierto se puede decir que una red "aprendió". Las tres cosas son
-provisionales: `config.EPOCAS["parentesis"]` dice 40 sin que ninguna medición lo
-respalde, los valores de L vienen de D4, que los eligió por cómo se generan las
-cadenas y no por lo que las redes hacen con ellas, y el umbral de 0.05 de la
-suma (D60) no tiene equivalente con entropía cruzada binaria. Aquí se entrena
-100 épocas y se mira qué cambiaría con 60, con 80 y con 100, y qué separa a las
-redes si el corte del acierto se pone en 90 %, en 95 % o en 99 %.
+partir de qué acierto se puede decir que una red "aprendió". Cuando se escribió,
+las tres cosas eran provisionales: `config.EPOCAS["parentesis"]` decía 40 sin
+que ninguna medición lo respaldara, los valores de L venían de D4, que los
+eligió por cómo se generan las cadenas y no por lo que las redes hacen con
+ellas, y el umbral de 0.05 de la suma (D60) no tiene equivalente con entropía
+cruzada binaria. Aquí se entrena 100 épocas y se mira qué cambiaría con 60, con
+80 y con 100, y qué separa a las redes si el corte del acierto se pone en 90 %,
+en 95 % o en 99 %.
+
+Lo que se decidió con esta tabla: 60 épocas (D144) y los tres valores de L de
+antes, ya no por construcción sino por lo que cada uno enseña (D145). El umbral
+salió en el 90 %, pero no de aquí: lo fija `atajos_parentesis.py`, midiendo
+cuánto acierta el atajo del problema (D143).
 
 Es un arnés de medición para decidir un diseño, no de verificación: no tiene
 criterio de aprobado sobre lo que mide. El programa no cambia; de hecho no hizo
@@ -108,8 +114,9 @@ PERILLAS = config.PERILLAS[PROBLEMA]
 # leer una al lado de la otra.
 SEMILLAS = (0, 1, 42, 556, 6226)
 EPOCAS = 100
-# Los tres números de épocas que se comparan. El de hoy, 40, no entra: es
-# provisional y no lo respalda ninguna medición, y el de la suma es 60 (D134).
+# Los tres números de épocas que se comparan. Las 40 que `config.py` traía
+# entonces no entran: eran provisionales y no las respaldaba ninguna medición,
+# y el de la suma es 60 (D134). El corte de 60 es el que se eligió (D144).
 CORTES = (60, 80, 100)
 # Los tres aciertos de prueba con que se prueba el criterio de "aprendió". No
 # hay uno heredado: el de la suma es un umbral sobre el error cuadrático (D60) y

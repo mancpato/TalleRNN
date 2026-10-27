@@ -35,7 +35,13 @@ N_PRUEBA_SINTETICOS = 2_000   # suma y paréntesis
 # ── Perillas: longitud de la dependencia, por problema ───────────────────────
 # Suma y texto: T, pasos de la secuencia. Paréntesis: L, longitud de la cadena.
 # Manchas: W, meses de contexto que ve la red. Son los valores del control que
-# propone la especificación (§4); la escala definitiva se fija en la Etapa 2.
+# propone la especificación (§4); los de las manchas y el texto siguen
+# provisionales.
+#
+# Los de los paréntesis se quedan en los tres de D4, ya medidos: con L=20
+# aprenden las doce redes y la caída del acierto al pasar a cadenas del doble de
+# largo es la mayor, con L=40 se ve la diferencia de velocidad entre las redes y
+# con L=80 se ve qué redes aprenden y cuáles no (D145).
 #
 # Los paréntesis empiezan en 20 y no en 10. Con L=10 la primera violación solo
 # puede caer en p = 0, 2 o 4, y aun repartiendo p uniforme un tercio de las
@@ -150,11 +156,19 @@ TASA_ADAM = 1e-3
 # §2.2 y ya no son provisionales: con el sesgo de olvido en uno, T=100 despega
 # en todas las semillas entre las épocas 26 y 40, y con T=200 la mediana de
 # despegue es 56, así que con sesenta el alumno ve que la LSTM también tiene un
-# límite en el extremo de la perilla (D49). Las otras tres siguen
-# ⚠️ PROVISIONALES hasta que se mida cada problema.
+# límite en el extremo de la perilla (D49).
+#
+# Las de los paréntesis tampoco son provisionales ya, y son las mismas sesenta:
+# medido con cien en `experimentos/epocas_parentesis.py`, ninguna lección cambia
+# —lo que se mueve son filas de aprendizaje tardío— y aparecen dos divergencias
+# después de la época ochenta, una de ellas de la red con tangente hiperbólica,
+# que contradiría la lección del módulo Activación (D144).
+#
+# Las de las manchas y el texto siguen ⚠️ PROVISIONALES hasta que se mida cada
+# problema.
 EPOCAS = {
     "suma":       60,
-    "parentesis": 40,
+    "parentesis": 60,
     "manchas":    200,
     "texto":      30,
 }
@@ -928,6 +942,15 @@ N_LOTE_SONDA = 64
 # suma todas las redes cruzan 1/6 en las primeras épocas al llegar a la meseta de
 # 1/6 - 1/(3T) (D60).
 UMBRAL_APRENDE = 0.05
+
+# Cuándo se dice que una red "aprendió" los paréntesis: su acierto de prueba
+# llega a aquí en alguna época. Es el análogo del umbral de la suma y se eligió
+# igual, por encima de lo que logra el atajo del problema: la profundidad media
+# de la cadena distingue algo las clases (D3), y un clasificador que solo la mira
+# acierta hasta el 68.8 % con su mejor umbral, medido en
+# `experimentos/atajos_parentesis.py` sobre las tres longitudes y las cinco
+# semillas. El 90 % le deja veintiún puntos de margen (D143).
+UMBRAL_APRENDE_PARENTESIS = 0.90
 
 # La paleta de un valor con signo, para la vista del estado: azul los negativos,
 # blanco el cero y rojo los positivos. Con el blanco en el cero, lo que se ve es

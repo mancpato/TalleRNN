@@ -1001,3 +1001,35 @@ poda.
   Precisa el comentario del `.gitignore`, que hablaba de "los arneses ya
   cerrados": este no lo está, porque las decisiones que su tabla respalda
   todavía no se toman. Lo crudo —el `.json`— sigue fuera.
+- **D143** — Una red de los paréntesis aprendió en la primera época en que su
+  acierto de prueba llega al 90 % (`config.UMBRAL_APRENDE_PARENTESIS`). Es el
+  análogo de D60: el umbral queda por encima de lo que logra el atajo del
+  problema, que aquí es la profundidad media de la cadena (D3). Medido en
+  `experimentos/atajos_parentesis.py`: un clasificador que solo mira esa cifra,
+  con el mejor umbral ajustado en el conjunto de entrenamiento, acierta el
+  64.1 % con L=80, el 65.5 % con L=40 y el 67.7 % con L=20 en la mediana de las
+  cinco semillas, y su máximo sobre las quince corridas es 68.8 %, así que el
+  90 % le deja veintiún puntos. De los tres candidatos —90 %, 95 % y 99 %— se
+  elige el menor que deja cinco puntos de margen, y son los tres. Con esto el
+  criterio de "aprendió" deja de ser uno solo en `app.resumen_redes`, que
+  aplicaba el umbral de la suma a los cuatro problemas: ahora cada problema mira
+  su cifra y en su dirección —la pérdida, que baja, en la suma; el acierto, que
+  sube, en los paréntesis—, y de las manchas y el texto no se dice que ninguna
+  red aprendió hasta que su etapa mida su umbral. La tabla de ese arnés no va a
+  git, al revés que la de D142: regenerarla cuesta segundos de CPU.
+- **D144** — Los paréntesis entrenan 60 épocas, las mismas que la suma. Precisa
+  las 40 provisionales de `config.py` con la medición de
+  `experimentos/epocas_parentesis.py`: con 100 ninguna lección cambia —lo que se
+  mueve son filas de aprendizaje tardío, la de 16 unidades y la ortogonal con
+  L=80— y aparecen dos divergencias después de la época 80, una de ellas de la
+  red con tangente hiperbólica con L=40 en la época 89, que contradiría la
+  lección del módulo Activación: que la que no explota es la tangente
+  hiperbólica.
+- **D145** — Los valores de la perilla de los paréntesis se quedan en 20, 40 y
+  80, los de D4, ahora medidos y no solo elegidos por cómo se generan las
+  cadenas. Cada uno enseña una cosa distinta en
+  `experimentos/epocas_parentesis.py`: con L=20 aprenden las doce redes y la
+  caída del acierto al pasar a cadenas del doble de largo es la mayor, 0.481 de
+  mediana; con L=40 aprenden casi todas y lo que se ve es la diferencia de
+  velocidad, de la época 5 de la ReLU a la 63 de las 16 unidades; y con L=80 se
+  ve qué redes aprenden y cuáles no, que es donde está la lección de Celda.
