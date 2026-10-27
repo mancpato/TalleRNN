@@ -1209,17 +1209,19 @@ def sincronizar_panel2() -> None:
     # cuentan es el que el área va a tener, que sale de los mismos márgenes.
     filas_leyenda = max(1, len(_renglones_de_leyenda(
         ancho - config.MARGEN_IZQ_PANEL2 - config.MARGEN_DER_PANEL2)))
+    # Tres gráficas en los paréntesis y dos en la suma (D150). Quién reparte el
+    # alto depende de cuántas son, y de ahí en adelante el dibujo es el mismo.
+    reparto = (visual.tres_areas if orq.motor.problema == "parentesis"
+               else visual.dos_areas)
     try:
-        area_perdida, area_gradiente = visual.dos_areas(ancho, alto,
-                                                        filas_leyenda)
+        areas = reparto(ancho, alto, filas_leyenda)
     except RuntimeError as e:
         # Sin áreas no hay curvas dibujadas, así que tampoco hay dónde hacer
         # clic ni qué resaltar.
         _polilineas_panel2 = (None, ())
         print(f"[panel2] no se puede dibujar: {e}")
         return
-    _polilineas_panel2 = (estados.app.token_visual,
-                          _dibujar_panel2(area_perdida, area_gradiente))
+    _polilineas_panel2 = (estados.app.token_visual, _dibujar_panel2(areas))
 
 
 # ── El dibujo del panel de curvas ────────────────────────────────────────────
@@ -1483,125 +1485,164 @@ def _banda_leyenda(x, y, entradas, parent) -> float:
     return x
 
 
-def _dibujar_panel2(area_perdida, area_gradiente) -> tuple:
-    """Dibuja las dos gráficas del panel de curvas con lo que haya en el motor,
-    y devuelve las polilíneas de la de arriba —pares de índice de red y puntos
-    en píxeles— para el clic y el cursor.
+def _dibujar_panel2(areas) -> tuple:
+    """Dibuja las gráficas del panel de curvas con lo que haya en el motor, y
+    devuelve las polilíneas de la de arriba —pares de índice de red y puntos en
+    píxeles— para el clic y el cursor.
 
-    La escala vertical de la pérdida es lineal y fija, de cero a un poco más de
-    la línea base del problema, y las dos cosas son decisiones. Lineal porque en
-    logarítmica las dos rectas de la suma —1/6 y 1/6 - 1/(3T), que con T=10
-    valen 0.1667 y 0.1333— quedan a una décima de década y no se distinguen, y
-    la lección del panel es la meseta en esas rectas y el despegue (D34). Fija
-    porque un eje que sigue a las curvas convierte el ruido en oscilación cuando
-    ninguna red baja (D37). La del gradiente sí es logarítmica y sí sigue a las
-    curvas: ahí el recorrido es de varios órdenes de magnitud y no hay ninguna
-    referencia que fije el techo."""
+    Son dos en la suma, la pérdida de prueba y la norma del gradiente, y tres en
+    los paréntesis, con el acierto arriba, la entropía cruzada en medio y el
+    gradiente abajo (D150). Las polilíneas son siempre de la de arriba: es la
+    que se mira, y las dos cosas que el ratón hace sobre ella —seleccionar una
+    red y resaltar la que tiene debajo— no cambian según el problema.
+
+    Las escalas verticales de las gráficas de arriba son lineales y fijas, y las
+    dos cosas son decisiones. Lineal porque en logarítmica las dos rectas de la
+    suma —1/6 y 1/6 - 1/(3T), que con T=10 valen 0.1667 y 0.1333— quedan a una
+    décima de década y no se distinguen, y la lección del panel es la meseta en
+    esas rectas y el despegue (D34). Fija porque un eje que sigue a las curvas
+    convierte el ruido en oscilación cuando ninguna red baja (D37). La del
+    gradiente sí es logarítmica y sí sigue a las curvas: ahí el recorrido es de
+    varios órdenes de magnitud y no hay ninguna referencia que fije el techo."""
     dl = TAG_DIBUJO_PANEL2
     rango_x = orq.motor.epocas_max
     divergidas = set(orq.motor.divergencias)
-    alto_linea = config.ALTO_LINEA_ROTULO
+    # Las curvas se dibujan en un orden y no en cualquiera: primero las demás y
+    # al final la seleccionada y la del cursor, para que la que hay que mirar
+    # quede encima de las que la cruzan.
+    orden = sorted(range(len(orq.motor.series)),
+                   key=lambda i: (i == orq.motor.seleccionada,
+                                  i == _red_hover))
 
     # La época sale del campo que trae cada registro y nunca de su posición en
     # la lista: una red que divergió tiene la lista más corta, y usar la
     # posición le desplazaría la curva.
-    series_perdida = [[(c["epoca"], c["perdida_prueba"]) for c in serie]
-                      for serie in orq.motor.series]
-    series_gradiente = [[(c["epoca"], visual.a_escala_log(c["norma_gradiente"]))
-                         for c in serie]
-                        for serie in orq.motor.series]
+    def serie_de(campo, transformar=None):
+        return [[(c["epoca"],
+                  c[campo] if transformar is None else transformar(c[campo]))
+                 for c in serie]
+                for serie in orq.motor.series]
 
-    # ── Arriba: la pérdida de prueba ─────────────────────────────────────────
-    referencias = orq.motor.referencias
-    suelo = 0.0
-    techo = visual.techo_perdida(orq.motor.linea_base)
-    _marco(area_perdida, rango_x, suelo, techo,
+    series_gradiente = serie_de("norma_gradiente", visual.a_escala_log)
+
+    if orq.motor.problema == "parentesis":
+        area_arriba, area_entropia, area_gradiente = areas
+        polilineas = _grafica_lineal(
+            area_arriba, serie_de("metrica_prueba"), rango_x,
+            config.SUELO_ACIERTO_PANEL2, config.TECHO_ACIERTO_PANEL2,
+            orq.motor.referencias, config.TITULO_GRAFICA_ACIERTO, True,
+            divergidas, orden, dl)
+        _grafica_lineal(
+            area_entropia, serie_de("perdida_prueba"), rango_x, 0.0,
+            visual.techo_perdida(orq.motor.linea_base),
+            orq.motor.referencias_entropia, config.TITULO_GRAFICA_ENTROPIA,
+            False, divergidas, orden, dl)
+    else:
+        area_arriba, area_gradiente = areas
+        polilineas = _grafica_lineal(
+            area_arriba, serie_de("perdida_prueba"), rango_x, 0.0,
+            visual.techo_perdida(orq.motor.linea_base), orq.motor.referencias,
+            config.TITULO_GRAFICA_PERDIDA, True, divergidas, orden, dl)
+
+    _grafica_log(area_gradiente, series_gradiente, rango_x,
+                 config.TITULO_GRAFICA_GRADIENTE, divergidas, orden, dl)
+    _numero_de_la_epoca(area_arriba, dl)
+    return polilineas
+
+
+def _grafica_lineal(area, series, rango_x: int, suelo: float, techo: float,
+                    referencias, titulo: str, con_leyenda: bool, divergidas,
+                    orden, parent) -> tuple:
+    """Una gráfica de eje vertical lineal y fijo: el marco con su rejilla, las
+    rectas de referencia, las marcas de las redes que divergieron y una curva
+    por red. Devuelve sus polilíneas en píxeles, por si quien la pide las
+    necesita para el ratón.
+
+    `con_leyenda` dice si encima va la leyenda de las redes, que solo lleva la
+    gráfica de arriba: los colores son los mismos en todas, así que repetirla
+    gastaría una fila de cada una para decir lo que ya está dicho.
+
+    Los títulos, las leyendas y los rótulos de las rectas no van dentro del área
+    sino en una banda encima: dentro los tapaban las curvas, que es lo que
+    Miguel vio en pantalla con T=100, donde la curva de la RNN simple corre
+    pegada a la línea base de punta a punta (D38)."""
+    alto_linea = config.ALTO_LINEA_ROTULO
+    _marco(area, rango_x, suelo, techo,
            visual.marcas_eje_y_lineal(suelo, techo),
            lambda v: visual.etiqueta_eje_y(
                v, (techo - suelo) / config.DIVISIONES_REJILLA_PANEL2),
-           dl)
+           parent)
     for valor, _ in referencias:
-        _recta(area_perdida, valor, rango_x, suelo, techo,
-               config.COLOR_REFERENCIA, dl)
+        _recta(area, valor, rango_x, suelo, techo,
+               config.COLOR_REFERENCIA, parent)
     for indice in sorted(divergidas):
         epoca, _ = orq.motor.divergencias[indice]
-        _marca_divergencia(area_perdida, epoca, rango_x, suelo, techo, dl)
-    # Las curvas se dibujan en un orden y no en cualquiera: primero las demás y
-    # al final la seleccionada y la del cursor, para que la que hay que mirar
-    # quede encima de las que la cruzan.
+        _marca_divergencia(area, epoca, rango_x, suelo, techo, parent)
     polilineas = []
-    orden = sorted(range(len(series_perdida)),
-                   key=lambda i: (i == orq.motor.seleccionada,
-                                  i == _red_hover))
     for indice in orden:
-        for tramo in _curva(area_perdida, series_perdida[indice], rango_x,
-                            suelo, techo, orq.motor.colores[indice], dl,
+        for tramo in _curva(area, series[indice], rango_x, suelo, techo,
+                            orq.motor.colores[indice], parent,
                             grosor=_grosor_con_cursor(indice)):
             polilineas.append((indice, tramo))
 
-    # La banda de leyendas, encima del área y no dentro: el título y las redes
-    # arriba, las rectas de referencia en las dos filas de abajo. Dentro las
-    # tapaban las curvas, que es lo que Miguel vio en pantalla (D38).
-    #
     # Las redes pueden llevarse más de una fila, y por eso la primera se cuenta
-    # desde abajo: la banda crece hacia arriba y las dos filas de las rectas se
+    # desde abajo: la banda crece hacia arriba y las filas de las rectas se
     # quedan donde estaban, pegadas al área. El alto que la banda necesita ya lo
-    # descontó `visual.dos_areas` con el mismo número de filas.
-    renglones = _renglones_de_leyenda(area_perdida.x1 - area_perdida.x0)
-    fila2 = area_perdida.y0 - 2 * alto_linea - 1
+    # descontó el reparto de áreas con el mismo número de filas.
+    renglones = _renglones_de_leyenda(area.x1 - area.x0) if con_leyenda else []
+    fila2 = area.y0 - len(referencias) * alto_linea - 1
     # Al menos una fila aunque no haya ninguna red, que es el mismo número con
     # que se repartió el alto: así el título cae donde el área lo espera.
     fila1 = fila2 - max(1, len(renglones)) * alto_linea - 1
-    _texto(area_perdida.x0, fila1, config.TITULO_GRAFICA_PERDIDA,
-           config.COLOR_ATENUADO, dl)
+    _texto(area.x0, fila1, titulo, config.COLOR_ATENUADO, parent)
     for numero, renglon in enumerate(renglones):
         ancho_renglon = sum(_ancho_de_leyenda(e) for e in renglon)
-        _banda_leyenda(max(area_perdida.x0 + config.ANCHO_TITULO_PANEL2,
-                           area_perdida.x1 - ancho_renglon),
-                       fila1 + numero * alto_linea, renglon, dl)
+        _banda_leyenda(max(area.x0 + config.ANCHO_TITULO_PANEL2,
+                           area.x1 - ancho_renglon),
+                       fila1 + numero * alto_linea, renglon, parent)
     # Una fila por recta y no las dos en la misma: juntas no caben en el ancho
     # del panel y la segunda se cortaba por la derecha, que es lo que Miguel
     # vio en pantalla ("sumar todo sin mirar las ma").
     for numero, (valor, rotulo) in enumerate(referencias):
         if not rotulo:
             continue
-        _banda_leyenda(area_perdida.x0, fila2 + numero * alto_linea,
+        _banda_leyenda(area.x0, fila2 + numero * alto_linea,
                        [(f"{valor:.4f} {rotulo}", config.COLOR_REFERENCIA,
-                         True)], dl)
+                         True)], parent)
 
-    if not any(series_perdida):
+    if not any(series):
         texto = config.TEXTO_PANEL2_SIN_DATOS
-        _texto((area_perdida.x0 + area_perdida.x1) / 2
+        _texto((area.x0 + area.x1) / 2
                - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
-               (area_perdida.y0 + area_perdida.y1) / 2 - alto_linea / 2,
-               texto, config.COLOR_ATENUADO, dl)
+               (area.y0 + area.y1) / 2 - alto_linea / 2,
+               texto, config.COLOR_ATENUADO, parent)
+    return tuple(polilineas)
 
-    # ── Abajo: la norma del gradiente ────────────────────────────────────────
-    # Sin recta de referencia: el entorno no recorta el gradiente en ningún
-    # módulo (spec §3.2), así que no hay ningún umbral que marcar. El eje
-    # incluye los valores finitos de una red que divergió, porque el gradiente
-    # creciendo hasta reventar es justo lo que hay que ver y la escala es
-    # logarítmica, así que un valor grande no aplasta a las otras curvas (D77).
-    suelo_g, techo_g = visual.rango_vertical(series_gradiente,
-                                             suelo_minimo=None)
-    _marco(area_gradiente, rango_x, suelo_g, techo_g,
-           visual.marcas_eje_y_log(suelo_g, techo_g,
-                                   area_gradiente.y1 - area_gradiente.y0,
-                                   alto_linea),
-           visual.etiqueta_eje_y_log, dl)
+
+def _grafica_log(area, series, rango_x: int, titulo: str, divergidas, orden,
+                 parent) -> None:
+    """La gráfica de la norma del gradiente: eje logarítmico que sigue a las
+    curvas y sin ninguna recta de referencia.
+
+    Sin recta porque el entorno no recorta el gradiente en ningún módulo (spec
+    §3.2), así que no hay ningún umbral que marcar. El eje incluye los valores
+    finitos de una red que divergió, porque el gradiente creciendo hasta
+    reventar es justo lo que hay que ver y la escala es logarítmica, así que un
+    valor grande no aplasta a las otras curvas (D77)."""
+    suelo, techo = visual.rango_vertical(series, suelo_minimo=None)
+    _marco(area, rango_x, suelo, techo,
+           visual.marcas_eje_y_log(suelo, techo, area.y1 - area.y0,
+                                   config.ALTO_LINEA_ROTULO),
+           visual.etiqueta_eje_y_log, parent)
     for indice in sorted(divergidas):
         epoca, _ = orq.motor.divergencias[indice]
-        _marca_divergencia(area_gradiente, epoca, rango_x, suelo_g, techo_g, dl)
+        _marca_divergencia(area, epoca, rango_x, suelo, techo, parent)
     for indice in orden:
-        _curva(area_gradiente, series_gradiente[indice], rango_x, suelo_g,
-               techo_g, orq.motor.colores[indice], dl,
+        _curva(area, series[indice], rango_x, suelo, techo,
+               orq.motor.colores[indice], parent,
                grosor=_grosor_con_cursor(indice))
-
-    _texto(area_gradiente.x0, area_gradiente.y0 - 2 * alto_linea - 1,
-           config.TITULO_GRAFICA_GRADIENTE, config.COLOR_ATENUADO, dl)
-
-    _numero_de_la_epoca(area_perdida, dl)
-    return tuple(polilineas)
+    _texto(area.x0, area.y0 - 2 * config.ALTO_LINEA_ROTULO - 1, titulo,
+           config.COLOR_ATENUADO, parent)
 
 
 def _numero_de_la_epoca(area_perdida, parent) -> None:
@@ -2475,7 +2516,10 @@ def construir_vistas() -> None:
             dpg.add_dynamic_texture(lado, lado, vacia, tag=tag)
     with dpg.group(parent=config.TAG_PANEL1, horizontal=True):
         dpg.add_spacer(width=8)
-        dpg.add_combo(list(config.ETIQUETAS_VISTA.values()),
+        # Las del problema con que arranca; el sincronizador las cambia si el
+        # alumno cambia de problema.
+        dpg.add_combo([config.ETIQUETAS_VISTA[v] for v in
+                       config.VISTAS_DEL_PROBLEMA[config.PROBLEMA_DEFECTO]],
                       tag=TAG_SELECTOR_VISTA,
                       width=config.ANCHO_SELECTOR_VISTA,
                       default_value=config.ETIQUETAS_VISTA[_vista],
@@ -2519,6 +2563,7 @@ def _clave_de_las_vistas():
     paquete = orq.motor.paquete
     matriz = orq.motor.matriz
     return (estados.app.token_visual, _vista, orq.motor.seleccionada,
+            orq.motor.muestra,
             paquete.epoca if paquete else None,
             paquete.muestra if paquete else None,
             paquete.seleccionada if paquete else None,
@@ -2539,11 +2584,21 @@ def sincronizar_vistas() -> None:
     sin ellas, la de compuertas desaparecía de la lista y el selector saltaba
     solo a la matriz de memoria: el alumno cambiaba de red para comparar lo
     mismo y se encontraba mirando otra cosa."""
-    global _clave_vistas, _medida_vistas
+    global _clave_vistas, _medida_vistas, _vista
 
     if not dpg.does_item_exist(TAG_DIBUJO_VISTAS):
         return
 
+    # El selector ofrece las vistas del problema que corre: la de la
+    # profundidad solo existe en los paréntesis, porque en los demás la cantidad
+    # que lee no existe. Si la vista que se estaba mirando no está en el
+    # problema nuevo, se cae a la primera de las que sí están.
+    vistas = config.VISTAS_DEL_PROBLEMA[orq.motor.problema]
+    if _vista not in vistas:
+        _vista = vistas[0]
+    etiquetas = [config.ETIQUETAS_VISTA[v] for v in vistas]
+    _escribir("items/selector_vista", tuple(etiquetas),
+              lambda v: dpg.configure_item(TAG_SELECTOR_VISTA, items=list(v)))
     if dpg.get_value(TAG_SELECTOR_VISTA) != config.ETIQUETAS_VISTA[_vista]:
         dpg.set_value(TAG_SELECTOR_VISTA, config.ETIQUETAS_VISTA[_vista])
 
@@ -2599,6 +2654,8 @@ def sincronizar_vistas() -> None:
         _dibujar_vista_matriz(areas[0], ancho)
     elif _vista == config.VISTA_ESTADO:
         _dibujar_vista_estado(areas[0], ancho)
+    elif _vista == config.VISTA_PROFUNDIDAD:
+        _dibujar_vista_profundidad(areas[0], ancho)
     else:
         _dibujar_vista_compuertas(areas[0], areas[1], ancho)
 
@@ -2933,6 +2990,151 @@ def _leyenda_barra(x_derecha: float, y_area: float, minimo: float,
     _texto(x + ancho_barra + config.SEPARACION_ETIQUETA_EJE, y - 2, derecha,
            config.COLOR_ATENUADO, parent)
 
+# ── La quinta vista: la profundidad leída (spec §5.2) ────────────────────────
+# Solo en los paréntesis. Una curva por red con lo que su sonda lineal lee en el
+# estado paso a paso, y encima de todas la profundidad real de la cadena en
+# negro. Es la única vista que dibuja TODAS las redes aunque viva en el selector
+# de vistas: sigue la regla de §5 de que lo que es curva se dibuja para todas, y
+# comparar dos redes es justo lo que esta vista existe para permitir (D152).
+#
+# Qué enseña. Los paréntesis obligan a llevar un contador, y esta vista pregunta
+# si está en el estado y si se puede leer con una operación lineal. Si está, la
+# curva de la red sigue a la negra y su R² es alto; si la red se queda sin sitio
+# donde ponerlo, la curva se aplana aunque la negra siga subiendo. El R² es de
+# cadenas que no entraron en el ajuste, y el rótulo de la leyenda lo dice.
+
+
+def _marcas_de_profundidad(suelo: float, techo: float) -> tuple:
+    """Las marcas del eje vertical de esa vista, en números enteros.
+
+    Enteras porque la profundidad lo es: cuenta paréntesis abiertos, y un eje
+    rotulado "3.5" invita a leer medio paréntesis. El paso es el menor entero
+    que deja a lo sumo las divisiones de la rejilla del panel de curvas, para
+    que con L=80 y profundidades de cuarenta no salga una marca por unidad."""
+    rango = max(1.0, techo - suelo)
+    paso = max(1, math.ceil(rango / config.DIVISIONES_REJILLA_PANEL2))
+    primera = math.ceil(suelo / paso) * paso
+    return tuple(range(int(primera), int(techo) + 1, paso))
+
+
+def _puntos_por_paso(valores) -> list:
+    """Una serie por paso en las coordenadas que `_curva` espera, que son las
+    del panel de curvas: la primera es la época, y aquí es el paso.
+
+    Cada valor se coloca en el CENTRO de la columna de su paso, en t + 0.5 con
+    t contado desde cero, que es donde los mapas de encima ponen la columna de
+    ese paso. Sin el medio, la curva saldría corrida media columna a la
+    izquierda respecto a los mapas y al triángulo de la primera violación, que
+    es justo la alineación que el panel 1 existe para mantener (spec §8.3)."""
+    return [(paso + 0.5, valor) for paso, valor in enumerate(valores)]
+
+
+def _leyenda_de_profundidad(r2_por_red, ancho: float) -> list:
+    """Las entradas de la leyenda de esa vista, siempre en UNA fila: la curva
+    negra primero y detrás cada red con su R², en el orden de las casillas.
+
+    Una fila y no las que haga falta, al revés que la leyenda del panel de
+    curvas. La vista tiene dos renglones encima del área, uno para el título y
+    otro para esto, y los reparte `visual.area_de_vista` sin saber cuántas redes
+    hay; una leyenda de dos renglones se dibujaba encima del título y las dos
+    cosas se leían superpuestas, que es lo que se vio en la ventana mínima con
+    cuatro redes.
+
+    Para que quepa hay dos formas y se usa la más larga de las dos que entre en
+    el ancho: con el nombre de cada red delante de su R², o solo el R² en el
+    color de su red, que es el mismo color que esa red tiene en su mapa, en su
+    curva y en su casilla (D35). Con cuatro redes de nombre largo la primera no
+    cabe en la ventana mínima y la segunda sí."""
+    largas = [(config.TEXTO_PROFUNDIDAD_REAL, config.COLOR_PROFUNDIDAD_REAL,
+               False, config.COLOR_PROFUNDIDAD_REAL)]
+    cortas = [(config.TEXTO_PROFUNDIDAD_REAL_BREVE,
+               config.COLOR_PROFUNDIDAD_REAL, False,
+               config.COLOR_PROFUNDIDAD_REAL)]
+    for indice, r2 in enumerate(r2_por_red):
+        etiqueta = orq.motor.etiquetas[indice]
+        color = orq.motor.colores[indice]
+        apagado = config.COLOR_ATENUADO if r2 is None else color
+        if r2 is None:
+            largas.append((config.TEXTO_R2_SIN_DATO.format(etiqueta=etiqueta),
+                           apagado, False, color))
+            cortas.append((config.TEXTO_R2_BREVE_SIN_DATO, apagado, False,
+                           color))
+            continue
+        largas.append((config.TEXTO_R2_LEYENDA.format(etiqueta=etiqueta,
+                                                      r2=r2),
+                       color, False, color))
+        cortas.append((config.TEXTO_R2_BREVE.format(r2=r2), color, False,
+                       color))
+    if sum(_ancho_de_leyenda(e) for e in largas) <= ancho:
+        return largas
+    return cortas
+
+
+def _dibujar_vista_profundidad(area, ancho: int) -> None:
+    """La profundidad real de la muestra y la que lee cada red, paso a paso.
+
+    El eje vertical lo fija la profundidad REAL de la muestra, con un margen
+    arriba y abajo, y no el conjunto de todas las lecturas: una red recién
+    inicializada lee valores que no tienen nada que ver con contar paréntesis, y
+    un eje que los abarcara aplastaría la curva negra contra la mitad del área y
+    dejaría de verse cuál de las otras la sigue. Lo que se sale por arriba lleva
+    su triángulo en el borde, como en el panel de curvas.
+
+    El eje de los pasos es el de los mapas de encima, y debajo va el triángulo
+    de la primera violación de la cadena cuando la hay (D153)."""
+    dl = TAG_DIBUJO_VISTAS
+    alto_linea = config.ALTO_LINEA_ROTULO
+    vigente = orq.profundidad_vigente()
+    if vigente is None:
+        _texto(area.x0, area.y0 - alto_linea - 1,
+               config.TEXTO_PROFUNDIDAD_SIN_SONDA, config.COLOR_ATENUADO, dl)
+        _marco_vista(area, dl)
+        return
+    epoca, real, lecturas = vigente
+    pasos = len(real)
+
+    suelo = min(real) - config.MARGEN_PROFUNDIDAD
+    techo = max(real) + config.MARGEN_PROFUNDIDAD
+    _marco(area, pasos, suelo, techo, _marcas_de_profundidad(suelo, techo),
+           lambda v: str(int(v)), dl, con_eje_x=False)
+
+    # Primero las redes y la negra encima: la real es la referencia contra la
+    # que se miran las demás, y donde dos curvas coinciden es ella la que tiene
+    # que quedar a la vista.
+    #
+    # El estado que se dibuja de cada red es el que esa red tenga, no el que el
+    # selector pida: con el selector en la celda y una red que no la tiene, lo
+    # que hay es el oculto, igual que en la vista del estado.
+    r2_por_red = []
+    for indice in range(len(orq.motor.etiquetas)):
+        suya = lecturas[indice]
+        leida = (suya.get(_estado_de_la_red(indice)) or suya.get("h")
+                 if suya else None)
+        r2_por_red.append(leida["r2"] if leida else None)
+        if leida is not None:
+            _curva(area, _puntos_por_paso(leida["lectura"]), pasos,
+                   suelo, techo, orq.motor.colores[indice], dl,
+                   grosor=_grosor_de(indice))
+    _curva(area, _puntos_por_paso(real), pasos, suelo, techo,
+           config.COLOR_PROFUNDIDAD_REAL, dl,
+           grosor=config.GROSOR_PROFUNDIDAD_REAL)
+
+    _texto(area.x0, area.y0 - 2 * alto_linea - 2,
+           config.TITULO_VISTA_PROFUNDIDAD.format(
+               estado=config.ETIQUETAS_ESTADO[_estado_mirado]),
+           config.COLOR_ATENUADO, dl)
+    _banda_leyenda(area.x0, area.y0 - alto_linea - 1,
+                   _leyenda_de_profundidad(r2_por_red, area.x1 - area.x0), dl)
+    _eje_de_pasos(area, pasos, orq.motor.paquete.marcas, dl)
+    _nombres_de_los_ejes(area, config.TEXTO_EJES_PROFUNDIDAD, dl)
+    _texto(area.x1 - len(config.TEXTO_ROTULO_EPOCA_VISTA.format(epoca=epoca))
+           * config.ANCHO_CHAR_ROTULO,
+           area.y1 + config.SEPARACION_ETIQUETA_EJE + 6
+           + config.ALTO_LINEA_ROTULO,
+           config.TEXTO_ROTULO_EPOCA_VISTA.format(epoca=epoca),
+           config.COLOR_ATENUADO, dl)
+
+
 # ── La cuarta vista: los eigenvalores ───────────────────────────────────────
 # Dos planos complejos de la RED SELECCIONADA: a la izquierda los eigenvalores
 # de su matriz recurrente con los pesos de la época cero, a la derecha con los
@@ -3230,8 +3432,9 @@ def construir_panel4() -> None:
         dpg.add_spacer(height=4)
         with dpg.group(horizontal=True):
             dpg.add_spacer(width=8)
-            dpg.add_text(_fila_de_columnas(config.ROTULOS_TABLA_PANEL4),
-                         tag="p4_rotulos", color=config.COLOR_ATENUADO)
+            # Vacíos: los escribe el sincronizador con los del problema que
+            # corra, que no es el mismo en la suma y en los paréntesis.
+            dpg.add_text("", tag="p4_rotulos", color=config.COLOR_ATENUADO)
         for tag in TAGS_FILA_PANEL4:
             with dpg.group(horizontal=True):
                 dpg.add_spacer(width=8)
@@ -3239,7 +3442,36 @@ def construir_panel4() -> None:
                              color=config.COLOR_TEXTO)
 
 
-def _fila_de_columnas(campos) -> str:
+def _columnas_del_problema() -> tuple:
+    """Los rótulos y los anchos de las columnas de la tabla, como (rótulos,
+    anchos), para el problema que corre.
+
+    Son dos juegos y no uno porque los paréntesis cambian lo que la tabla dice:
+    la columna de prueba da el acierto en lugar de la pérdida, porque es la
+    cifra de su criterio de "aprendió", y entra una columna más con el acierto
+    en cadenas del doble de largo (D151). Los dos juegos suman los mismos 61
+    caracteres, que es lo que el panel tiene de ancho en la ventana mínima."""
+    if orq.motor.problema == "parentesis":
+        columnas = (config.ROTULOS_TABLA_PANEL4_PARENTESIS,
+                    config.ANCHOS_TABLA_PANEL4_PARENTESIS)
+    else:
+        columnas = config.ROTULOS_TABLA_PANEL4, config.ANCHOS_TABLA_PANEL4
+    rotulos, anchos = columnas
+    # Todas las columnas menos las dos primeras se alinean a la derecha, así que
+    # un rótulo que midiera exactamente su ancho quedaría pegado al de su
+    # izquierda y los dos se leerían como una palabra. La guarda es explícita
+    # porque el fallo no se ve al escribir las constantes: solo aparece en
+    # pantalla, y allí se lee como un rótulo raro y no como un error.
+    for numero, (rotulo, ancho) in enumerate(zip(rotulos, anchos)):
+        if numero >= 2 and len(rotulo) >= ancho:
+            raise RuntimeError(
+                f"el rótulo {rotulo!r} de la tabla del panel 4 mide "
+                f"{len(rotulo)} y su columna {ancho}: hace falta al menos un "
+                f"hueco para que no se pegue al rótulo de su izquierda")
+    return columnas
+
+
+def _fila_de_columnas(campos, anchos) -> str:
     """Una fila de la tabla, con cada campo rellenado al ancho de su columna.
 
     Los dos primeros se alinean a la izquierda —la marca de la red seleccionada
@@ -3247,7 +3479,6 @@ def _fila_de_columnas(campos) -> str:
     debajo de otros. Un campo más largo que su columna se corta: desbordarla
     correría todo lo que va detrás y la tabla dejaría de estar alineada, que es
     lo único que esta fila tiene que conseguir."""
-    anchos = config.ANCHOS_TABLA_PANEL4
     partes = []
     for numero, (texto, ancho) in enumerate(zip(campos, anchos)):
         recortado = str(texto)[:ancho]
@@ -3258,26 +3489,31 @@ def _fila_de_columnas(campos) -> str:
 
 def _fila_panel4(fila: dict, factor, seleccionada: bool) -> str:
     """Las cifras de una red, en una sola fila ya alineada: la marca de la
-    seleccionada, el nombre, la pérdida de prueba, la época en que aprendió, los
-    parámetros, cuántos números pasa de un paso al siguiente, el factor por paso
-    y el tiempo por época (spec §8.6).
+    seleccionada, el nombre, cómo le fue en la prueba, la época en que aprendió,
+    los parámetros, cuántos números pasa de un paso al siguiente, el factor por
+    paso y el tiempo por época (spec §8.6). En los paréntesis, entre la prueba y
+    la época de aprendizaje va además el acierto con cadenas del doble de largo
+    (D151).
 
     Las dos últimas columnas son las consecuencias del valor de cada red que §2
     pide que se vean: con las mismas 64 unidades, la LSTM pasa 128 números y las
     otras dos 64, y el factor dice cuánto de la señal de error le llega al paso
     anterior.
 
-    Una red divergente no da pérdida ni época de aprendizaje: son los de unos
-    pesos que explotaron, y ponerlos al lado de los de las otras invita a
-    compararlos como si significaran algo. Sus parámetros y su tamaño sí se
-    quedan, porque no son números de unos pesos: son consecuencia de su valor.
-    Su factor por paso también, porque sale de la sonda de su última época
-    válida (D12, D78)."""
+    Una red divergente no da ninguna cifra de prueba ni época de aprendizaje:
+    son las de unos pesos que explotaron, y ponerlas al lado de las de las otras
+    invita a compararlas como si significaran algo. Sus parámetros y su tamaño
+    sí se quedan, porque no son números de unos pesos: son consecuencia de su
+    valor. Su factor por paso también, porque sale de la sonda de su última
+    época válida (D12, D78)."""
+    parentesis = orq.motor.problema == "parentesis"
     if fila["divergio"]:
-        perdida, aprendio = config.TEXTO_DIVERGIO, config.TEXTO_SIN_DATO
+        prueba, aprendio = config.TEXTO_DIVERGIO, config.TEXTO_SIN_DATO
+        doble = config.TEXTO_SIN_DATO
     else:
-        perdida = (config.TEXTO_SIN_DATO if fila["perdida"] is None
-                   else f"{fila['perdida']:.4f}")
+        prueba = _texto_de_prueba(fila, parentesis)
+        doble = _texto_de_porcentaje(fila["acierto_doble"],
+                                     config.TEXTO_ACIERTO_DOBLE_TABLA)
         aprendio = _texto_aprendio(fila)
     tiempo = (config.TEXTO_SIN_DATO if fila["tiempo"] is None
               else f"{fila['tiempo']:.2f}")
@@ -3285,9 +3521,34 @@ def _fila_panel4(fila: dict, factor, seleccionada: bool) -> str:
                     else config.TEXTO_FACTOR_TABLA.format(factor=factor))
     marca = (config.MARCA_SELECCIONADA if seleccionada
              else config.MARCA_NO_SELECCIONADA)
-    return _fila_de_columnas((marca, fila["etiqueta"], perdida, aprendio,
-                              fila["parametros"], fila["tamanio"],
-                              texto_factor, tiempo))
+    campos = ([marca, fila["etiqueta"], prueba]
+              + ([doble] if parentesis else [])
+              + [aprendio, fila["parametros"], fila["tamanio"],
+                 texto_factor, tiempo])
+    return _fila_de_columnas(campos, _columnas_del_problema()[1])
+
+
+def _texto_de_prueba(fila: dict, parentesis: bool) -> str:
+    """Qué dice la columna de prueba: el acierto en los paréntesis y la pérdida
+    en los demás problemas.
+
+    El acierto porque es la cifra del criterio de "aprendió" de ese problema
+    (D143), y el alumno tiene que poder comparar la columna con el umbral del
+    90 % que la gráfica dibuja. La entropía cruzada no se pierde: es la gráfica
+    de en medio del panel de curvas, con su línea de ln 2."""
+    if parentesis:
+        return _texto_de_porcentaje(fila["metrica"],
+                                    config.TEXTO_ACIERTO_TABLA)
+    return (config.TEXTO_SIN_DATO if fila["perdida"] is None
+            else f"{fila['perdida']:.4f}")
+
+
+def _texto_de_porcentaje(valor, plantilla: str) -> str:
+    """Una fracción de cero a uno escrita como porcentaje con la plantilla que
+    le toque, o el texto de los números que todavía no hay."""
+    if valor is None:
+        return config.TEXTO_SIN_DATO
+    return plantilla.format(acierto=100.0 * valor)
 
 
 def _texto_aprendio(fila: dict) -> str:
@@ -3315,6 +3576,10 @@ def sincronizar_panel4() -> None:
         return
     if orq.motor.enjambre is None:
         return
+
+    rotulos, anchos = _columnas_del_problema()
+    _escribir("p4_rotulos", _fila_de_columnas(rotulos, anchos),
+              lambda v: dpg.set_value("p4_rotulos", v))
 
     cuenta = orq.contadores()
     _escribir("p4_contadores", config.TEXTO_CONTADORES.format(**{

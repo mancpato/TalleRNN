@@ -1033,3 +1033,47 @@ poda.
   mediana; con L=40 aprenden casi todas y lo que se ve es la diferencia de
   velocidad, de la época 5 de la ReLU a la 63 de las 16 unidades; y con L=80 se
   ve qué redes aprenden y cuáles no, que es donde está la lección de Celda.
+
+## Etapa C — los paréntesis en la interfaz y su vista de la profundidad
+
+- **D149** — La sonda de profundidad de los paréntesis es una sola lectura
+  lineal por red, ajustada con todos los pasos de las cadenas de ajuste juntos,
+  y no una regresión por paso. Un contador es la misma lectura en todos los
+  pasos: si en el paso 40 la profundidad 3 se lee de una manera y en el 41 de
+  otra, lo que hay en el estado no es un contador. Ajustar paso por paso
+  reescalaría cada paso con su propio coeficiente y escondería la saturación que
+  la vista existe para mostrar. Su R² se mide en las cadenas que no entraron en
+  el ajuste, que son la mitad del lote de sonda: con los mismos pasos del
+  ajuste, una lectura con tantos coeficientes como unidades sale alta sin que
+  haya ningún contador, y lo que mediría es cuánto cabe una nube de puntos en un
+  hiperplano de esa dimensión. El cálculo vive en `profundidad.py` y solo ahí,
+  como el de la matriz de memoria en `memoria.py` (D52).
+- **D150** — En los paréntesis el panel de curvas lleva tres gráficas y no dos:
+  el acierto de prueba con las rectas del 50 % y del umbral del 90 % (D143), la
+  entropía cruzada de prueba con la de ln 2, y la norma del gradiente, que es la
+  que muestra las divergencias. Las dos primeras no dicen lo mismo: un modelo
+  puede tener el 50 % de acierto con una entropía menor que ln 2, y eso se
+  discute en clase (spec §5.2). En la suma el panel no cambia.
+- **D151** — En los paréntesis la tabla del panel 4 da el acierto de prueba en
+  lugar de la pérdida, porque es la cifra del criterio de "aprendió" y la que se
+  compara con el umbral que la gráfica dibuja, y entra una columna más con el
+  acierto en cadenas del doble de largo, que es el número de la lección de
+  generalización (spec §5.2). Las nueve columnas suman los mismos 61 caracteres
+  que las ocho de la suma, que es lo que el panel tiene de ancho en la ventana
+  mínima.
+- **D152** — La vista de la profundidad dibuja todas las redes, aunque va en el
+  selector de vistas, que en lo demás es de la red seleccionada (spec §7). Sigue
+  la regla de §5: lo que es curva se dibuja para todas. Sus lecturas salen del
+  paquete vigente y no del historial de filas de la sonda, al revés que el mapa
+  del gradiente, porque la lectura de una red es la de la cadena que se está
+  mirando y una fila de una época anterior puede ser de otra muestra; de una red
+  que divergió no hay lectura, y su entrada de la leyenda lo dice. Por eso el
+  rótulo de la época es uno solo al pie de la vista y no uno por red, al revés
+  que en las demás vistas y en el mapa (D78): ahí cada red puede ir por una
+  época distinta porque cada una lleva su última copia válida, y aquí todas las
+  que hay salen del mismo paquete, que es de una sola época.
+- **D153** — La muestra de los paréntesis marca con el triángulo de debajo de
+  las vistas su primera violación, que es el paso que la red tiene que recordar
+  hasta el final, y una cadena balanceada no lleva ninguna marca. La ausencia
+  del triángulo es información y no un hueco: dice que la cadena está bien
+  formada, y la línea de la muestra lo escribe además en palabras.

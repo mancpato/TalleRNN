@@ -347,6 +347,8 @@ TITULO_PANEL4 = "Panel 4 · Resumen"
 TEXTO_PROBLEMA = {
     "suma": ("Suma: la red lee T pares (número, marca) y debe dar la suma de "
              "los dos números marcados."),
+    "parentesis": ("Paréntesis: la red lee L paréntesis y al final dice si la "
+                   "cadena está balanceada."),
 }
 
 # Qué varía cada módulo, en una línea, a la derecha de los botones de módulo.
@@ -393,7 +395,7 @@ TIPOS_DESHABILITABLES = ("mvButton", "mvCombo", "mvSliderInt", "mvCheckbox")
 # ── Interfaz: valores de arranque y etiquetas ───────────────────────────────
 # Un solo problema hasta que la Etapa 3 cierre; los otros tres entran uno por
 # uno, cada uno con sus mediciones.
-PROBLEMAS_DISPONIBLES = ("suma",)
+PROBLEMAS_DISPONIBLES = ("suma", "parentesis")
 ETIQUETAS_PROBLEMA = {"suma": "Suma",
                       "parentesis": "Paréntesis",
                       "manchas": "Manchas solares",
@@ -445,6 +447,25 @@ TIMEOUT_JOIN_VISUAL_S = 5.0
 # varias décadas.
 PROP_GRAFICA_PERDIDA = 0.58   # alto de la gráfica de arriba sobre el total
 SEPARACION_GRAFICAS_PANEL2 = 22   # píxeles entre las dos, para el eje de arriba
+
+# El reparto del alto cuando el panel lleva TRES gráficas, que es lo que los
+# paréntesis necesitan: el acierto de prueba, la entropía cruzada de prueba y la
+# norma del gradiente (D150). La primera se lleva más porque es la que trae la
+# lección —cuándo cada red llega al umbral de "aprendió"—, y las otras dos se
+# reparten el resto por igual: la entropía solo tiene que dejar ver si la red
+# baja de ln 2, y el gradiente, si crece y dónde revienta. Las tres fracciones
+# suman uno; si no sumaran, la última se quedaría con lo que sobrara o se
+# saldría del panel.
+PROP_TRES_GRAFICAS = (0.40, 0.30, 0.30)
+
+# El eje del acierto es fijo y va de cero a uno entero, y no sigue a las curvas
+# ni se recorta por abajo. Es la misma razón del eje fijo de la pérdida (D37):
+# con un eje ajustado al recorrido de las curvas, una corrida donde ninguna red
+# pasa del azar llena la gráfica con el ruido del acierto y se lee como si las
+# redes se movieran. Con el eje entero, el 50 % cae en la mitad y el 90 % cerca
+# del borde de arriba, y una curva pegada al 50 % se ve como lo que es.
+SUELO_ACIERTO_PANEL2 = 0.0
+TECHO_ACIERTO_PANEL2 = 1.0
 
 # Márgenes de cada gráfica dentro de la lista de dibujo. El izquierdo es ancho
 # porque ahí van las etiquetas del eje vertical, de hasta siete caracteres
@@ -616,8 +637,23 @@ HUECO_GUION = 4.0
 # de una red que suma los números sin mirar las marcas (datos.py).
 TEXTO_LINEA_BASE_SUMA = "predecir la media"
 TEXTO_LINEA_SIN_MARCAS = "sumar todo sin mirar las marcas"
+# Las rectas de los paréntesis. Sobre el acierto van dos: el 50 % de responder
+# al azar, que es la línea base del problema, y el 90 % del umbral de "aprendió"
+# (D143), que es el que deja veintiún puntos por encima de lo que logra el atajo
+# de la profundidad media de la cadena (D3). Sobre la entropía va una, ln 2, que
+# es la misma línea base dicha en las unidades que el entrenamiento minimiza.
+TEXTO_LINEA_BASE_PARENTESIS = "responder al azar"
+TEXTO_UMBRAL_PARENTESIS = "umbral de «aprendió»"
+TEXTO_LINEA_ENTROPIA_PARENTESIS = "ln 2, responder al azar"
 TEXTO_DIVERGIO = "divergió"
 TITULO_GRAFICA_PERDIDA = "pérdida de prueba"
+# Los títulos de las dos gráficas propias de los paréntesis. La de arriba es el
+# acierto, que es la cifra del criterio de "aprendió" (D143), y la de en medio
+# la entropía cruzada, que es lo que el entrenamiento minimiza: las dos van
+# porque una red puede tener el 50 % de acierto con una entropía menor que ln 2,
+# y eso se discute en clase (spec §5.2).
+TITULO_GRAFICA_ACIERTO = "acierto de prueba"
+TITULO_GRAFICA_ENTROPIA = "entropía cruzada de prueba"
 TITULO_GRAFICA_GRADIENTE = "norma del gradiente (mediana por época)"
 TEXTO_PANEL2_SIN_DATOS = "sin épocas todavía"
 
@@ -974,11 +1010,26 @@ VISTA_MATRIZ = "matriz"
 VISTA_ESTADO = "estado"
 VISTA_COMPUERTAS = "compuertas"
 VISTA_ESPECTRO = "espectro"
-VISTAS = (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO)
+VISTA_PROFUNDIDAD = "profundidad"
+VISTAS = (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO,
+          VISTA_PROFUNDIDAD)
 ETIQUETAS_VISTA = {VISTA_MATRIZ: "matriz de memoria",
                    VISTA_ESTADO: "estado por unidad",
                    VISTA_COMPUERTAS: "compuertas",
-                   VISTA_ESPECTRO: "espectro"}
+                   VISTA_ESPECTRO: "espectro",
+                   VISTA_PROFUNDIDAD: "profundidad leída"}
+# Qué vistas existen en cada problema. Las cuatro primeras son de cualquier red
+# recurrente y están en los cuatro problemas; la quinta pregunta por la cantidad
+# que la cadena de paréntesis obliga a contar, y en la suma o en las manchas no
+# significa nada, así que el selector no la ofrece (spec §5.2). El selector sí
+# lleva siempre todas las del problema, también las que la red seleccionada no
+# tiene, y entonces la vista dice por qué está vacía.
+VISTAS_DEL_PROBLEMA = {
+    "suma": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO),
+    "parentesis": VISTAS,
+    "manchas": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO),
+    "texto": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO),
+}
 # Las compuertas que cada celda tiene (spec §7.3). La LSTM, la de entrada y la
 # de olvido; la GRU, la de reinicio y la de actualización. La RNN simple no
 # tiene ninguna, y entonces la vista no existe.
@@ -994,6 +1045,50 @@ TITULO_VISTA_COMPUERTAS = ("compuertas de {red}, por unidad y paso · "
 TEXTO_VISTA_SIN_COMPUERTAS = "{etiqueta} no tiene compuertas"
 TEXTO_VISTA_SIN_EPOCA = "sin épocas todavía"
 TEXTO_EJES_UNIDADES = "columnas: paso (t)   ·   filas: una por unidad"
+
+# ── La quinta vista: la profundidad leída (spec §5.2) ───────────────────────
+# Solo en los paréntesis. Una curva por red con la profundidad que su sonda
+# lineal lee en el estado, paso a paso, y encima de todas la profundidad real de
+# la muestra. Es la única vista que dibuja TODAS las redes aunque viva en el
+# selector de vistas, que en lo demás es de la red seleccionada: sigue la regla
+# de §5 de que lo que es curva se dibuja para todas (D152).
+#
+# Cuántas cadenas del lote de sonda ajustan la lectura, y las demás miden su R².
+# La mitad de las sesenta y cuatro: con L=80 son 2 560 pasos de ajuste para
+# ciento veintiocho coeficientes en la red más grande del módulo Unidades, veinte
+# observaciones por coeficiente, y quedan otras 2 560 para medir.
+N_AJUSTE_PROFUNDIDAD = 32
+TITULO_VISTA_PROFUNDIDAD = "profundidad leída en el estado · {estado}"
+TEXTO_EJES_PROFUNDIDAD = ("horizontal: paso (t)   ·   vertical: paréntesis "
+                          "abiertos")
+# La leyenda de esta vista: la profundidad real primero y después cada red con
+# su R². El R² es de las cadenas que no ajustaron la lectura, y eso lo dice el
+# rótulo de la leyenda una sola vez y no red por red.
+TEXTO_PROFUNDIDAD_REAL = "profundidad real"
+TEXTO_R2_LEYENDA = "{etiqueta} R²={r2:.2f}"
+TEXTO_R2_SIN_DATO = "{etiqueta} R²=-"
+# La misma leyenda cuando los nombres de las redes no caben en una fila, que es
+# lo que pasa con cuatro redes en la ventana mínima: queda el R² en el color de
+# su red, que es el que esa red lleva en su mapa, en su curva y en su casilla.
+TEXTO_PROFUNDIDAD_REAL_BREVE = "real"
+TEXTO_R2_BREVE = "R²={r2:.2f}"
+TEXTO_R2_BREVE_SIN_DATO = "R²=-"
+TEXTO_PROFUNDIDAD_SIN_SONDA = "sin épocas todavía"
+# El negro de la profundidad real, sobre el fondo claro de las gráficas. No es
+# `COLOR_TEXTO`, que es el gris oscuro de las letras: esta curva es la referencia
+# contra la que se miran las demás y va más negra que cualquier texto, para que
+# se distinga de los rótulos que la rodean.
+COLOR_PROFUNDIDAD_REAL = (20, 20, 20, 255)
+GROSOR_PROFUNDIDAD_REAL = 2.0
+# Cuántos paréntesis de margen deja el eje vertical por arriba y por abajo de la
+# profundidad real de la muestra. Dos: con cero, la cima de la cadena y su suelo
+# caen justo en los bordes del área y la curva negra se confunde con el marco.
+MARGEN_PROFUNDIDAD = 2
+# De qué época son las lecturas, al pie de la vista y a la derecha. Es el rótulo
+# de época que D78 pide, y aquí es uno solo y no uno por red: las lecturas salen
+# todas del mismo paquete, que es de una época, y de una red que divergió no hay
+# ninguna, lo que su entrada de la leyenda dice.
+TEXTO_ROTULO_EPOCA_VISTA = "época {epoca}"
 
 # ── La vista de los eigenvalores ────────────────────────────────────────────
 # La cuarta vista de la red SELECCIONADA: dos planos complejos, uno con los
@@ -1165,6 +1260,33 @@ ANCHO_SELECTOR_VISTA = 210
 ANCHOS_TABLA_PANEL4 = (2, 12, 9, 12, 6, 5, 7, 8)
 ROTULOS_TABLA_PANEL4 = ("", "", "prueba", "aprendió", "par.", "pasa",
                         "factor", "s/época")
+# En los paréntesis la columna de prueba da el ACIERTO y no la pérdida, porque
+# es la cifra del criterio de "aprendió" y la que el alumno compara con el
+# umbral, y entra una columna más con el acierto en cadenas del doble de largo,
+# que es el número de la lección de generalización (D151, spec §5.2).
+#
+# Las dos columnas caben sin ensanchar el panel porque las nueve suman los
+# mismos 61 caracteres que las ocho de la suma, que es lo que el panel tiene en
+# la ventana mínima: el acierto ocupa menos que una pérdida de cuatro decimales,
+# y de "factor", "s/época" y "aprendió" se recortó el carácter que les sobraba
+# —el valor más largo de cada una mide lo que ahora mide su columna—. El acierto
+# en 2L va sin decimales y el de prueba con una: la caída al doblar la longitud
+# es de diez a cuarenta y ocho puntos, así que ahí la décima no dice nada,
+# mientras en el de prueba separa el 89.9 % del 90.1 %.
+#
+# Los rótulos son más cortos que los de la suma —"acierto" en vez de "prueba",
+# "fact." en vez de "factor"— porque las columnas van justas y todas se alinean
+# a la derecha: un rótulo que midiera exactamente su columna se pegaría al de la
+# izquierda, y la fila se leía "prueba %2L %" y "pasafactors/época". Lo que lo
+# impide es la guarda de `ui._columnas_del_problema`, que exige un hueco.
+ANCHOS_TABLA_PANEL4_PARENTESIS = (2, 12, 8, 4, 11, 6, 5, 6, 7)
+ROTULOS_TABLA_PANEL4_PARENTESIS = ("", "", "acierto", "2L", "aprendió",
+                                   "par.", "pasa", "fact.", "s/ép.")
+# Cómo se escribe cada uno de los dos aciertos de esa tabla. El signo va en cada
+# número y no en el rótulo: en la columna del 2L el rótulo no tiene sitio para
+# él, y una columna de números sueltos no dice de qué son.
+TEXTO_ACIERTO_TABLA = "{acierto:.1f}%"
+TEXTO_ACIERTO_DOBLE_TABLA = "{acierto:.0f}%"
 # La marca de la red seleccionada delante de su fila, en la tabla del resumen y
 # en su casilla del panel de controles. Son dos caracteres, el segundo un
 # espacio, para que las columnas no se muevan al cambiar de red. La comilla

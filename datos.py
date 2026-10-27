@@ -433,6 +433,50 @@ def _entrada_parentesis(movimientos: torch.Tensor) -> torch.Tensor:
     return torch.stack((abre, 1.0 - abre), dim=2)
 
 
+def profundidad_parentesis(entrada: torch.Tensor) -> torch.Tensor:
+    """La profundidad real de cada cadena en cada paso: cuántos paréntesis
+    quedan abiertos después de leer el símbolo de ese paso.
+
+    Es la cantidad que la cadena obliga a contar, y por eso es la que la vista
+    de los paréntesis dibuja en negro y la que su sonda lineal trata de leer en
+    el estado de cada red (spec §5.2). Se calcula de la entrada y no de los
+    movimientos con que se construyó la cadena: así vale para cualquier tensor
+    que la red haya visto, venga del conjunto de entrenamiento, del de prueba o
+    del de longitud doble.
+
+    `entrada` es (N, T, 2) o (T, 2), con el primer canal en uno donde hay un
+    paréntesis que abre (`_entrada_parentesis`). Devuelve (N, T) o (T,), en
+    enteros."""
+    if entrada.shape[-1] != 2:
+        raise ValueError(
+            f"la entrada de los paréntesis tiene dos canales, uno por símbolo; "
+            f"llegó {tuple(entrada.shape)}")
+    movimientos = torch.where(entrada[..., 0] > 0.5, 1, -1)
+    return movimientos.cumsum(dim=-1)
+
+
+def primera_violacion(entrada: torch.Tensor):
+    """En qué paso cae la primera violación de una cadena, o `None` si está
+    balanceada.
+
+    Una violación es un paréntesis que cierra sin tener uno abierto que le
+    corresponda, y en la profundidad se ve como el primer paso en que baja de
+    cero. La cadena no balanceada se construye para que eso pase una sola vez y
+    en la primera mitad, y después se recupera (D1), así que ese paso es la
+    dependencia larga del problema: lo que la red tiene que recordar durante el
+    resto de la cadena.
+
+    El paso se devuelve contado desde cero, como los índices de los tensores;
+    quien lo escriba en pantalla decide si lo cuenta desde uno.
+
+    `entrada` es la secuencia de una sola muestra, (T, 2)."""
+    if entrada.dim() != 2:
+        raise ValueError(f"la entrada es la de una muestra, (T, 2); llegó "
+                         f"{tuple(entrada.shape)}")
+    negativos = torch.nonzero(profundidad_parentesis(entrada) < 0).flatten()
+    return int(negativos[0]) if negativos.numel() else None
+
+
 def _construir_parentesis(n: int, longitud: int, g: torch.Generator) -> tuple:
     """Un conjunto de paréntesis, mitad balanceadas y mitad no, con la misma
     distribución de profundidad máxima en las dos clases.

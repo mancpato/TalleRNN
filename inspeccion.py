@@ -55,22 +55,44 @@ def estados_por_paso(red: modelos.RedRecurrente,
     if entrada.dim() != 2:
         raise ValueError(f"la entrada es la de una muestra, (T, canales); "
                          f"llegó {tuple(entrada.shape)}")
+    mapas = estados_del_lote(red, entrada.unsqueeze(0))
+    return {clave: (valor[0] if valor is not None else None)
+            for clave, valor in mapas.items()}
+
+
+def estados_del_lote(red: modelos.RedRecurrente,
+                     entrada: torch.Tensor) -> dict:
+    """Lo mismo que `estados_por_paso` pero de un lote entero: {"h": tensor
+    (muestras, T, unidades), "c": tensor o None}, en la CPU y sin gradientes.
+
+    Existe porque la sonda lineal de la profundidad de los paréntesis
+    (`profundidad.py`) ajusta una lectura con todos los pasos de decenas de
+    cadenas juntas, y llamar al paso de la LSTM una vez por cadena multiplicaría
+    por ese número las llamadas: la LSTM va paso a paso, y lo que domina en la
+    CPU es lanzar cada operación y no calcularla. `estados_por_paso` es esta
+    misma función con un lote de una muestra, para que la fórmula de la LSTM no
+    esté escrita dos veces.
+
+    `entrada` es (muestras, T, canales), tal como la red la recibe."""
+    if entrada.dim() != 3:
+        raise ValueError(f"la entrada es la de un lote, (muestras, T, "
+                         f"canales); llegó {tuple(entrada.shape)}")
     with torch.no_grad():
-        x = red.entrada_recurrente(entrada.unsqueeze(0))
-        pasos = x.shape[1]
+        x = red.entrada_recurrente(entrada)
+        muestras, pasos = x.shape[0], x.shape[1]
         if red.tipo == modelos.TIPO_LSTM:
-            forma = (1, red.unidades)
+            forma = (muestras, red.unidades)
             h = torch.zeros(forma, dtype=x.dtype, device=x.device)
             c = torch.zeros(forma, dtype=x.dtype, device=x.device)
             ocultos, celdas = [], []
             for paso in range(pasos):
                 h, c, _ = sonda.paso_lstm(red.recurrente, x[:, paso, :], h, c)
-                ocultos.append(h[0])
-                celdas.append(c[0])
-            return {"h": torch.stack(ocultos).cpu(),
-                    "c": torch.stack(celdas).cpu()}
+                ocultos.append(h)
+                celdas.append(c)
+            return {"h": torch.stack(ocultos, dim=1).cpu(),
+                    "c": torch.stack(celdas, dim=1).cpu()}
         secuencia, _ = red.recurrente(x)
-        return {"h": secuencia[0].cpu(), "c": None}
+        return {"h": secuencia.cpu(), "c": None}
 
 
 def compuertas_lstm(red: modelos.RedRecurrente,

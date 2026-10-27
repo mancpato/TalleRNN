@@ -85,6 +85,60 @@ def dos_areas(ancho: int, alto: int, filas_leyenda: int = 1) -> tuple:
             AreaGrafica(x0, abajo_y0, x1, abajo_y1))
 
 
+def tres_areas(ancho: int, alto: int, filas_leyenda: int = 1) -> tuple:
+    """Las tres gráficas del panel de curvas de los paréntesis, dentro de una
+    lista de dibujo de `ancho` por `alto`: el acierto de prueba arriba, la
+    entropía cruzada de prueba en medio y la norma del gradiente abajo (D150).
+
+    Devuelve las tres áreas de arriba abajo. Lanza RuntimeError si alguna no
+    cabe con ancho y alto positivos, igual que `dos_areas` y por la misma razón:
+    un área de alto cero o negativo no da ningún error al dibujar, sale una
+    gráfica al revés o aplastada contra el borde.
+
+    El reparto y los márgenes son los de `dos_areas`, con una separación más: la
+    primera lleva encima la banda del título y de la leyenda de las redes, que
+    crece con `filas_leyenda`, y las otras dos la banda corta del título y su
+    recta de referencia. Entre cada par de gráficas queda el hueco donde van el
+    eje de épocas de la de arriba y el título de la de abajo.
+
+    Las proporciones salen de `config.PROP_TRES_GRAFICAS` y tienen que sumar
+    uno; la guarda está porque si no sumaran, la última se quedaría con lo que
+    sobrara o se saldría de la lista sin que nada avisara."""
+    if filas_leyenda < 1:
+        raise ValueError(f"la leyenda de las redes ocupa al menos una fila; se "
+                         f"pidieron {filas_leyenda}")
+    proporciones = config.PROP_TRES_GRAFICAS
+    if abs(sum(proporciones) - 1.0) > 1e-9:
+        raise RuntimeError(
+            f"las proporciones de las tres gráficas tienen que sumar uno; "
+            f"suman {sum(proporciones)}")
+    separacion = config.SEPARACION_GRAFICAS_PANEL2
+    alto_util = alto - 2 * separacion
+
+    x0 = config.MARGEN_IZQ_PANEL2
+    x1 = ancho - config.MARGEN_DER_PANEL2
+    areas = []
+    cima = 0
+    for numero, proporcion in enumerate(proporciones):
+        # La última se estira hasta el borde en lugar de medir su proporción,
+        # para que el redondeo de las dos primeras no deje una franja muerta
+        # abajo ni se la coma al eje de la última.
+        fondo = (alto if numero == len(proporciones) - 1
+                 else cima + int(alto_util * proporcion) + separacion)
+        y0 = cima + (config.MARGEN_SUP_PANEL2
+                     + (filas_leyenda - 1) * config.ALTO_LINEA_ROTULO
+                     if numero == 0 else config.MARGEN_SUP_GRAFICA_BAJA)
+        y1 = fondo - config.MARGEN_INF_PANEL2
+        if x1 <= x0 or y1 <= y0:
+            raise RuntimeError(
+                f"las tres gráficas del panel de curvas no caben en una lista "
+                f"de {ancho}×{alto} px: la {numero + 1} quedaría de "
+                f"{x1 - x0:.0f} px de ancho y {y1 - y0:.0f} px de alto")
+        areas.append(AreaGrafica(x0, y0, x1, y1))
+        cima = fondo
+    return tuple(areas)
+
+
 def rango_vertical(series, referencias=(), suelo_minimo=0.0) -> tuple:
     """El suelo y el techo del eje vertical, siguiendo a las curvas.
 

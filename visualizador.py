@@ -51,9 +51,11 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
+import datos
 import espectro
 import inspeccion
 import memoria
+import profundidad
 import sonda
 
 # La sonda se calcula siempre aquí, sea cual sea el dispositivo del
@@ -178,11 +180,21 @@ class ResultadoSonda(NamedTuple):
     cruza la frontera sin arrastrar PyTorch, y quien lo dibuja no tiene que
     importar torch para leerlo. Es `None` cuando esa red no tenía copia en esta
     época o cuando el cálculo falló, y para distinguir los dos casos está
-    `error`."""
-    indice:   int
-    etiqueta: str
-    sonda:    Optional[dict]
-    error:    Optional[str]
+    `error`.
+
+    `profundidad` es la sonda lineal de la profundidad de los paréntesis
+    (`profundidad.py`), como {"h": {"lectura": tupla de T números, "r2": número
+    o None}, "c": lo mismo o None}, y es `None` en los demás problemas, donde la
+    cantidad que lee no existe. Va en el resultado de cada red y no en el
+    detalle porque su vista dibuja todas las redes, como la señal de error
+    (D152), mientras el detalle es de una sola (D98). La lectura es la de la
+    muestra que se está mirando, así que cambiar de muestra vuelve a pedir la
+    época actual, que es lo que ya hacía el detalle."""
+    indice:      int
+    etiqueta:    str
+    sonda:       Optional[dict]
+    error:       Optional[str]
+    profundidad: Optional[dict] = None
 
 
 class ResultadoDetalle(NamedTuple):
@@ -226,6 +238,11 @@ class PaqueteVisual(NamedTuple):
     seleccionada: int = 0
     marcas:       tuple = ()
     objetivo:     Optional[float] = None
+    # La profundidad real de la muestra en cada paso, en los paréntesis: la
+    # curva contra la que se miran las lecturas de las redes. Vacía en los demás
+    # problemas. Viaja calculada y no se recalcula al dibujar, para que la curva
+    # negra y las de las redes salgan del mismo tensor de entrada.
+    profundidad_real: tuple = ()
 
 
 class PeticionMatriz(NamedTuple):
@@ -335,7 +352,10 @@ def calcular_paquete(peticion: PeticionVisual) -> PaqueteVisual:
                 indice=entrada.indice, etiqueta=entrada.etiqueta,
                 sonda={clave: (tuple(v.tolist()) if v is not None else None)
                        for clave, v in resultado.items()},
-                error=None))
+                error=None,
+                profundidad=(profundidad.calcular(red, peticion.entrada,
+                                                  peticion.muestra)
+                             if peticion.problema == "parentesis" else None)))
         except Exception as e:
             print(f"[visual] época {peticion.epoca}, red {entrada.etiqueta}: "
                   f"sin sonda por error — {e!r}")
@@ -348,10 +368,32 @@ def calcular_paquete(peticion: PeticionVisual) -> PaqueteVisual:
         epoca=peticion.epoca, sondas=tuple(sondas),
         detalle=_calcular_detalle(peticion, muestra),
         muestra=peticion.muestra, seleccionada=peticion.seleccionada,
-        marcas=tuple(memoria.marcas_de(muestra))
-        if peticion.problema == "suma" else (),
+        marcas=_marcas_de_la_muestra(peticion.problema, muestra),
         objetivo=float(peticion.objetivo[peticion.muestra])
-        if peticion.objetivo.dim() == 1 else None)
+        if peticion.objetivo.dim() == 1 else None,
+        profundidad_real=(
+            tuple(datos.profundidad_parentesis(muestra).tolist())
+            if peticion.problema == "parentesis" else ()))
+
+
+def _marcas_de_la_muestra(problema: str, muestra) -> tuple:
+    """Qué posiciones de la muestra llevan el triángulo debajo de las vistas.
+
+    En la suma son las dos marcas, los pasos cuyo número entra en la suma. En
+    los paréntesis es la primera violación de una cadena no balanceada, que es
+    la dependencia larga del problema: el paso que la red tiene que recordar
+    durante todo el resto de la cadena. Una cadena balanceada no tiene ninguna y
+    no lleva marca (D153), y eso es información y no un hueco: la ausencia del
+    triángulo dice que la cadena está bien formada.
+
+    Los otros dos problemas entran con sus paneles y decidirán qué posiciones
+    señalan; hasta entonces no señalan ninguna."""
+    if problema == "suma":
+        return tuple(memoria.marcas_de(muestra))
+    if problema == "parentesis":
+        paso = datos.primera_violacion(muestra)
+        return () if paso is None else (paso,)
+    return ()
 
 
 def _calcular_detalle(peticion: PeticionVisual, muestra):

@@ -135,7 +135,12 @@ class EstadoMotor:
         # que el número de parámetros (spec §8.6).
         self.tiempos = []
 
+        # Las rectas de la gráfica de arriba del panel de curvas y las de la
+        # de en medio, que solo existe en los paréntesis. Van en dos campos y no
+        # en uno porque son de dos gráficas con escalas distintas: mezclarlas
+        # dibujaría el ln 2 sobre el eje del acierto.
         self.referencias = ()
+        self.referencias_entropia = ()
         self.linea_base = 0.0
         self.epocas_max = 0
         self.perilla_cargada = 0
@@ -248,6 +253,7 @@ def cargar_enjambre(entre_fases=None) -> None:
                                                motor.enjambre.seleccion)
     motor.muestra = _muestra_inicial(motor.lote_sonda[1])
     motor.referencias = _referencias_del_problema()
+    motor.referencias_entropia = _referencias_de_la_entropia()
     motor.linea_base = motor.enjambre.linea_base_perdida
     motor.epocas_max = motor.enjambre.epocas_max
     # La perilla con que se construyó el enjambre, que es el número de pasos de
@@ -270,8 +276,10 @@ def cargar_enjambre(entre_fases=None) -> None:
 
 
 def _referencias_del_problema() -> tuple:
-    """Las rectas horizontales que el panel de curvas dibuja sobre la pérdida,
-    como pares (valor, rótulo), para el problema y la perilla vigentes.
+    """Las rectas horizontales de la gráfica de ARRIBA del panel de curvas, como
+    pares (valor, rótulo), para el problema y la perilla vigentes. La de arriba
+    es la que el problema mira primero: la pérdida de prueba en la suma, el
+    acierto de prueba en los paréntesis.
 
     En la suma son dos. La primera es la línea base de la especificación: el
     error de predecir siempre la media, 1/6, que no depende de T. La segunda es
@@ -279,7 +287,13 @@ def _referencias_del_problema() -> tuple:
     depende de T y se recalcula al cambiar la perilla; es la meseta en la que se
     queda una red que aprendió a sumar pero no a seleccionar (D33).
 
-    Los otros tres problemas entran con sus paneles, cada uno en su etapa; de
+    En los paréntesis son también dos, y las dos sobre el acierto: el 50 % de
+    responder al azar, que es la línea base del problema, y el 90 % del umbral
+    de "aprendió" (D143). La segunda no es una línea base sino un criterio, y va
+    porque es la que convierte la gráfica en algo que se lee de un vistazo:
+    cuándo cada curva la cruza es la época que la tabla del panel 4 escribe.
+
+    Los otros dos problemas entran con sus paneles, cada uno en su etapa; de
     momento devuelven solo su línea base, que es la que el enjambre ya
     calcula."""
     if motor.problema == "suma":
@@ -287,7 +301,26 @@ def _referencias_del_problema() -> tuple:
                  config.TEXTO_LINEA_BASE_SUMA),
                 (datos.linea_base_suma_sin_marcas(motor.perilla),
                  config.TEXTO_LINEA_SIN_MARCAS))
+    if motor.problema == "parentesis":
+        return ((config.LINEA_BASE_PARENTESIS_ACIERTO,
+                 config.TEXTO_LINEA_BASE_PARENTESIS),
+                (config.UMBRAL_APRENDE_PARENTESIS,
+                 config.TEXTO_UMBRAL_PARENTESIS))
     return ((motor.enjambre.linea_base_perdida, ""),)
+
+
+def _referencias_de_la_entropia() -> tuple:
+    """Las rectas de la gráfica de en medio, la de la entropía cruzada, que solo
+    existe en los paréntesis: una sola, ln 2.
+
+    Es la misma línea base que el 50 % de la gráfica de arriba, dicha en las
+    unidades que el entrenamiento minimiza, y las dos van en pantalla porque no
+    dicen lo mismo: un modelo puede tener el 50 % de acierto con una entropía
+    menor que ln 2, y eso se discute en clase (spec §5.2)."""
+    if motor.problema == "parentesis":
+        return ((config.LINEA_BASE_PARENTESIS_ENTROPIA,
+                 config.TEXTO_LINEA_ENTROPIA_PARENTESIS),)
+    return ()
 
 
 def _muestra_inicial(objetivo) -> int:
@@ -1151,14 +1184,16 @@ def valores_del_modulo() -> list:
 
 
 def partes_de_la_muestra() -> list:
-    """La línea que caracteriza la muestra que se está mirando, parte por parte:
-    dónde están sus dos marcas, qué suman y qué predice la red seleccionada con
-    los pesos de su última época.
+    """La línea que caracteriza la muestra que se está mirando, parte por parte,
+    y lo que la red seleccionada responde en ella con los pesos de su última
+    época.
 
     Es más concreta que la pérdida media de todo el conjunto: dice en qué se
-    equivoca la red en el caso que el alumno tiene delante, y en la suma eso se
+    equivoca la red en el caso que el alumno tiene delante. En la suma eso se
     lee de un vistazo —si una red predice 1.0 siempre, está prediciendo la media
-    y no ha aprendido nada.
+    y no ha aprendido nada—, y en los paréntesis la línea dice si la cadena está
+    balanceada y, cuando no lo está, en qué paso cae su primera violación, que
+    es el paso que la red tiene que recordar hasta el final.
 
     Devuelve las partes y no la línea armada porque quien la dibuja decide en
     cuántos renglones las reparte, y los cortes solo pueden caer entre dos
@@ -1167,6 +1202,8 @@ def partes_de_la_muestra() -> list:
     paquete = motor.paquete
     if paquete is None:
         return []
+    if motor.problema == "parentesis":
+        return _partes_de_la_muestra_parentesis(paquete)
     partes = [f"muestra {paquete.muestra}"]
     if paquete.marcas:
         partes.append("marcas en " + " y ".join(str(m + 1)
@@ -1176,6 +1213,32 @@ def partes_de_la_muestra() -> list:
     detalle = paquete.detalle
     if detalle is not None and detalle.prediccion is not None:
         partes.append(f"{detalle.etiqueta} predice {detalle.prediccion:.4f}")
+    return partes
+
+
+def _partes_de_la_muestra_parentesis(paquete) -> list:
+    """Las partes de esa línea en los paréntesis.
+
+    La clase va en palabras y no como un número: el objetivo del problema es un
+    cero o un uno y "objetivo 0.0000" no dice nada en pantalla. La primera
+    violación se cuenta desde uno, como las marcas de la suma, porque es la
+    posición que el alumno cuenta en el eje de los pasos, que empieza en uno.
+
+    Lo que la red responde sale del signo de su logit, que es el mismo criterio
+    con que el motor cuenta un acierto: la salida del problema es un solo logit
+    con entropía cruzada binaria (D7), así que el número crudo es una cantidad
+    sin unidades que no se puede comparar con nada de lo que la línea dice."""
+    partes = [f"muestra {paquete.muestra}"]
+    if paquete.objetivo is not None:
+        balanceada = paquete.objetivo > 0.5
+        partes.append("balanceada" if balanceada else "no balanceada")
+    if paquete.marcas:
+        partes.append(f"primera violación en el paso {paquete.marcas[0] + 1}")
+    detalle = paquete.detalle
+    if detalle is not None and detalle.prediccion is not None:
+        dice = ("balanceada" if detalle.prediccion > 0
+                else "no balanceada")
+        partes.append(f"{detalle.etiqueta} dice {dice}")
     return partes
 
 
@@ -1191,6 +1254,35 @@ def detalle_vigente():
     if paquete.seleccionada != motor.seleccionada:
         return None
     return paquete.detalle
+
+
+def profundidad_vigente():
+    """Lo que la vista de la profundidad de los paréntesis dibuja, o `None`:
+    `(época, profundidad real, lecturas)`, donde las lecturas son una lista con
+    una entrada por red, cada una `{"lectura": ..., "r2": ...}` del estado que
+    esa red tenga, o `None` donde no hay nada que dibujar.
+
+    Sale del paquete vigente y no del historial de filas de la sonda, al revés
+    que el mapa del gradiente, y la razón es la muestra: la lectura de una red es
+    la de la cadena que se está mirando, así que una fila de una época anterior
+    puede ser de otra muestra y dibujarla sería enseñar una cadena con el eje de
+    otra. Por eso también se comprueba que la muestra del paquete sea la
+    elegida, igual que el detalle comprueba la red (D152).
+
+    De una red que divergió no hay entrada en el paquete, porque de la época en
+    que diverge no se guarda copia de los pesos (D12): su sitio queda en `None`
+    y la leyenda lo dice. Es la diferencia con el mapa del gradiente, que
+    conserva sus filas anteriores porque ésas no dependen de la muestra."""
+    paquete = motor.paquete
+    if paquete is None or motor.problema != "parentesis":
+        return None
+    if paquete.muestra != motor.muestra or not paquete.profundidad_real:
+        return None
+    lecturas = [None] * len(motor.etiquetas)
+    for resultado in paquete.sondas:
+        if 0 <= resultado.indice < len(lecturas):
+            lecturas[resultado.indice] = resultado.profundidad
+    return paquete.epoca, paquete.profundidad_real, lecturas
 
 
 def etiqueta_seleccionada() -> str:
@@ -1307,6 +1399,12 @@ def resumen_redes() -> list:
             "tamanio": motor.tamanios[indice],
             "aprendio": aprendio,
             "epocas": len(serie),
+            # La métrica de prueba de la última época, que en los paréntesis es
+            # el acierto, y el acierto con cadenas del doble de largo, que solo
+            # existe allí. Son las dos columnas propias de ese problema (D151);
+            # en la suma la métrica es la misma pérdida y su tabla no la usa.
+            "metrica": serie[-1].get("metrica_prueba") if serie else None,
+            "acierto_doble": serie[-1].get("acierto_doble") if serie else None,
             "tiempo": (statistics.median(motor.tiempos[indice])
                        if motor.tiempos[indice] else None),
             "seleccionada": indice == motor.seleccionada,
