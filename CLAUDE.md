@@ -232,16 +232,22 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: las manchas solares están en la interfaz con W = 12, 36, 66
-  y 132: el panel 2 con la persistencia y el atajo lineal, "aprendió" bajo el
-  atajo (D158), la línea de la muestra con el mes que se predice y la vista de
-  la predicción con la fuente al pie. Último commit: el de esta sesión, en la
-  punta de `main`.
-- Lo siguiente: que Miguel recorra las manchas; después, el texto.
-- Abierto: con W = 132 y la semilla 42 las tres redes de Celda aprenden en la
-  época 6, así que en las manchas "aprendió" separa poco: la diferencia está en
-  cuánto bajan (0.221 la RNN simple, 0.165 la GRU, 0.154 la LSTM), medido por
-  Claude Code. En la ventana mínima la vista de la predicción queda en unos
+- Dónde estamos: el hito D está cerrado. Las manchas solares corren en los
+  cuatro módulos con su vista de la predicción, y su costo cabe sobrado en el
+  límite de D81: el peor caso, el módulo Celda en la CPU con W = 132, es 3.17 s
+  por época y 3.2 minutos proyectados a 60, medido por el punto 8 de
+  `experimentos/costo_enjambre.py`. Último commit: el del cierre del hito D, en
+  la punta de `main`.
+- Lo siguiente: el texto, que es el cuarto problema, con sus épocas, sus valores
+  de T y su criterio de "aprendió" medidos.
+- Abierto: en las manchas "aprendió" separa poco, porque casi todas las redes
+  bajan del atajo entre las épocas 1 y 14 y la diferencia está en cuánto bajan:
+  con W = 132 y la semilla 42, 0.221 la RNN simple, 0.165 la GRU y 0.154 la
+  LSTM. Con W = 66 y 132 los intervalos de la mejor medida entre cinco semillas
+  de la RNN simple y los de la GRU y la LSTM no se enciman, y los de la GRU y la
+  LSTM sí, medido por Claude Code con `atajo_manchas.txt`. Con W = 132 y cuatro
+  redes en la GPU el hilo visual tarda 7.0 s en ponerse al día al terminar, y
+  el rótulo de la vista de la predicción dice la época que dibuja. En la ventana mínima la vista de la predicción queda en unos
   cuarenta píxeles de alto y su leyenda pierde los nombres de las redes con
   cuatro redes. Nadie ha decidido todavía qué se enseña en clase con el R² de la
   sonda de profundidad —con la semilla 42 y 60 épocas, la celda de la LSTM llega

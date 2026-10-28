@@ -122,6 +122,7 @@ EPOCAS_MEDIDAS = 5        # medianas sobre cinco, tras una de calentamiento
 # el punto 4: la mediana de diez épocas no la mueve un pico, y una corrida
 # entera por módulo y por dispositivo serían catorce corridas de sesenta.
 EPOCAS_ENJAMBRE_PARENTESIS = 10
+EPOCAS_ENJAMBRE_MANCHAS = 10
 
 
 # ── Lo crudo, que sobrevive a una interrupción ──────────────────────────────
@@ -445,14 +446,37 @@ def punto7(crudo: dict) -> None:
                   f"{r['atraso']} épocas | al día en {r['al_dia']:.1f} s")
 
 
+def punto8(crudo: dict) -> None:
+    """El costo de las MANCHAS con la perilla más larga, W = 132, módulo a
+    módulo: lo mismo que el punto 7 para los paréntesis, con el paquete visual
+    de las manchas, que además predice todo el tramo de prueba (D160). Lo que
+    sale se pone frente al límite de D81 (§9.4)."""
+    perilla = max(config.PERILLAS["manchas"])
+    epocas = EPOCAS_ENJAMBRE_MANCHAS
+    dispositivos = ([config.DISPOSITIVO_GPU] if torch.cuda.is_available()
+                    else []) + [config.DISPOSITIVO_CPU]
+    for dispositivo in dispositivos:
+        for modulo in config.MODULOS:
+            clave = f"8|{dispositivo}|{modulo}"
+            if clave in crudo:
+                continue
+            crudo[clave] = _un_enjambre_de_modulo(dispositivo, modulo, perilla,
+                                                  epocas, "manchas")
+            guardar(crudo)
+            r = crudo[clave]
+            print(f"  {clave}: {r['n_redes']} redes · {r['por_epoca']:.2f} "
+                  f"s/época | una red sola {r['una_red']:.2f} | atraso "
+                  f"{r['atraso']} épocas | al día en {r['al_dia']:.1f} s")
+
+
 def _un_enjambre_de_modulo(dispositivo: str, modulo: str, perilla: int,
-                           epocas: int) -> dict:
-    """Una corrida corta del enjambre de un módulo de los paréntesis, con su
-    base medida justo antes y en la misma corrida (D101)."""
-    base = _base_de_la_red_base("parentesis", perilla, dispositivo, epocas)
-    enj = entrenamiento.crear_enjambre("parentesis", perilla, modulo, SEMILLA,
+                           epocas: int, problema: str = "parentesis") -> dict:
+    """Una corrida corta del enjambre de un módulo de los paréntesis o de las
+    manchas, con su base medida justo antes y en la misma corrida (D101)."""
+    base = _base_de_la_red_base(problema, perilla, dispositivo, epocas)
+    enj = entrenamiento.crear_enjambre(problema, perilla, modulo, SEMILLA,
                                        epocas=epocas, dispositivo=dispositivo)
-    medido = _medir_corrida(enj, "parentesis", perilla, epocas)
+    medido = _medir_corrida(enj, problema, perilla, epocas)
     return {**base, **medido, "n_redes": len(enj.redes),
             "etiquetas": [e.etiqueta for e in enj.redes]}
 
@@ -561,6 +585,12 @@ def _medir_corrida(enj, problema: str, perilla: int, epocas: int) -> dict:
     entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema, problema)
     orq.motor.lote_sonda = (entrada.to(visualizador.DISPOSITIVO_VISUAL),
                             objetivo.to(visualizador.DISPOSITIVO_VISUAL))
+    # En las manchas el paquete visual predice además todo el tramo de prueba,
+    # y esa entrada la pone el programa en `cargar_enjambre`: sin ella la
+    # medición no incluiría lo que la vista de la predicción cuesta.
+    orq.motor.serie_entrada = (
+        enj.datos_problema.entrada_prueba.to(visualizador.DISPOSITIVO_VISUAL)
+        if problema == "manchas" else None)
     orq._ultima_clave_publicada = None
 
     visualizador.arrancar_hilo()
@@ -1245,15 +1275,25 @@ def _sustituto_de_la_corrida(crudo: dict):
 def tabla_parentesis(crudo: dict) -> None:
     """La tabla del punto 7: el costo de los paréntesis por módulo, frente al
     límite de tiempo de D81."""
-    filas = [(k, v) for k, v in crudo.items() if k.startswith("7|")]
+    _tabla_por_modulo(crudo, "7|", "parentesis", "PARÉNTESIS", "L")
+
+
+def tabla_manchas(crudo: dict) -> None:
+    """La tabla del punto 8: lo mismo para las manchas."""
+    _tabla_por_modulo(crudo, "8|", "manchas", "MANCHAS", "W")
+
+
+def _tabla_por_modulo(crudo: dict, prefijo: str, problema: str, nombre: str,
+                      simbolo: str) -> None:
+    filas = [(k, v) for k, v in crudo.items() if k.startswith(prefijo)]
     if not filas:
         return
-    perilla = max(config.PERILLAS["parentesis"])
-    epocas = config.EPOCAS["parentesis"]
+    perilla = max(config.PERILLAS[problema])
+    epocas = config.EPOCAS[problema]
     limite = LIMITE_MINUTOS * 60
     print("\n" + "=" * 86)
-    print(f"PARÉNTESIS · L = {perilla} · el enjambre de cada módulo, con los "
-          f"dos hilos (§9.4)")
+    print(f"{nombre} · {simbolo} = {perilla} · el enjambre de cada módulo, con "
+          f"los dos hilos (§9.4)")
     print(f"  la base es la red base del problema sola, medida en la misma "
           f"corrida (D101)")
     print(f"  proyección = tiempo por época × {epocas} épocas; el límite son "
@@ -1265,7 +1305,7 @@ def tabla_parentesis(crudo: dict) -> None:
     # módulo lo que cuesta una sola red de ese problema, medida en la misma
     # corrida (D101).
     print(f"  {'dispositivo':<12}{'módulo':<16}{'redes':>6}{'s/época':>10}"
-          f"{'una sola':>10}{'veces':>8}{'proyección':>13}{'¿cabe?':>8}")
+          f"{'una sola':>10}{'veces':>8}{'proyección':>13}{'¿cabe?':>8}{'al día':>9}")
     for clave, r in sorted(filas):
         _, dispositivo, modulo = clave.split("|")
         proyeccion = r["por_epoca"] * epocas
@@ -1273,12 +1313,13 @@ def tabla_parentesis(crudo: dict) -> None:
         print(f"  {dispositivo:<12}{modulo:<16}{r['n_redes']:>6}"
               f"{r['por_epoca']:>10.2f}{r['una_red']:>10.2f}"
               f"{veces:>7.1f}×{proyeccion / 60:>11.1f} m"
-              f"{'sí' if proyeccion < limite else 'NO':>8}")
+              f"{'sí' if proyeccion < limite else 'NO':>8}"
+              f"{r['al_dia']:>7.1f} s")
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--punto", type=int, choices=(1, 2, 3, 4, 5, 6, 7))
+    p.add_argument("--punto", type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8))
     p.add_argument("--solo-tablas", action="store_true")
     # Se lee al importar el módulo, no aquí; está declarado para que el
     # analizador no lo rechace y para que `--help` lo liste.
@@ -1290,7 +1331,7 @@ def main() -> None:
     if not args.solo_tablas:
         for numero, funcion in ((1, punto1), (2, punto2), (3, punto3),
                                 (4, punto4), (5, punto5), (6, punto6),
-                                (7, punto7)):
+                                (7, punto7), (8, punto8)):
             if args.punto in (None, numero):
                 print(f"\n── punto {numero} ──")
                 funcion(crudo)
@@ -1300,6 +1341,7 @@ def main() -> None:
     tabla_corrida(crudo)
     tabla_limite(crudo)
     tabla_parentesis(crudo)
+    tabla_manchas(crudo)
     visualizador.detener_hilo(5)
 
 

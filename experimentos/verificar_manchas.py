@@ -23,18 +23,23 @@ Las rutas son independientes de verdad:
 - el atajo de `datos.py` (torch) contra el de `experimentos/atajo_manchas.py`
   (numpy), con su propia elección del peso de ridge;
 - "aprendió" y la recaída, contra series escritas a mano a los dos lados del
-  atajo.
+  atajo;
+- la época que dice el rótulo de la vista de la predicción mientras el hilo
+  visual se pone al día, contra la red viva con los pesos de esa época y no con
+  los de la última.
 
 Y un control negativo por pregunta, cada uno un caso que TIENE que fallar:
 
 - el CSV desplazado un mes;
 - la predicción de la red con los pesos de la época cero;
 - el atajo de otra W;
-- la misma serie sin la caída final, que no puede llevar la marca de recaída.
+- la misma serie sin la caída final, que no puede llevar la marca de recaída;
+- la predicción de la época anterior a la que el rótulo dice.
 """
 
 import csv
 import sys
+import time
 from pathlib import Path
 
 import torch
@@ -63,6 +68,8 @@ TOLERANCIA_ATAJO = 1e-6
 VENTANA = 36
 SEMILLA = 42
 EPOCAS = 2
+# Cuántas épocas se publican de golpe en la prueba del rótulo.
+ATRASO_EPOCAS = 8
 
 
 def _linea(etiqueta: str, veredicto: bool, detalle: str = "") -> bool:
@@ -220,9 +227,75 @@ def verificar_aprendio() -> bool:
     return bien
 
 
+# ── 5. El rótulo de la vista mientras el hilo visual se pone al día ─────────
+
+def verificar_rotulo_al_ponerse_al_dia() -> bool:
+    """Se publican de golpe las peticiones de todas las épocas, como pasa al
+    terminar el entrenamiento con el hilo visual atrasado (D30), y se mira, cada
+    vez que llega algo nuevo, si lo que `prediccion_vigente` da junto a su época
+    es lo que esa época predijo: la red viva con los pesos de la copia de esa
+    época, calculada aquí sin pasar por el hilo visual. Tiene que verse al menos
+    un estado intermedio, o la prueba no vería nada del atraso."""
+    print("\n5. el rótulo de la vista mientras el hilo visual se pone al día")
+    _cargar()
+    visualizador.arrancar_hilo()
+    enj = orq.motor.enjambre
+    for _ in range(ATRASO_EPOCAS):
+        entrenamiento.avanzar_epoca(enj)
+    token = estados.app.token_visual
+    for epoca in range(1, ATRASO_EPOCAS + 1):
+        orq._publicar_peticion(epoca, token)
+
+    d = enj.datos_problema
+    estado = enj.redes[0]
+
+    def con_los_pesos_de(epoca: int) -> list:
+        estado.red.load_state_dict(estado.copias[epoca])
+        estado.red.eval()
+        with torch.no_grad():
+            salida = (estado.red(d.entrada_prueba) * d.desviacion
+                      + d.media).tolist()
+        estado.red.train()
+        return salida
+
+    vistas, peor, peor_control = [], 0.0, None
+    limite = time.perf_counter() + 120
+    ultima = -1
+    while ultima < ATRASO_EPOCAS and time.perf_counter() < limite:
+        orq.procesar_paquetes()
+        vigente = orq.prediccion_vigente()
+        if vigente is not None and vigente[0] != ultima:
+            epoca, _, _, predicciones = vigente
+            ultima = epoca
+            vistas.append(epoca)
+            propia = con_los_pesos_de(epoca)
+            peor = max(peor, max(abs(a - b) for a, b in
+                                 zip(predicciones[0], propia)))
+            if epoca >= 1:
+                anterior = con_los_pesos_de(epoca - 1)
+                dif = max(abs(a - b) for a, b in zip(predicciones[0], anterior))
+                peor_control = dif if peor_control is None \
+                    else min(peor_control, dif)
+        time.sleep(0.002)
+    estado.red.load_state_dict(estado.copias[-1])
+    bien = _linea("llegó hasta la última época", ultima == ATRASO_EPOCAS)
+    bien &= _linea("se vio al menos un estado intermedio",
+                   any(e < ATRASO_EPOCAS for e in vistas),
+                   f"épocas vistas {vistas}")
+    bien &= _linea("en cada una, la predicción es la de la época del rótulo",
+                   peor <= TOLERANCIA_PREDICCION,
+                   f"peor diferencia {peor:.2e} manchas")
+    bien &= _linea("control: la de la época anterior no coincide",
+                   peor_control is not None
+                   and peor_control > TOLERANCIA_PREDICCION,
+                   f"menor diferencia {peor_control:.2f} manchas")
+    visualizador.detener_hilo(5)
+    return bien
+
+
 def main() -> int:
     resultados = [verificar_serie(), verificar_prediccion(), verificar_atajo(),
-                  verificar_aprendio()]
+                  verificar_aprendio(), verificar_rotulo_al_ponerse_al_dia()]
     print("\nTODO BIEN" if all(resultados) else "\nHAY FALLAS")
     return 0 if all(resultados) else 1
 

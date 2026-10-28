@@ -2,6 +2,28 @@
 
 Una entrada por hito.
 
+### Hito D — Las manchas solares en los cuatro módulos — 2026-10-28
+
+- Qué quedó: las manchas corren en los cuatro módulos con W = 12, 36, 66 y 132
+  y 60 épocas. El panel de curvas dibuja la medida de D5 con la persistencia y
+  el atajo lineal con ridge, la tabla da esa medida, "aprendió" es bajar del
+  atajo, la línea de la muestra dice el mes que se predice y una sexta vista
+  dibuja la serie real contra la predicción de cada red, con la fuente al pie.
+  En el cierre se comprobó que el rótulo de esa vista dice la época que dibuja
+  mientras el hilo visual se pone al día, y se midió el costo: el peor caso es
+  el módulo Celda en la CPU, 3.17 s por época y 3.2 minutos proyectados a 60
+  épocas contra los 28.6 del límite.
+- Línea base: los trece `verificar_*.py` pasan, el nuevo `verificar_manchas.py`
+  con un control negativo por pregunta; la suma y los paréntesis salen igual en
+  reposo, píxel a píxel, en cuatro casos.
+- Medido por: Claude Code, en el escritorio de Miguel con GPU y con `--cpu`; el
+  hilo visual tarda 7.0 s en ponerse al día con W = 132 y cuatro redes en la GPU.
+- Abierto: "aprendió" separa poco en las manchas, porque casi todas las redes
+  bajan del atajo entre las épocas 1 y 14; lo que las separa es hasta dónde
+  bajan. En la ventana mínima la vista de la predicción queda en unos cuarenta
+  píxeles de alto y su leyenda pierde los nombres de las redes con cuatro redes.
+- Decisiones: D157 a D161.
+
 ### Hito C — Los paréntesis en los cuatro módulos — 2026-10-27
 
 - Qué quedó: los paréntesis corren en los cuatro módulos y se ven enteros. El
@@ -46,48 +68,3 @@ Una entrada por hito.
   alto en la ventana mínima con cuatro redes; y la RNN de dos capas, que el hilo
   visual no admite.
 - Decisiones: D142 a D156.
-
-### Hito B — Los otros tres módulos en la suma — 2026-10-26
-
-- Qué quedó: los cuatro módulos de esta versión corren en la suma. Unidades
-  entrena la misma RNN simple con 16, 32, 64 y 128 unidades; Inicialización, con
-  la matriz recurrente de PyTorch, una ortogonal sorteada con la semilla y la
-  identidad; y Activación, con tangente hiperbólica y con ReLU. La capa
-  recurrente elige su activación y ésa viaja con la copia de los pesos al hilo
-  visual, que es la única de las tres cosas que describen una red que
-  `load_state_dict` no caza. Lo que una red copia de la base pasa a ser todo lo
-  que en ella tiene la misma forma. La banda de arriba se repartió de otro modo:
-  el dispositivo se escribe solo "GPU" o "CPU", el logo pasó a la esquina de
-  arriba a la derecha de la barra global y la línea de qué varía el módulo subió
-  a la fila de los botones. El selector entre el estado oculto y la celda cambia
-  solo lo de las LSTM, y cada mapa, cada renglón de la leyenda y cada vista dicen
-  qué estado dibujan. Los colores de las redes se eligieron para que su nombre se
-  lea escrito con ellos.
-- Línea base: los diez arneses de `experimentos/verificar_*.py` pasan enteros,
-  sin ✗ conocidos y sin mutaciones. `verificar_sonda.py` y `verificar_memoria.py`
-  cubren la ReLU con las componentes del codo fuera de la referencia;
-  `verificar_modelos.py` tiene fila por red de los cuatro módulos;
-  `verificar_contraste.py` mide los quince colores de texto del programa contra
-  los dos fondos, con el degradado anterior de Unidades como control negativo; y
-  el criterio de tiempo de `verificar_redondeo.py` dejó de medir las dos perillas
-  en tandas separadas. Con arneses desechables: las redes de cada módulo
-  entrenan, se detienen y continúan en los dos dispositivos; el hilo visual
-  rehace cada una desde su copia y le calcula la sonda, el estado, las
-  compuertas, el espectro y la matriz de memoria, con la copia rehecha con la
-  otra activación como control; una ReLU forzada diverge y la otra sigue; y con
-  el selector en la celda, las filas que el panel 1 dibuja de la LSTM son las de
-  la sonda de c y las de las demás las de h.
-- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060, en GPU y
-  con `--cpu`. `experimentos/epocas_suma.py` entrenó los cuatro módulos 100
-  épocas con T=50, 100 y 200 y cinco semillas, sesenta corridas de enjambre en
-  56.2 minutos; su corte en 60 épocas reproduce los seis números de las redes de
-  Celda de `celdas_suma.txt`. Lo de pantalla lo recorrió Miguel en la suma por
-  los cuatro módulos.
-- Abierto: el mapa del gradiente de la LSTM cambia muy poco entre el estado
-  oculto y la celda, 0.4 décadas de las 12.5 de la escala de color, así que al
-  mover el selector solo se ve moverse la gráfica de la señal de error. Con la
-  ventana en su tamaño de arranque el logo no cabe y no se ve. En la ventana
-  mínima los mapas quedan en cinco píxeles de alto con cuatro redes. El hilo
-  visual no admite la RNN de dos capas. Las épocas de los otros tres problemas y
-  los valores de sus perillas siguen provisionales.
-- Decisiones: D123 a D141.
