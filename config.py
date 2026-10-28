@@ -1059,6 +1059,11 @@ TEXTO_EJES_UNIDADES = "columnas: paso (t)   ·   filas: una por unidad"
 # observaciones por coeficiente, y quedan otras 2 560 para medir.
 N_AJUSTE_PROFUNDIDAD = 32
 TITULO_VISTA_PROFUNDIDAD = "profundidad leída en el estado · {estado}"
+# El mismo título cuando no todas las redes leen del mismo estado, que pasa
+# con el selector en la celda y alguna red que no tiene celda: el estado deja
+# de caber en el título común y lo dice la entrada de cada red en la leyenda.
+TITULO_VISTA_PROFUNDIDAD_MEZCLA = ("profundidad leída en el estado de cada "
+                                   "red")
 TEXTO_EJES_PROFUNDIDAD = ("horizontal: paso (t)   ·   vertical: paréntesis "
                           "abiertos")
 # La leyenda de esta vista: la profundidad real primero y después cada red con
@@ -1256,7 +1261,9 @@ ANCHO_SELECTOR_VISTA = 210
 # "aprendió" en once, que es justo lo que mide "no aprendió", la fila decía
 # "0.1673no aprendió". Ese carácter sale del factor por paso, cuyo rótulo mide
 # seis y cuyo valor, "×0.58", cinco; la suma de los anchos no cambia, que es lo
-# que tiene que seguir cabiendo en el ancho del panel.
+# que tiene que seguir cabiendo en el ancho del panel. Que el hueco esté no
+# depende de haber acertado con estos números: lo deja `ui._fila_de_columnas`
+# en toda columna alineada a la derecha.
 ANCHOS_TABLA_PANEL4 = (2, 12, 9, 12, 6, 5, 7, 8)
 ROTULOS_TABLA_PANEL4 = ("", "", "prueba", "aprendió", "par.", "pasa",
                         "factor", "s/época")
@@ -1274,14 +1281,36 @@ ROTULOS_TABLA_PANEL4 = ("", "", "prueba", "aprendió", "par.", "pasa",
 # es de diez a cuarenta y ocho puntos, así que ahí la décima no dice nada,
 # mientras en el de prueba separa el 89.9 % del 90.1 %.
 #
-# Los rótulos son más cortos que los de la suma —"acierto" en vez de "prueba",
+# Los rótulos son más cortos que los de la suma —"ac. L" en vez de "prueba",
 # "fact." en vez de "factor"— porque las columnas van justas y todas se alinean
-# a la derecha: un rótulo que midiera exactamente su columna se pegaría al de la
-# izquierda, y la fila se leía "prueba %2L %" y "pasafactors/época". Lo que lo
-# impide es la guarda de `ui._columnas_del_problema`, que exige un hueco.
-ANCHOS_TABLA_PANEL4_PARENTESIS = (2, 12, 8, 4, 11, 6, 5, 6, 7)
-ROTULOS_TABLA_PANEL4_PARENTESIS = ("", "", "acierto", "2L", "aprendió",
+# a la derecha: un campo que midiera exactamente su columna se pegaría al de la
+# izquierda, y la fila se leía "prueba %2L %" y "pasafactors/época". "ac. L" y
+# "2L" se leen además como la pareja que son: el acierto con la longitud con que
+# la red entrenó y el acierto con el doble.
+#
+# El hueco entre columnas no depende de acertar con estos números: lo garantiza
+# `ui._fila_de_columnas`, que a las columnas alineadas a la derecha les deja
+# siempre un carácter libre. Lo que estos anchos deciden es si un campo cabe
+# entero o se corta, y eso lo comprueba la guarda de
+# `ui._columnas_del_problema` contra los rótulos y contra los valores más
+# largos de abajo. Cuidar solo los rótulos no bastaba: con "aprendió" en once,
+# que es justo lo que mide "no aprendió", la fila decía "67%no aprendió".
+ANCHOS_TABLA_PANEL4_PARENTESIS = (2, 12, 7, 5, 12, 6, 5, 6, 6)
+ROTULOS_TABLA_PANEL4_PARENTESIS = ("", "", "ac. L", "2L", "aprendió",
                                    "par.", "pasa", "fact.", "s/ép.")
+# El campo más largo que cada columna puede recibir, para la guarda. No son
+# ejemplos: son los máximos de lo que cada columna escribe. El acierto llega a
+# "100.0%"; la columna de "aprendió" escribe "no aprendió", que es su texto más
+# largo, y con la marca de recaída "época 100!"; los parámetros no pasan de
+# cinco dígitos en ninguna red de esta versión; el factor y el tiempo eligen
+# sus decimales según el ancho que les queda (`ui._numero_en_ancho`), así que su
+# máximo es el ancho mismo menos el hueco.
+VALORES_MAS_LARGOS_TABLA_PANEL4 = ("» ", "128 unidades", "12.3456",
+                                   "no aprendió", "67713", "128", "×12.34",
+                                   "1234.56")
+VALORES_MAS_LARGOS_TABLA_PANEL4_PARENTESIS = ("» ", "128 unidades", "100.0%",
+                                              "100%", "no aprendió", "67713",
+                                              "128", "×0.98", "123.5")
 # Cómo se escribe cada uno de los dos aciertos de esa tabla. El signo va en cada
 # número y no en el rótulo: en la columna del 2L el rótulo no tiene sitio para
 # él, y una columna de números sueltos no dice de qué son.
@@ -1318,6 +1347,15 @@ TEXTO_SIN_DATO = "-"
 # lo que es cuando aún le quedan épocas. "No aprendió" se reserva para cuando
 # la corrida terminó y ya no puede cambiar (D80).
 TEXTO_APRENDIO = "época {epoca}"
+# La marca de la recaída: una red que aprendió y cuya medida de la última época
+# volvió al lado equivocado del umbral (D155). La época se conserva, porque
+# aprender es algo que pasó en la corrida, y el signo dice que hoy no lo cumple.
+# Es un signo y no una palabra porque la columna mide doce caracteres y "época
+# 27" ya gasta ocho; la palabra la escribe la casilla del panel de controles,
+# que no va en columnas, y las dos juntas lo explican. El signo de admiración no
+# tiene ningún otro papel en el programa y está en el latín-1, que es hasta
+# donde llega la fuente por omisión de Dear PyGui.
+TEXTO_APRENDIO_RECAIDA = "época {epoca}!"
 TEXTO_TODAVIA_NO = "todavía no"
 TEXTO_NO_APRENDIO = "no aprendió"
 
@@ -1341,6 +1379,11 @@ TEXTO_NO_APRENDIO = "no aprendió"
 TEXTO_CONTADORES = ("aprendió {aprendio} · divergió {divergio} · "
                     "no aprendió {no_aprendio} · todavía no {todavia_no}")
 TEXTO_MEJOR_RED = "mejor red: {etiqueta} con {perdida:.4f} de pérdida de prueba"
+# En los paréntesis la mejor es la de mayor acierto y no la de menor entropía
+# cruzada, porque el acierto es la cifra del criterio de "aprendió" de ese
+# problema y la que la tabla y las casillas dan (D154).
+TEXTO_MEJOR_RED_PARENTESIS = ("mejor red: {etiqueta} con {acierto:.1f}% de "
+                              "acierto de prueba")
 TEXTO_MEJOR_RED_SIN_DATO = "mejor red: todavía no hay ninguna época"
 
 # ── Las casillas del panel de controles ─────────────────────────────────────
@@ -1362,11 +1405,15 @@ TEXTO_MEJOR_RED_SIN_DATO = "mejor red: todavía no hay ninguna época"
 ANCHO_NOMBRE_CASILLA = 14
 LADO_CUADRO_COLOR = 12
 ALTO_LIENZO_CUADRO = 19     # el alto de un renglón de texto, para centrarlo
-ANCHO_PERDIDA_CASILLA = 8   # "0.0074" y el guion de cuando no hay
+ANCHO_PERDIDA_CASILLA = 8   # "0.0074", "100.0%" y el guion de cuando no hay
 # Las dos marcas de una casilla. Ni palomita ni cruz: la fuente por omisión de
 # Dear PyGui llega hasta el final del latín-1 y ninguna de las dos está (A15).
 TEXTO_MARCA_APRENDIO = "aprendió"
 TEXTO_MARCA_DIVERGIO = "divergió"
+# La tercera marca: la red aprendió en alguna época y su medida de ahora volvió
+# al lado equivocado del umbral (D155). Aquí sí cabe la palabra, porque la
+# casilla no va en columnas, y es la que explica el signo de la tabla.
+TEXTO_MARCA_RECAIDA = "recayó"
 
 # La línea de lo que queda fijo de la base, debajo de la del módulo. Dice lo que
 # NO varía, que es lo que hace que la diferencia entre las redes se pueda

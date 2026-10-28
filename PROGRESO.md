@@ -2,6 +2,51 @@
 
 Una entrada por hito.
 
+### Hito C — Los paréntesis en los cuatro módulos — 2026-10-27
+
+- Qué quedó: los paréntesis corren en los cuatro módulos y se ven enteros. El
+  panel de curvas lleva sus tres gráficas, la tabla del resumen da el acierto y
+  el acierto con cadenas del doble de largo, la línea de la muestra dice si la
+  cadena está balanceada y dónde cae su primera violación, y una quinta vista
+  enseña la profundidad que cada red lee en su estado con su R². En el cierre se
+  arreglaron cuatro cosas del recorrido de Miguel: el triángulo de debajo de la
+  matriz de memoria salía con la regla de la suma, que en los paréntesis marca
+  cada paréntesis que cierra, y ahora las cuatro vistas con eje de pasos
+  preguntan por la misma función; el título del mapa nombra el estado que se
+  dibuja y no el que el selector pide, que en un enjambre sin LSTM no son el
+  mismo; las tres cifras que describen una red —la casilla, la tabla y la mejor
+  red— son el acierto en los paréntesis, y con él se elige la mejor; una red que
+  aprendió y vuelve a bajar del umbral lo dice con la marca de la recaída; el
+  problema abre en la primera cadena no balanceada; y la tabla deja un hueco
+  entre columnas por construcción, con la guarda mirando también los valores.
+- Línea base: los doce arneses de `experimentos/verificar_*.py` pasan enteros,
+  sin ✗ conocidos y sin mutaciones. `verificar_profundidad.py` cubre la
+  profundidad, la primera violación y el R² de la sonda lineal, con la
+  profundidad barajada entre cadenas como control; `verificar_resumen.py` es
+  nuevo y cubre la recaída, cuál es la mejor red, la muestra con que abre el
+  problema, las marcas que viajan en el paquete de la matriz y los huecos de la
+  tabla, cada una con su control negativo. Lo de pantalla se miró abriendo el
+  programa en la ventana mínima con cuatro redes, en la GPU y con `--cpu`.
+- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060, en GPU y
+  con `--cpu`. El punto 7 de `experimentos/costo_enjambre.py` mide el enjambre
+  de cada módulo con L = 80 y la base de una red sola en la misma corrida: el
+  peor caso es el módulo Celda en la CPU, 10.16 s por época, que proyecta 10.2
+  minutos a 60 épocas contra el límite de 28.6 (D81); en la GPU ningún módulo
+  pasa de 0.9 minutos. `experimentos/epocas_parentesis.py` entrenó los cuatro
+  módulos 100 épocas con L = 20, 40 y 80 y cinco semillas, sesenta corridas de
+  enjambre en 52.0 minutos. Lo de pantalla lo recorrió Miguel en los tres
+  valores de L.
+- Abierto: nadie ha decidido todavía qué se enseña en clase con los R² de la
+  sonda de profundidad. Con L = 80 la lección del módulo Inicialización sale al
+  revés que en la suma y la red de 16 unidades aprende donde las de 64 y 128 no.
+  La corrida completa de 60 épocas con la ventana abierta está vista con los
+  módulos Celda e Inicialización, no con los otros dos. De antes siguen el mapa
+  del gradiente de la LSTM, que cambia poco entre el estado oculto y la celda;
+  el logo, que no cabe en la ventana de arranque; los mapas de cinco píxeles de
+  alto en la ventana mínima con cuatro redes; y la RNN de dos capas, que el hilo
+  visual no admite.
+- Decisiones: D142 a D156.
+
 ### Hito B — Los otros tres módulos en la suma — 2026-10-26
 
 - Qué quedó: los cuatro módulos de esta versión corren en la suma. Unidades
@@ -46,38 +91,3 @@ Una entrada por hito.
   visual no admite la RNN de dos capas. Las épocas de los otros tres problemas y
   los valores de sus perillas siguen provisionales.
 - Decisiones: D123 a D141.
-
-### Hito A — El enjambre en la suma, con el módulo Celda — 2026-10-23
-
-- Qué quedó: el par de redes es un enjambre y la ventana está completa. En la
-  suma y con el módulo Celda entrenan a la vez la RNN simple, la GRU y la LSTM,
-  las tres de 64 unidades y cada una copia de la base cambiada solo en su celda;
-  el panel 1 junta los mapas de las tres redes, la señal de error de la época
-  actual y las cuatro vistas de la red seleccionada —matriz de memoria, estado,
-  compuertas y espectro— con el eje de los pasos alineado de punta a punta; el
-  panel 2 dibuja las curvas de todas con la seleccionada y la del cursor
-  resaltadas y la época en grande; el panel 3 lleva el botón principal y una
-  casilla por valor; y el panel 4, los contadores, la mejor red y la tabla de
-  seis columnas. Una red se selecciona con un clic en su mapa, en su curva o en
-  el cuadro de su casilla y se resalta en los cuatro paneles. Salieron del
-  programa el módulo Recorte, el de Inicialización de la versión 0.3, la receta
-  IRNN y el recorte del gradiente.
-- Línea base: los nueve arneses de `experimentos/verificar_*.py` pasan enteros,
-  sin ✗ conocidos y sin mutaciones. Con arneses desechables: la alineación del
-  eje de los pasos da la misma x en los mapas, la señal y las vistas con pasos,
-  en los tres tamaños de ventana y con tres y cuatro redes, con la matriz
-  centrada de antes como control; el clic acierta en los tres caminos y no hace
-  nada en el vacío; la cadena de la selección trae el detalle de la red pedida y
-  cada vista dibuja lo que esa celda tiene; la matriz de memoria se recalcula al
-  cambiar de red en reposo y no antes de pedirla; las tiras bajo el piso cubren
-  los 149, 136 y 140 pasos de 200 que cada red deja fuera en la época cero; una
-  divergencia inyectada sale sin números, en rojo y con su época; y una corrida
-  de ocho épocas con la ventana abierta no lanza ninguna excepción.
-- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060, en GPU y
-  con `--cpu`. Lo de pantalla lo recorrió Miguel en la suma con T=10 y T=200, en
-  los dos dispositivos y con las 60 épocas completas.
-- Abierto: en la ventana mínima los mapas quedan en doce píxeles de alto con
-  tres redes y en cinco con cuatro, con 61 épocas dentro. El hilo visual no
-  admite la RNN de dos capas. Las épocas de los otros tres problemas y los
-  valores de sus perillas siguen provisionales.
-- Decisiones: D102 a D122.

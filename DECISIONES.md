@@ -1077,3 +1077,36 @@ poda.
   hasta el final, y una cadena balanceada no lleva ninguna marca. La ausencia
   del triángulo es información y no un hueco: dice que la cadena está bien
   formada, y la línea de la muestra lo escribe además en palabras.
+
+## Cierre del hito C — una sola medida, la recaída y la muestra que abre
+
+- **D154** — En los paréntesis, las casillas del panel de controles, la tabla
+  del panel de resumen y la línea de la mejor red dan el acierto de prueba.
+  Antes la tabla daba el acierto (D151) y las otras dos la entropía cruzada, así
+  que la misma red era "66.8 %" en un panel y "GRU con 0.0269 de pérdida de
+  prueba" en el de al lado, y ninguna de las dos se podía comparar con el umbral
+  del 90 % que la gráfica dibuja. El acierto es la cifra del criterio de
+  "aprendió" de ese problema (D143) y por eso es la que describe a una red.
+  Cuál es la mejor también lo decide esa cifra, y con ella la dirección: en los
+  paréntesis gana el mayor acierto y en los demás problemas la menor pérdida. La
+  entropía cruzada no se pierde: es la gráfica de en medio del panel de curvas,
+  con su línea de ln 2 (D150).
+- **D155** — Una red que aprendió conserva la época en que aprendió (D60), y si
+  su medida de la última época vuelve al lado equivocado del umbral, su fila lo
+  dice con una marca de recaída: el signo de admiración detrás de la época en la
+  tabla del resumen y la palabra "recayó" en su casilla del panel de controles,
+  donde no hay columnas que respetar. Hacía falta porque la recaída existe: con
+  L = 80 y la semilla 42 la LSTM del módulo Celda aprende en la época 9 y
+  termina en el 80.7 %, y la ortogonal del módulo Inicialización aprende en la
+  27 y termina en el 66.8 %, y "época 27" al lado del 66.8 % se lee como que el
+  66.8 % cumple el umbral. Los contadores no cambian: el reparto cuenta lo que
+  pasó en la corrida, y esa red bajó del umbral en una época, así que sigue en
+  "aprendió". Vale en todo problema con umbral medido; donde no lo hay, ninguna
+  red aprende y no puede recaer.
+- **D156** — En los paréntesis el panel de una muestra abre en la primera cadena
+  no balanceada del lote de sonda, y no en la cero. Es la traducción de D69 a
+  este problema: lo que la muestra tiene que enseñar es la primera violación, el
+  paso que la red ha de recordar hasta el final, y una cadena balanceada no
+  tiene ninguna ni lleva triángulo (D153), así que con la semilla 42 el problema
+  abría sin la posición que da la lección. La violación se pregunta con la misma
+  función que coloca el triángulo, así que las dos coinciden por construcción.

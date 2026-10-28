@@ -301,7 +301,13 @@ def calcular_matrices(peticion: PeticionMatriz) -> PaqueteMatriz:
     El fallo se captura, como en la sonda: deja el resultado en `None` con el
     motivo escrito en lugar de tumbar el hilo."""
     entrada = peticion.red
-    marcas = tuple(memoria.marcas_de(peticion.entrada))
+    # Las mismas marcas que las demás vistas con eje de pasos, por la misma
+    # función: la matriz pedía aquí las de la suma —los pasos donde el canal de
+    # la marca vale uno—, y en los paréntesis ese canal es el del paréntesis que
+    # cierra, así que debajo de la matriz salía un triángulo por cada cierre, y
+    # también en una cadena balanceada, donde no tiene que haber ninguno
+    # (D153).
+    marcas = _marcas_de_la_muestra(peticion.problema, peticion.entrada)
     try:
         red = sonda.reconstruir(peticion.problema, entrada.tipo, entrada.copia,
                                 peticion.tamanio_vocabulario,

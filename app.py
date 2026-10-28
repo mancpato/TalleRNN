@@ -251,7 +251,7 @@ def cargar_enjambre(entre_fases=None) -> None:
     # Al abrir y al regenerar, la red seleccionada es la base (spec §8.7).
     motor.seleccionada = gen.indice_de_la_base(motor.modulo,
                                                motor.enjambre.seleccion)
-    motor.muestra = _muestra_inicial(motor.lote_sonda[1])
+    motor.muestra = _muestra_inicial(*motor.lote_sonda)
     motor.referencias = _referencias_del_problema()
     motor.referencias_entropia = _referencias_de_la_entropia()
     motor.linea_base = motor.enjambre.linea_base_perdida
@@ -323,25 +323,38 @@ def _referencias_de_la_entropia() -> tuple:
     return ()
 
 
-def _muestra_inicial(objetivo) -> int:
+def _muestra_inicial(entrada, objetivo) -> int:
     """Con qué muestra del lote de sonda arranca el panel de una muestra.
 
-    La primera cuya suma se aleje de la media en más de
-    `config.DISTANCIA_MUESTRA_INICIAL`, y la muestra cero si ninguna lo hace.
+    En la suma, la primera cuya suma se aleje de la media en más de
+    `config.DISTANCIA_MUESTRA_INICIAL`. Por qué no la cero: la red que no
+    aprendió predice cerca de la media, así que en una muestra que suma casi la
+    media acierta: en la corrida de Miguel con T=100 y semilla 42 la muestra
+    cero suma 0.9992 y la RNN simple, que no había aprendido nada, respondía
+    1.058. El panel enseñaba a las redes dando casi el resultado bueno y la
+    diferencia que tiene que enseñar no se veía. Con la regla, el panel arranca
+    en un caso donde predecir la media se ve mal. La cumple una de cada cuatro
+    muestras del conjunto de prueba —el 25.1 % con la semilla 42 y el 24.8 % con
+    la 0—, aunque del lote de sonda, que son las primeras 64, solo 9 y 10 (D69).
 
-    Por qué no la cero. La red que no aprendió predice cerca de la media, así
-    que en una muestra que suma casi la media acierta: en la corrida de Miguel
-    con T=100 y semilla 42 la muestra cero suma 0.9992 y la RNN simple, que no
-    había aprendido nada, respondía 1.058. El panel enseñaba a las redes dando
-    casi el resultado bueno y la diferencia que tiene que enseñar no se veía.
-    Con la regla, el panel arranca en un caso donde predecir la media se ve mal.
-    La cumple una de cada cuatro muestras del conjunto de prueba —el 25.1 % con
-    la semilla 42 y el 24.8 % con la 0—, aunque del lote de sonda, que son las
-    primeras 64, solo 9 y 10 (D69).
+    En los paréntesis, la primera cadena no balanceada, por el mismo motivo
+    traducido a ese problema: lo que la vista tiene que enseñar es la primera
+    violación, que es el paso que la red ha de recordar hasta el final, y una
+    cadena balanceada no tiene ninguna, así que no lleva el triángulo (D153) y
+    el panel abre sin la posición que da la lección (D156). Se pregunta por la
+    violación con la misma función que coloca el triángulo, así que las dos
+    coinciden por construcción y no por acuerdo.
 
-    Vale para la suma, que es el problema que hay. Los otros tres entran con sus
-    paneles y cada uno decidirá qué muestra le sirve de arranque; hasta entonces
-    arrancan en la cero."""
+    En los dos problemas, la muestra cero si ninguna cumple la regla. Las
+    manchas y el texto entran con sus paneles y cada uno decidirá qué muestra le
+    sirve de arranque; hasta entonces arrancan en la cero."""
+    if motor.problema == "parentesis":
+        if entrada is None:
+            return 0
+        for indice in range(entrada.shape[0]):
+            if datos.primera_violacion(entrada[indice]) is not None:
+                return indice
+        return 0
     if motor.problema != "suma" or objetivo is None or objetivo.dim() != 1:
         return 0
     for indice in range(objetivo.shape[0]):
@@ -1118,10 +1131,15 @@ def contadores() -> dict:
     umbral en alguna época (D60); "no aprendió" solo se afirma con la corrida
     terminada y el resto es "todavía no" (D80).
 
-    La mejor red es la de menor pérdida de prueba de la última época entre las
-    que no divergieron. Es `None` mientras ninguna tenga ninguna época: decir
-    cuál es la mejor antes de la primera época sería decir que la primera de la
-    lista lo es."""
+    La mejor red es la de mejor medida de prueba de la última época entre las
+    que no divergieron: la de mayor acierto en los paréntesis y la de menor
+    pérdida en los demás problemas, por `metrica_de` y `mejora`. Es `None`
+    mientras ninguna tenga ninguna época: decir cuál es la mejor antes de la
+    primera época sería decir que la primera de la lista lo es.
+
+    Una red recaída sigue contando en "aprendió": el reparto cuenta lo que pasó
+    en la corrida, y esa red bajó del umbral en una época. Lo que hoy no cumpla
+    lo dice su fila y no el contador (D155)."""
     filas = resumen_redes()
     cuenta = {"aprendio": 0, "divergio": 0, "no_aprendio": 0, "todavia_no": 0}
     mejor = None
@@ -1134,9 +1152,9 @@ def contadores() -> dict:
             cuenta["no_aprendio"] += 1
         else:
             cuenta["todavia_no"] += 1
-        if fila["divergio"] or fila["perdida"] is None:
+        if fila["divergio"] or metrica_de(fila) is None:
             continue
-        if mejor is None or fila["perdida"] < mejor["perdida"]:
+        if mejor is None or mejora(metrica_de(fila), metrica_de(mejor)):
             mejor = fila
     cuenta["mejor"] = mejor
     return cuenta
@@ -1360,6 +1378,33 @@ def _aprendio_en_esta_epoca(cifras: dict) -> bool:
     return False
 
 
+def metrica_de(fila: dict):
+    """La cifra con que se juzga una red en el problema que corre: el acierto de
+    prueba en los paréntesis y la pérdida de prueba en los demás.
+
+    Existe porque tres sitios tienen que dar la misma cifra y antes daban dos
+    distintas: la casilla del panel de controles, la tabla del resumen y la
+    línea de la mejor red. La tabla pasó al acierto con los paréntesis (D151) y
+    las otras dos se quedaron en la entropía cruzada, así que la misma red se
+    describía con 66.8 % en un panel y con 0.0269 de pérdida en el de al lado,
+    y el umbral del 90 % que la gráfica dibuja no se podía comparar con ninguna
+    de las dos. Las tres van ahora con el acierto, que es la cifra del criterio
+    de "aprendió" de ese problema (D154).
+
+    Devuelve `None` cuando esa red todavía no tiene ninguna época."""
+    if motor.problema == "parentesis":
+        return fila["metrica"]
+    return fila["perdida"]
+
+
+def mejora(valor, mejor) -> bool:
+    """Si `valor` es mejor que `mejor` en la dirección del problema que corre:
+    el acierto sube y la pérdida baja."""
+    if motor.problema == "parentesis":
+        return valor > mejor
+    return valor < mejor
+
+
 def resumen_redes() -> list:
     """Lo que el panel de resumen dice de cada red: su etiqueta, su estado, la
     pérdida de prueba final, los parámetros totales, la época en que aprendió y
@@ -1389,6 +1434,16 @@ def resumen_redes() -> list:
                 aprendio = cifras["epoca"]
                 break
         divergio = indice in motor.divergencias
+        # La recaída: una red que aprendió y cuya medida de la última época
+        # volvió al lado equivocado del umbral. La época en que aprendió se
+        # conserva —es un hecho de la corrida y no deja de haber pasado (D60)—,
+        # y la fila dice además que hoy no lo cumple, porque "aprendió en la
+        # época 9" junto al 80.7 % con que terminó se lee como que el 80.7 %
+        # está por encima del umbral. Vale en todo problema con umbral medido:
+        # donde no hay criterio, `aprendio` es siempre None y no hay recaída
+        # (D155).
+        recaida = (aprendio is not None and bool(serie)
+                   and not _aprendio_en_esta_epoca(serie[-1]))
         salida.append({
             "etiqueta": etiqueta,
             "color": motor.colores[indice],
@@ -1398,6 +1453,7 @@ def resumen_redes() -> list:
             "parametros": motor.parametros[indice],
             "tamanio": motor.tamanios[indice],
             "aprendio": aprendio,
+            "recaida": recaida,
             "epocas": len(serie),
             # La métrica de prueba de la última época, que en los paréntesis es
             # el acierto, y el acierto con cadenas del doble de largo, que solo

@@ -15,7 +15,11 @@ piden por separado:
      épocas medidas, con los subnormales de float32 redondeados a cero y sin
      redondear, que es la prueba de por qué el punto 1 salió como salió;
   6. una corrida completa del peor caso, la RNN tanh de 128 unidades con T=200
-     en la CPU, cronometrando cada una de sus sesenta épocas.
+     en la CPU, cronometrando cada una de sus sesenta épocas;
+  7. los paréntesis con su perilla más larga, módulo a módulo y en los dos
+     dispositivos, que es lo que §9.4 pide revisar en la etapa de ese problema.
+
+Los puntos 1 a 6 miden la suma; el 7 mide los paréntesis.
 
 No es un arnés de verificación: no tiene criterio de aprobado y lo que se
 decida con las tablas lo decide Miguel.
@@ -114,6 +118,10 @@ TIPOS = [
 ]
 PERILLAS = (10, 100, 200)
 EPOCAS_MEDIDAS = 5        # medianas sobre cinco, tras una de calentamiento
+# Cuántas épocas corre cada enjambre de los paréntesis del punto 7. Diez, como
+# el punto 4: la mediana de diez épocas no la mueve un pico, y una corrida
+# entera por módulo y por dispositivo serían catorce corridas de sesenta.
+EPOCAS_ENJAMBRE_PARENTESIS = 10
 
 
 # ── Lo crudo, que sobrevive a una interrupción ──────────────────────────────
@@ -402,6 +410,78 @@ def punto4(crudo: dict) -> None:
               f"{r['atraso']} épocas | al día en {r['al_dia']:.1f} s")
 
 
+def punto7(crudo: dict) -> None:
+    """El costo de los PARÉNTESIS con la perilla más larga, módulo a módulo.
+
+    Los puntos de arriba miden la suma, que es el problema con que se decidió el
+    tope del enjambre (D83). Los paréntesis se revisan en su etapa, como pide la
+    especificación §9.4, y se revisan por módulo y no por número de redes porque
+    es el módulo lo que el alumno elige: cada uno trae las redes que trae, y la
+    de la LSTM del módulo Celda no cuesta lo que la RNN simple de 16 unidades
+    del módulo Unidades.
+
+    El enjambre es el del programa, el que `entrenamiento.crear_enjambre`
+    construye para ese módulo, y no redes iguales puestas a mano. Cada caso mide
+    su propia base en la misma corrida y justo antes (D101), que aquí es la red
+    base del problema entrenando sola.
+
+    Lo que sale es el tiempo por época y la proyección a las épocas del
+    problema, para ponerla frente al límite de D81."""
+    perilla = max(config.PERILLAS["parentesis"])
+    epocas = EPOCAS_ENJAMBRE_PARENTESIS
+    dispositivos = ([config.DISPOSITIVO_GPU] if torch.cuda.is_available()
+                    else []) + [config.DISPOSITIVO_CPU]
+    for dispositivo in dispositivos:
+        for modulo in config.MODULOS:
+            clave = f"7|{dispositivo}|{modulo}"
+            if clave in crudo:
+                continue
+            crudo[clave] = _un_enjambre_de_modulo(dispositivo, modulo, perilla,
+                                                  epocas)
+            guardar(crudo)
+            r = crudo[clave]
+            print(f"  {clave}: {r['n_redes']} redes · {r['por_epoca']:.2f} "
+                  f"s/época | una red sola {r['una_red']:.2f} | atraso "
+                  f"{r['atraso']} épocas | al día en {r['al_dia']:.1f} s")
+
+
+def _un_enjambre_de_modulo(dispositivo: str, modulo: str, perilla: int,
+                           epocas: int) -> dict:
+    """Una corrida corta del enjambre de un módulo de los paréntesis, con su
+    base medida justo antes y en la misma corrida (D101)."""
+    base = _base_de_la_red_base("parentesis", perilla, dispositivo, epocas)
+    enj = entrenamiento.crear_enjambre("parentesis", perilla, modulo, SEMILLA,
+                                       epocas=epocas, dispositivo=dispositivo)
+    medido = _medir_corrida(enj, "parentesis", perilla, epocas)
+    return {**base, **medido, "n_redes": len(enj.redes),
+            "etiquetas": [e.etiqueta for e in enj.redes]}
+
+
+def _base_de_la_red_base(problema: str, perilla: int, dispositivo: str,
+                         epocas: int) -> dict:
+    """Lo que cuesta UNA red sola, la base del problema, con el hilo visual
+    parado y en la misma corrida que el enjambre que se va a medir.
+
+    Es `_base_del_caso` para un problema cualquiera: aquélla construye la LSTM
+    de 64 que el punto 4 mide, y aquí la red es la base del problema, que es
+    contra la que se compara el enjambre de un módulo. Sin una base medida en la
+    misma corrida, la comparación mide la carga de la máquina de ese día y no el
+    enjambre (D101)."""
+    enj = entrenamiento.crear_enjambre(
+        problema, perilla, config.MODULO_CELDA, SEMILLA, epocas=10_000,
+        dispositivo=dispositivo)
+    sola = enj.redes[0]
+    enj.redes = (sola,)
+    tiempos = []
+    for _ in range(epocas):
+        t0 = time.perf_counter()
+        entrenamiento.avanzar_epoca(enj)
+        sincronizar(dispositivo)
+        tiempos.append(time.perf_counter() - t0)
+    return {"una_red": statistics.median(tiempos),
+            "red_base": sola.etiqueta}
+
+
 def _base_del_caso(dispositivo: str, perilla: int, epocas: int) -> dict:
     """Lo que cuestan por separado UNA red y el paquete visual de UNA red, en
     la misma corrida y justo antes del enjambre que se va a medir.
@@ -461,67 +541,75 @@ def _un_enjambre(dispositivo: str, n_redes: int, perilla: int,
                            .to(dispositivo), f"red {i}", indice=i)
                  for i in range(n_redes)]
         enj = enjambre_de(perilla, dispositivo, redes, epocas=epocas)
+        return {**base, **_medir_corrida(enj, PROBLEMA, perilla, epocas)}
 
-        # El motor de la aplicación apuntando a este enjambre: es lo que
-        # `_bucle_entrenamiento` y `_peticion` leen.
-        orq.motor.enjambre = enj
-        orq.motor.problema = PROBLEMA
-        orq.motor.perilla = perilla
-        orq.motor.muestra = 0
-        orq.motor.seleccionada = 0
-        entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema, PROBLEMA)
-        orq.motor.lote_sonda = (entrada.to(visualizador.DISPOSITIVO_VISUAL),
-                                objetivo.to(visualizador.DISPOSITIVO_VISUAL))
-        orq._ultima_clave_publicada = None
 
-        visualizador.arrancar_hilo()
-        parada = threading.Event()
-        hilo = threading.Thread(
-            target=orq._bucle_entrenamiento, args=(parada, 1), daemon=True)
+def _medir_corrida(enj, problema: str, perilla: int, epocas: int) -> dict:
+    """Las `epocas` épocas de un enjambre ya armado, con los dos hilos de la
+    aplicación trabajando a la vez.
 
-        tiempos, paquetes = [], 0
-        t_inicio = ultima = time.perf_counter()
-        hilo.start()
-        while hilo.is_alive() or not orq.cola_eventos.empty():
-            paquetes += _drenar_paquetes()
-            evento = _siguiente_evento()
-            if evento is None:
-                # Un respiro antes de volver a mirar las colas. Sin él este
-                # hilo gira a toda velocidad y le roba el intérprete al hilo
-                # visual, que es el que se está midiendo: medido, un paquete
-                # que tarda un segundo tardaba más de cien. El bucle de dibujo
-                # de la aplicación hace lo mismo sin pedirlo, porque entre dos
-                # drenajes pinta un fotograma.
-                time.sleep(0.005)
-                continue
-            if evento[0] == "epoca_fin":
-                ahora = time.perf_counter()
-                tiempos.append(ahora - ultima)
-                ultima = ahora
-        t_entrenamiento = time.perf_counter() - t_inicio
+    Está aparte de quien arma el enjambre porque hay dos maneras de armarlo: el
+    punto 4 pone tantas LSTM iguales como quiere medir, y el punto 7 usa el
+    enjambre de un módulo tal como lo construye el programa."""
+    # El motor de la aplicación apuntando a este enjambre: es lo que
+    # `_bucle_entrenamiento` y `_peticion` leen.
+    orq.motor.enjambre = enj
+    orq.motor.problema = problema
+    orq.motor.perilla = perilla
+    orq.motor.muestra = 0
+    orq.motor.seleccionada = 0
+    entrada, objetivo = sonda.lote_de_sonda(enj.datos_problema, problema)
+    orq.motor.lote_sonda = (entrada.to(visualizador.DISPOSITIVO_VISUAL),
+                            objetivo.to(visualizador.DISPOSITIVO_VISUAL))
+    orq._ultima_clave_publicada = None
+
+    visualizador.arrancar_hilo()
+    parada = threading.Event()
+    hilo = threading.Thread(
+        target=orq._bucle_entrenamiento, args=(parada, 1), daemon=True)
+
+    tiempos, paquetes = [], 0
+    t_inicio = ultima = time.perf_counter()
+    hilo.start()
+    while hilo.is_alive() or not orq.cola_eventos.empty():
         paquetes += _drenar_paquetes()
-        atraso = epocas - paquetes
-
-        # Lo que el hilo visual tarda en ponerse al día desde que el
-        # entrenamiento acabó.
-        t0 = time.perf_counter()
-        while paquetes < epocas and time.perf_counter() - t0 < 600:
-            paquetes += _drenar_paquetes()
+        evento = _siguiente_evento()
+        if evento is None:
+            # Un respiro antes de volver a mirar las colas. Sin él este
+            # hilo gira a toda velocidad y le roba el intérprete al hilo
+            # visual, que es el que se está midiendo: medido, un paquete
+            # que tarda un segundo tardaba más de cien. El bucle de dibujo
+            # de la aplicación hace lo mismo sin pedirlo, porque entre dos
+            # drenajes pinta un fotograma.
             time.sleep(0.005)
-        al_dia = time.perf_counter() - t0
+            continue
+        if evento[0] == "epoca_fin":
+            ahora = time.perf_counter()
+            tiempos.append(ahora - ultima)
+            ultima = ahora
+    t_entrenamiento = time.perf_counter() - t_inicio
+    paquetes += _drenar_paquetes()
+    atraso = epocas - paquetes
 
-        parada.set()
-        hilo.join(10)
-        orq.motor.enjambre = None
-        return {
-            **base,
-            "por_epoca": statistics.median(tiempos),
-            "total_entrenamiento": t_entrenamiento,
-            "atraso": atraso,
-            "al_dia": al_dia,
-            "epocas": len(tiempos),
-            "paquetes": paquetes,
-        }
+    # Lo que el hilo visual tarda en ponerse al día desde que el
+    # entrenamiento acabó.
+    t0 = time.perf_counter()
+    while paquetes < epocas and time.perf_counter() - t0 < 600:
+        paquetes += _drenar_paquetes()
+        time.sleep(0.005)
+    al_dia = time.perf_counter() - t0
+
+    parada.set()
+    hilo.join(10)
+    orq.motor.enjambre = None
+    return {
+        "por_epoca": statistics.median(tiempos),
+        "total_entrenamiento": t_entrenamiento,
+        "atraso": atraso,
+        "al_dia": al_dia,
+        "epocas": len(tiempos),
+        "paquetes": paquetes,
+    }
 
 
 def _drenar_paquetes() -> int:
@@ -1154,9 +1242,43 @@ def _sustituto_de_la_corrida(crudo: dict):
     return sustituto if contradice else None
 
 
+def tabla_parentesis(crudo: dict) -> None:
+    """La tabla del punto 7: el costo de los paréntesis por módulo, frente al
+    límite de tiempo de D81."""
+    filas = [(k, v) for k, v in crudo.items() if k.startswith("7|")]
+    if not filas:
+        return
+    perilla = max(config.PERILLAS["parentesis"])
+    epocas = config.EPOCAS["parentesis"]
+    limite = LIMITE_MINUTOS * 60
+    print("\n" + "=" * 86)
+    print(f"PARÉNTESIS · L = {perilla} · el enjambre de cada módulo, con los "
+          f"dos hilos (§9.4)")
+    print(f"  la base es la red base del problema sola, medida en la misma "
+          f"corrida (D101)")
+    print(f"  proyección = tiempo por época × {epocas} épocas; el límite son "
+          f"{limite / 60:.1f} minutos (D81)")
+    print("=" * 86)
+    # La columna de la red sola no es "cuánto encarece el hilo visual", que es
+    # lo que miden los puntos 1 a 4: aquí el enjambre tiene más redes que la
+    # base, así que el cociente dice cuántas veces cuesta el enjambre de ese
+    # módulo lo que cuesta una sola red de ese problema, medida en la misma
+    # corrida (D101).
+    print(f"  {'dispositivo':<12}{'módulo':<16}{'redes':>6}{'s/época':>10}"
+          f"{'una sola':>10}{'veces':>8}{'proyección':>13}{'¿cabe?':>8}")
+    for clave, r in sorted(filas):
+        _, dispositivo, modulo = clave.split("|")
+        proyeccion = r["por_epoca"] * epocas
+        veces = r["por_epoca"] / r["una_red"]
+        print(f"  {dispositivo:<12}{modulo:<16}{r['n_redes']:>6}"
+              f"{r['por_epoca']:>10.2f}{r['una_red']:>10.2f}"
+              f"{veces:>7.1f}×{proyeccion / 60:>11.1f} m"
+              f"{'sí' if proyeccion < limite else 'NO':>8}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--punto", type=int, choices=(1, 2, 3, 4, 5, 6))
+    p.add_argument("--punto", type=int, choices=(1, 2, 3, 4, 5, 6, 7))
     p.add_argument("--solo-tablas", action="store_true")
     # Se lee al importar el módulo, no aquí; está declarado para que el
     # analizador no lo rechace y para que `--help` lo liste.
@@ -1167,7 +1289,8 @@ def main() -> None:
     crudo = cargar()
     if not args.solo_tablas:
         for numero, funcion in ((1, punto1), (2, punto2), (3, punto3),
-                                (4, punto4), (5, punto5), (6, punto6)):
+                                (4, punto4), (5, punto5), (6, punto6),
+                                (7, punto7)):
             if args.punto in (None, numero):
                 print(f"\n── punto {numero} ──")
                 funcion(crudo)
@@ -1176,6 +1299,7 @@ def main() -> None:
     tabla_subnormales(crudo)
     tabla_corrida(crudo)
     tabla_limite(crudo)
+    tabla_parentesis(crudo)
     visualizador.detener_hilo(5)
 
 

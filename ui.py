@@ -619,10 +619,16 @@ def _construir_cuadro_color(i: int) -> None:
 
 
 def _texto_de_casilla(fila) -> str:
-    """Lo que dice una casilla a la derecha de su cuadro: su pérdida de prueba
-    de la última época y, detrás, si aprendió o si divergió.
+    """Lo que dice una casilla a la derecha de su cuadro: su cifra de prueba de
+    la última época y, detrás, si aprendió, si recayó o si divergió.
 
-    Una red divergida no da pérdida: son los números de unos pesos que
+    La cifra es la misma que la tabla del resumen, por la misma función: el
+    acierto en los paréntesis y la pérdida en los demás. La casilla daba antes
+    la entropía cruzada también en los paréntesis, donde "aprendió" se juzga por
+    el acierto, así que decía 0.0269 al lado de un panel que decía 66.8 % de la
+    misma red (D154).
+
+    Una red divergida no da cifra: son los números de unos pesos que
     explotaron, y ponerlos al lado de los de las otras invita a compararlos como
     si significaran algo (spec §8.6). Una casilla desmarcada no dice nada: no
     tiene red."""
@@ -630,16 +636,23 @@ def _texto_de_casilla(fila) -> str:
         return ""
     ancho = config.ANCHO_PERDIDA_CASILLA
     if fila["divergio"]:
-        # Donde iría la pérdida va el guion de los números que no hay, y la
+        # Donde iría la cifra va el guion de los números que no hay, y la
         # marca dice qué pasó. Escribir "divergió" en las dos columnas era
         # decirlo dos veces en la misma línea.
         return (config.TEXTO_SIN_DATO.rjust(ancho)
                 + "   " + config.TEXTO_MARCA_DIVERGIO)
-    perdida = (config.TEXTO_SIN_DATO if fila["perdida"] is None
-               else f"{fila['perdida']:.4f}")
-    marca = (config.TEXTO_MARCA_APRENDIO if fila["aprendio"] is not None
-             else "")
-    return perdida.rjust(ancho) + "   " + marca
+    cifra = _texto_de_prueba(fila)
+    # Las tres marcas se excluyen: una red que recayó aprendió antes, y aquí
+    # importa lo que su cifra de hoy dice, que es lo que está escrito al lado
+    # (D155). La palabra entera cabe porque esta línea no va en columnas, y es
+    # la que explica el signo de admiración de la tabla del resumen.
+    if fila["recaida"]:
+        marca = config.TEXTO_MARCA_RECAIDA
+    elif fila["aprendio"] is not None:
+        marca = config.TEXTO_MARCA_APRENDIO
+    else:
+        marca = ""
+    return cifra.rjust(ancho) + "   " + marca
 
 
 def sincronizar_panel3() -> None:
@@ -1934,6 +1947,10 @@ def _estados_de_las_redes() -> tuple:
     nunca queda una red rotulada con un estado que no es el suyo."""
     suyos = [_estado_de_la_red(indice)
              for indice in range(len(orq.motor.etiquetas))]
+    # Sin redes no hay estado de ninguna, y quien pide el título necesita uno:
+    # va el del selector, que es lo que el enjambre siguiente dibujará.
+    if not suyos:
+        return [_estado_mirado], False
     return suyos, len(set(suyos)) > 1
 
 
@@ -2112,9 +2129,15 @@ def _dibujar_mapas(areas, area_gt) -> None:
     # La banda de encima: qué se está mirando y qué significa el color. El
     # estado se nombra aquí solo si es el mismo en todas; si no, lo dice el
     # rótulo de cada mapa.
+    # El estado que el título nombra es el que se DIBUJA y no el que el selector
+    # pide: en un enjambre sin LSTM el selector se oculta pero conserva el valor
+    # que traía del módulo Celda, así que con la celda elegida el título decía
+    # "respecto a celda c" sobre cuatro mapas del estado oculto, que es lo único
+    # que esas redes tienen. Cuando todas dibujan el mismo, `suyos` lo da ya
+    # corregido por `_estado_de_la_red`; cuando no, el título no lo nombra.
     titulo = (config.TITULO_MAPAS_MEZCLA if mezcla
               else config.TITULO_MAPAS.format(
-                  estado=config.ETIQUETAS_ESTADO[_estado_mirado]))
+                  estado=config.ETIQUETAS_ESTADO[suyos[0]]))
     _texto(primera.x0, primera.y0 - 2 * alto_linea - 2, titulo,
            config.COLOR_ATENUADO, dl)
     _leyenda_color(primera, dl)
@@ -3119,9 +3142,13 @@ def _dibujar_vista_profundidad(area, ancho: int) -> None:
            config.COLOR_PROFUNDIDAD_REAL, dl,
            grosor=config.GROSOR_PROFUNDIDAD_REAL)
 
-    _texto(area.x0, area.y0 - 2 * alto_linea - 2,
-           config.TITULO_VISTA_PROFUNDIDAD.format(
-               estado=config.ETIQUETAS_ESTADO[_estado_mirado]),
+    # Como el título de los mapas: nombra el estado que se LEE y no el que el
+    # selector pide, que en un enjambre sin LSTM no son el mismo.
+    suyos, mezcla = _estados_de_las_redes()
+    titulo = (config.TITULO_VISTA_PROFUNDIDAD_MEZCLA if mezcla
+              else config.TITULO_VISTA_PROFUNDIDAD.format(
+                  estado=config.ETIQUETAS_ESTADO[suyos[0]]))
+    _texto(area.x0, area.y0 - 2 * alto_linea - 2, titulo,
            config.COLOR_ATENUADO, dl)
     _banda_leyenda(area.x0, area.y0 - alto_linea - 1,
                    _leyenda_de_profundidad(r2_por_red, area.x1 - area.x0), dl)
@@ -3454,20 +3481,32 @@ def _columnas_del_problema() -> tuple:
     if orq.motor.problema == "parentesis":
         columnas = (config.ROTULOS_TABLA_PANEL4_PARENTESIS,
                     config.ANCHOS_TABLA_PANEL4_PARENTESIS)
+        largos = config.VALORES_MAS_LARGOS_TABLA_PANEL4_PARENTESIS
     else:
         columnas = config.ROTULOS_TABLA_PANEL4, config.ANCHOS_TABLA_PANEL4
+        largos = config.VALORES_MAS_LARGOS_TABLA_PANEL4
     rotulos, anchos = columnas
-    # Todas las columnas menos las dos primeras se alinean a la derecha, así que
-    # un rótulo que midiera exactamente su ancho quedaría pegado al de su
-    # izquierda y los dos se leerían como una palabra. La guarda es explícita
-    # porque el fallo no se ve al escribir las constantes: solo aparece en
-    # pantalla, y allí se lee como un rótulo raro y no como un error.
-    for numero, (rotulo, ancho) in enumerate(zip(rotulos, anchos)):
-        if numero >= 2 and len(rotulo) >= ancho:
-            raise RuntimeError(
-                f"el rótulo {rotulo!r} de la tabla del panel 4 mide "
-                f"{len(rotulo)} y su columna {ancho}: hace falta al menos un "
-                f"hueco para que no se pegue al rótulo de su izquierda")
+    # Todas las columnas menos las dos primeras se alinean a la derecha, y
+    # `_fila_de_columnas` les deja un carácter libre para que ningún campo se
+    # pegue al de su izquierda. Lo que esta guarda comprueba es lo otro: que
+    # dentro de ese ancho el campo cabe entero y no se corta.
+    #
+    # Comprueba los rótulos y también los valores, y lo segundo hacía falta: la
+    # guarda anterior solo miraba los rótulos, y la fila de una red que no había
+    # aprendido decía "67%no aprendió", porque "no aprendió" mide once y su
+    # columna medía once. El fallo no se ve al escribir las constantes —solo
+    # aparece en pantalla, y allí se lee como una palabra rara y no como un
+    # error—, así que se declara contra qué comprobarlas.
+    for numero, (rotulo, largo, ancho) in enumerate(zip(rotulos, largos,
+                                                        anchos)):
+        if numero < 2:
+            continue
+        for campo, que in ((rotulo, "rótulo"), (largo, "valor más largo")):
+            if len(campo) >= ancho:
+                raise RuntimeError(
+                    f"el {que} {campo!r} de la tabla del panel 4 mide "
+                    f"{len(campo)} y su columna {ancho}: hace falta al menos "
+                    f"un hueco para que no se pegue al campo de su izquierda")
     return columnas
 
 
@@ -3478,12 +3517,20 @@ def _fila_de_columnas(campos, anchos) -> str:
     y el nombre— y los demás a la derecha, que es donde se leen los números unos
     debajo de otros. Un campo más largo que su columna se corta: desbordarla
     correría todo lo que va detrás y la tabla dejaría de estar alineada, que es
-    lo único que esta fila tiene que conseguir."""
+    lo único que esta fila tiene que conseguir.
+
+    A las columnas alineadas a la derecha les deja un carácter libre: un campo
+    que ocupara su ancho entero quedaría pegado al de su izquierda y los dos se
+    leerían como uno solo, que es lo que pasaba con el acierto en 2L y la
+    columna de "aprendió" —"67%no aprendió"—. Así el hueco no depende de haber
+    acertado con los anchos; lo que sí depende de ellos es que el campo quepa
+    entero, y eso lo comprueba la guarda de `_columnas_del_problema`."""
     partes = []
     for numero, (texto, ancho) in enumerate(zip(campos, anchos)):
-        recortado = str(texto)[:ancho]
-        partes.append(recortado.ljust(ancho) if numero < 2
-                      else recortado.rjust(ancho))
+        if numero < 2:
+            partes.append(str(texto)[:ancho].ljust(ancho))
+        else:
+            partes.append(str(texto)[:ancho - 1].rjust(ancho))
     return "".join(partes)
 
 
@@ -3507,40 +3554,64 @@ def _fila_panel4(fila: dict, factor, seleccionada: bool) -> str:
     valor. Su factor por paso también, porque sale de la sonda de su última
     época válida (D12, D78)."""
     parentesis = orq.motor.problema == "parentesis"
+    anchos = _columnas_del_problema()[1]
     if fila["divergio"]:
         prueba, aprendio = config.TEXTO_DIVERGIO, config.TEXTO_SIN_DATO
         doble = config.TEXTO_SIN_DATO
     else:
-        prueba = _texto_de_prueba(fila, parentesis)
+        prueba = _texto_de_prueba(fila)
         doble = _texto_de_porcentaje(fila["acierto_doble"],
                                      config.TEXTO_ACIERTO_DOBLE_TABLA)
         aprendio = _texto_aprendio(fila)
     tiempo = (config.TEXTO_SIN_DATO if fila["tiempo"] is None
-              else f"{fila['tiempo']:.2f}")
+              else _numero_en_ancho(fila["tiempo"], anchos[-1]))
     texto_factor = (config.TEXTO_SIN_DATO if factor is None
-                    else config.TEXTO_FACTOR_TABLA.format(factor=factor))
+                    else _numero_en_ancho(factor, anchos[-2], "×"))
     marca = (config.MARCA_SELECCIONADA if seleccionada
              else config.MARCA_NO_SELECCIONADA)
     campos = ([marca, fila["etiqueta"], prueba]
               + ([doble] if parentesis else [])
               + [aprendio, fila["parametros"], fila["tamanio"],
                  texto_factor, tiempo])
-    return _fila_de_columnas(campos, _columnas_del_problema()[1])
+    return _fila_de_columnas(campos, anchos)
 
 
-def _texto_de_prueba(fila: dict, parentesis: bool) -> str:
-    """Qué dice la columna de prueba: el acierto en los paréntesis y la pérdida
+def _texto_de_prueba(fila: dict) -> str:
+    """La cifra de prueba de una red: el acierto en los paréntesis y la pérdida
     en los demás problemas.
 
     El acierto porque es la cifra del criterio de "aprendió" de ese problema
     (D143), y el alumno tiene que poder comparar la columna con el umbral del
     90 % que la gráfica dibuja. La entropía cruzada no se pierde: es la gráfica
-    de en medio del panel de curvas, con su línea de ln 2."""
-    if parentesis:
-        return _texto_de_porcentaje(fila["metrica"],
+    de en medio del panel de curvas, con su línea de ln 2.
+
+    La escriben los tres sitios que describen a una red con un número —la
+    casilla del panel de controles, la tabla del resumen y la línea de la mejor
+    red—, y por eso es una función y no el formato de cada uno: antes la tabla
+    daba el acierto y las otras dos la entropía cruzada, así que la misma red
+    era "66.8 %" en un panel y "0.0269 de pérdida" en el de al lado (D154).
+    Cuál es la cifra lo decide el motor, en `app.metrica_de`."""
+    if orq.motor.problema == "parentesis":
+        return _texto_de_porcentaje(orq.metrica_de(fila),
                                     config.TEXTO_ACIERTO_TABLA)
-    return (config.TEXTO_SIN_DATO if fila["perdida"] is None
-            else f"{fila['perdida']:.4f}")
+    valor = orq.metrica_de(fila)
+    return config.TEXTO_SIN_DATO if valor is None else f"{valor:.4f}"
+
+
+def _numero_en_ancho(valor: float, ancho: int, prefijo: str = "") -> str:
+    """Un número con los decimales que caben en su columna, de dos a cero.
+
+    El factor por paso y el tiempo por época van en columnas de seis caracteres
+    de las que uno es el hueco, así que "×0.98" y "12.34" caben con dos
+    decimales y un tiempo de tres cifras no: en lugar de cortarlo a "123.4"
+    —que es un número distinto del que mide— se escribe con un decimal. Baja
+    hasta cero decimales, que es lo que hace falta a partir de diez mil
+    segundos."""
+    for decimales in (2, 1, 0):
+        texto = f"{prefijo}{valor:.{decimales}f}"
+        if len(texto) < ancho:
+            return texto
+    return texto
 
 
 def _texto_de_porcentaje(valor, plantilla: str) -> str:
@@ -3560,13 +3631,38 @@ def _texto_aprendio(fila: dict) -> str:
     corrida que no había corrido. Mientras la corrida avanza y la red no ha
     bajado del umbral dice "todavía no", porque le quedan épocas por delante.
     "No aprendió" es el veredicto, y solo cabe cuando la corrida terminó
-    (D80)."""
+    (D80).
+
+    La época en que aprendió se conserva aunque la red la haya perdido después;
+    lo que cambia es que lleva la marca de la recaída, porque "época 9" junto al
+    80.7 % con que terminó se lee como que el 80.7 % cumple el umbral (D155)."""
     if fila["aprendio"] is not None:
-        return config.TEXTO_APRENDIO.format(epoca=fila["aprendio"])
+        plantilla = (config.TEXTO_APRENDIO_RECAIDA if fila["recaida"]
+                     else config.TEXTO_APRENDIO)
+        return plantilla.format(epoca=fila["aprendio"])
     if fila["epocas"] == 0:
         return config.TEXTO_SIN_DATO
     return (config.TEXTO_NO_APRENDIO if fila["termino"]
             else config.TEXTO_TODAVIA_NO)
+
+
+def _texto_mejor_red(mejor) -> str:
+    """La línea de la mejor red del enjambre: su nombre y su cifra de prueba.
+
+    En los paréntesis dice el acierto y no la entropía cruzada, igual que la
+    tabla y las casillas, porque el acierto es la cifra del criterio de
+    "aprendió" de ese problema y la que se compara con el umbral del 90 % que la
+    gráfica dibuja (D154). Cuál es la mejor también lo decide esa cifra, en
+    `app.contadores`: el mayor acierto en los paréntesis y la menor pérdida en
+    los demás."""
+    if mejor is None:
+        return config.TEXTO_MEJOR_RED_SIN_DATO
+    if orq.motor.problema == "parentesis":
+        return config.TEXTO_MEJOR_RED_PARENTESIS.format(
+            etiqueta=mejor["etiqueta"],
+            acierto=100.0 * orq.metrica_de(mejor))
+    return config.TEXTO_MEJOR_RED.format(etiqueta=mejor["etiqueta"],
+                                         perdida=orq.metrica_de(mejor))
 
 
 def sincronizar_panel4() -> None:
@@ -3586,11 +3682,7 @@ def sincronizar_panel4() -> None:
         clave: cuenta[clave] for clave in
         ("aprendio", "divergio", "no_aprendio", "todavia_no")}),
         lambda v: dpg.set_value("p4_contadores", v))
-    mejor = cuenta["mejor"]
-    _escribir("p4_mejor",
-              config.TEXTO_MEJOR_RED.format(etiqueta=mejor["etiqueta"],
-                                            perdida=mejor["perdida"])
-              if mejor else config.TEXTO_MEJOR_RED_SIN_DATO,
+    _escribir("p4_mejor", _texto_mejor_red(cuenta["mejor"]),
               lambda v: dpg.set_value("p4_mejor", v))
 
     filas = orq.resumen_redes()

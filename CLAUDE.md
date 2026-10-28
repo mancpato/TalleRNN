@@ -69,6 +69,13 @@ recursos/         el logo; su archivo lo hace Claude en la web
   `profundidad.py` (D149); el arnés de `experimentos/` los importa (D52).
 - Las tablas de los módulos y las reglas de las casillas viven en
   `enjambre.py`, no en la interfaz.
+- Qué posiciones de la muestra llevan el triángulo de debajo de las vistas lo
+  dice una sola función, `visualizador._marcas_de_la_muestra`, y por ahí pasan
+  tanto el paquete de cada época como el de la matriz de memoria: la matriz
+  preguntaba por su cuenta y en los paréntesis daba la regla de la suma.
+- Con qué cifra se describe una red —la casilla del panel 3, la tabla del panel
+  4 y la línea de la mejor red— lo dice `app.metrica_de`, y la dirección con que
+  se comparan dos, `app.mejora` (D154).
 - La sonda se calcula de todas las redes en cada época, y con ella la sonda
   lineal de la profundidad en los paréntesis (D152); el estado, las compuertas,
   la predicción y el espectro, solo de la seleccionada, y viajan aparte en el
@@ -224,60 +231,62 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: los paréntesis ya se eligen en la interfaz y se ven enteros. El
-  panel de curvas lleva en ellos tres gráficas —el acierto con el 50 % y el
-  umbral del 90 %, la entropía cruzada con ln 2 y la norma del gradiente
-  (D150)—, la tabla del panel 4 cambia la pérdida por el acierto y añade el de
-  las cadenas del doble de largo (D151), la línea de la muestra dice si la
-  cadena está balanceada y dónde cae su primera violación, que lleva el
-  triángulo (D153), y hay una quinta vista con la profundidad que cada red lee
-  en su estado y su R² (D149, D152). Último commit: el de esta etapa, en la
-  punta de `main`.
+- Dónde estamos: el hito C está cerrado. Los paréntesis corren en los cuatro
+  módulos con sus tres gráficas, su tabla de aciertos, su línea de la muestra y
+  su vista de la profundidad, y el recorrido de Miguel dejó arreglados el
+  triángulo de debajo de la matriz de memoria, que salía con la regla de la suma
+  (D153), el título del mapa, que nombraba un estado que no se dibujaba, los
+  huecos de la tabla del resumen, la cifra con que se describe una red, que
+  ahora es el acierto en los tres sitios (D154), la marca de la recaída (D155) y
+  la muestra con que abre el problema (D156). Último commit: el del cierre del
+  hito, en la punta de `main`.
 - Lo siguiente: las manchas solares, que es el tercer problema, con su vista de
   la predicción contra la serie real, sus épocas, sus valores de W y su criterio
-  de "aprendió" medidos; y revisar el costo del enjambre de los paréntesis con
-  `experimentos/costo_enjambre.py`, que todavía no los ha medido.
-- Abierto: el R² de la sonda de profundidad separa las celdas como la
-  especificación esperaba —con la semilla 42 y 60 épocas, la celda de la LSTM
-  llega a 0.89, 0.91 y 0.87 con L = 20, 40 y 80, su estado oculto a 0.81, 0.75 y
-  0.75, la GRU a 0.77, 0.75 y 0.93 y la RNN simple a 0.38, 0.54 y 0.31, medido
-  por Claude Code—, pero nadie ha decidido todavía qué se enseña con eso en
-  clase ni si la vista necesita alguna cifra más. La muestra con que arrancan
-  los paréntesis es la cero, como los problemas que todavía no tienen la suya
-  elegida; con la semilla 42 esa cadena está balanceada, así que el triángulo
-  de la primera violación no se ve hasta mover el selector de muestra. El
-  criterio de "aprendió" vive en `app._aprendio_en_esta_epoca`; las manchas y el
-  texto no tienen el suyo medido, así que de sus redes no se dice que ninguna
-  aprendió, y sus épocas y los valores de sus perillas siguen provisionales en
-  `config.py`. Con L=80 la lección del módulo Inicialización sale al revés que
-  en la suma —la matriz ortogonal y la identidad llegan al 90 % en cuatro
-  semillas de cinco y la de por omisión en ninguna— y con esa misma longitud la
-  red de 16 unidades aprende y las de 64 y 128 no; las dos cosas están en
-  `experimentos/resultados/epocas_parentesis.txt` y hay que decidir qué se
-  enseña con ellas. De antes sigue abierto esto: el mapa del gradiente de la
-  LSTM cambia muy poco entre el estado oculto y la celda —0.4 décadas de las
-  12.5 de la escala de color, un 3 % de la rampa, medido por Claude Code—, así
-  que al mover el selector solo se ve moverse la gráfica de la señal de error
-  (D129). Con la ventana en su tamaño de arranque, 1 280 píxeles, el logo no
-  cabe y no se ve; aparece a partir de unos 1 390, medido por Claude Code
-  abriendo el programa a varios anchos. Lo que lo cambia es `config.ALTO_LOGO`.
-  En la ventana mínima los mapas del panel 1 quedan en doce píxeles de alto con
-  las tres redes de Celda y en cinco con cuatro redes, con 61 épocas dentro; el
-  reparto se ajusta con `config.ALTO_FILA_INFERIOR` y
-  `config.PROP_MAPAS_Y_SENAL`. El resalte del cursor es solo del panel de curvas
-  (D118). No hay ninguna corrida completa de 60 épocas con la ventana abierta
-  vista por Claude Code; las de Miguel sí. El hilo visual no admite la RNN de
-  dos capas: `sonda.reconstruir` no acepta su copia de pesos. El tiempo por
-  época de una RNN tanh con T=200 no es constante a lo largo del entrenamiento,
-  así que las proyecciones de `experimentos/costo_enjambre.py` hechas con la
-  mediana de seis épocas son un techo donde no hay corrida completa. A eso se
-  suma que esta máquina es un escritorio y el tiempo por época de la misma red
-  varía casi al doble entre dos corridas según lo que tenga abierto el
-  navegador: por eso el punto 4 mide su propia base en la misma corrida (D101) y
-  el criterio de tiempo de `verificar_redondeo.py` mide las dos perillas
-  alternando (D138). Con la base medida a la vez, el hilo visual no encarece la
-  época: −4 % con dos y con cuatro redes en la CPU, y de −34 % a −41 % en la
-  GPU, donde el entrenamiento y el hilo visual se solapan. Las demás tablas del
-  límite de tiempo siguen cruzando números de corridas distintas, así que son
+  de "aprendió" medidos.
+- Abierto: nadie ha decidido todavía qué se enseña en clase con el R² de la
+  sonda de profundidad —con la semilla 42 y 60 épocas, la celda de la LSTM llega
+  a 0.89, 0.91 y 0.87 con L = 20, 40 y 80, su estado oculto a 0.81, 0.75 y 0.75,
+  la GRU a 0.77, 0.75 y 0.93 y la RNN simple a 0.38, 0.54 y 0.31, medido por
+  Claude Code— ni si la vista necesita alguna cifra más. El criterio de
+  "aprendió" vive en `app._aprendio_en_esta_epoca`; las manchas y el texto no
+  tienen el suyo medido, así que de sus redes no se dice que ninguna aprendió ni
+  que recayó, y sus épocas y los valores de sus perillas siguen provisionales en
+  `config.py`. La muestra con que arrancan las manchas y el texto es la cero,
+  como los problemas que todavía no tienen la suya elegida. Con L=80 la lección
+  del módulo Inicialización sale al revés que en la suma —la matriz ortogonal y
+  la identidad llegan al 90 % en cuatro semillas de cinco y la de por omisión en
+  ninguna— y con esa misma longitud la red de 16 unidades aprende y las de 64 y
+  128 no; las dos cosas están en `experimentos/resultados/epocas_parentesis.txt`
+  y hay que decidir qué se enseña con ellas. El costo de los paréntesis cabe
+  sobrado en el límite de D81: el peor caso es el módulo Celda en la CPU, 10.16 s
+  por época y 10.2 minutos proyectados a 60 épocas contra los 28.6 del límite,
+  medido por el punto 7 de `experimentos/costo_enjambre.py` con la base de una
+  red sola en la misma corrida (D101) y con el programa de Miguel abierto en la
+  misma máquina. De antes sigue abierto esto: el mapa del gradiente de la LSTM
+  cambia muy poco entre el estado oculto y la celda —0.4 décadas de las 12.5 de
+  la escala de color, un 3 % de la rampa, medido por Claude Code—, así que al
+  mover el selector solo se ve moverse la gráfica de la señal de error (D129).
+  Con la ventana en su tamaño de arranque, 1 280 píxeles, el logo no cabe y no se
+  ve; aparece a partir de unos 1 390, medido por Claude Code abriendo el programa
+  a varios anchos. Lo que lo cambia es `config.ALTO_LOGO`. En la ventana mínima
+  los mapas del panel 1 quedan en doce píxeles de alto con las tres redes de
+  Celda y en cinco con cuatro redes, con 61 épocas dentro; el reparto se ajusta
+  con `config.ALTO_FILA_INFERIOR` y `config.PROP_MAPAS_Y_SENAL`. El resalte del
+  cursor es solo del panel de curvas (D118). Las corridas completas de 60 épocas
+  con la ventana abierta vistas por Claude Code son las de los módulos Celda e
+  Inicialización en los paréntesis con L=80; las de los otros dos módulos y las
+  de la suma solo las ha visto Miguel. El hilo visual no admite la RNN de dos
+  capas: `sonda.reconstruir` no acepta su copia de pesos. El tiempo por época de
+  una RNN tanh con T=200 no es constante a lo largo del entrenamiento, así que
+  las proyecciones de `experimentos/costo_enjambre.py` hechas con la mediana de
+  seis épocas son un techo donde no hay corrida completa. A eso se suma que esta
+  máquina es un escritorio y el tiempo por época de la misma red varía casi al
+  doble entre dos corridas según lo que tenga abierto el navegador: por eso los
+  puntos 4 y 7 miden su propia base en la misma corrida (D101) y el criterio de
+  tiempo de `verificar_redondeo.py` mide las dos perillas alternando (D138). Con
+  la base medida a la vez, el hilo visual no encarece la época: −4 % con dos y
+  con cuatro redes en la CPU, y de −34 % a −41 % en la GPU, donde el
+  entrenamiento y el hilo visual se solapan. Las demás tablas del límite de
+  tiempo siguen cruzando números de corridas distintas, así que son
   orientativas; rehacerlas con una base medida a la vez es trabajo de la etapa
   que decida el enjambre de verdad.
