@@ -1,0 +1,277 @@
+epocas_manchas — redondeo de subnormales: aceptado
+
+PERSISTENCIA A 12 MESES — medida de D5, por dos rutas
+  serie definitiva: 3327 meses; la prueba empieza en el índice 2852 (1986-09)
+  cálculo aparte desde el CSV: 0.478929
+  W = 12: 0.478929 (diferencia 3.7e-09)
+  W = 36: 0.478929 (diferencia 3.7e-09)
+  W = 66: 0.478929 (diferencia 3.7e-09)
+  W = 132: 0.478929 (diferencia 3.7e-09)
+  control negativo, horizonte de 11 meses: 0.429727 (fuera de la tolerancia, como debe)
+
+==================================================================================================
+MANCHAS · W = 12 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      2  5/5      2    0    0.273    0.281       52
+                  GRU             5/5      2  5/5      3  5/5      4    0    0.273    0.277       57
+                  LSTM            5/5      3  5/5      3  5/5      4    0    0.272    0.278       48
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      6    0    0.275    0.276       54
+                  32 unidades     5/5      2  5/5      3  5/5      4    0    0.273    0.273       52
+                  64 unidades     5/5      1  5/5      2  5/5      2    0    0.273    0.281       52
+                  128 unidades    5/5      1  5/5      1  5/5      2    0    0.274    0.288       55
+  Inicialización  por omisión     5/5      1  5/5      2  5/5      2    0    0.273    0.281       52
+                  ortogonal       5/5      1  5/5      1  5/5      2    0    0.270    0.281       54
+                  identidad       5/5      2  5/5      2  5/5      2    0    0.278    0.289       49
+  Activación      tanh            5/5      1  5/5      2  5/5      2    0    0.273    0.281       52
+                  ReLU            5/5      2  5/5      3  5/5      5    0    0.271    0.278       32
+
+==================================================================================================
+MANCHAS · W = 12 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      2  5/5      2    0    0.273    0.280       56
+                  GRU             5/5      2  5/5      3  5/5      4    0    0.271    0.275       70
+                  LSTM            5/5      3  5/5      3  5/5      4    0    0.271    0.284       48
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      6    0    0.272    0.280       67
+                  32 unidades     5/5      2  5/5      3  5/5      4    0    0.271    0.276       69
+                  64 unidades     5/5      1  5/5      2  5/5      2    0    0.273    0.280       56
+                  128 unidades    5/5      1  5/5      1  5/5      2    0    0.273    0.284       65
+  Inicialización  por omisión     5/5      1  5/5      2  5/5      2    0    0.273    0.280       56
+                  ortogonal       5/5      1  5/5      1  5/5      2    0    0.270    0.278       56
+                  identidad       5/5      2  5/5      2  5/5      2    0    0.275    0.286       75
+  Activación      tanh            5/5      1  5/5      2  5/5      2    0    0.273    0.280       56
+                  ReLU            5/5      2  5/5      3  5/5      5    0    0.271    0.280       61
+
+==================================================================================================
+MANCHAS · W = 12 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      2  5/5      2    0    0.273    0.286       56
+                  GRU             5/5      2  5/5      3  5/5      4    0    0.269    0.276       86
+                  LSTM            5/5      3  5/5      3  5/5      4    0    0.271    0.285       48
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      6    0    0.271    0.275       97
+                  32 unidades     5/5      2  5/5      3  5/5      4    0    0.270    0.278       89
+                  64 unidades     5/5      1  5/5      2  5/5      2    0    0.273    0.286       56
+                  128 unidades    5/5      1  5/5      1  5/5      2    0    0.272    0.284       87
+  Inicialización  por omisión     5/5      1  5/5      2  5/5      2    0    0.273    0.286       56
+                  ortogonal       5/5      1  5/5      1  5/5      2    0    0.270    0.283       56
+                  identidad       5/5      2  5/5      2  5/5      2    0    0.272    0.286       77
+  Activación      tanh            5/5      1  5/5      2  5/5      2    0    0.273    0.286       56
+                  ReLU            5/5      2  5/5      3  5/5      5    0    0.271    0.278       61
+
+==================================================================================================
+MANCHAS · W = 36 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      1  5/5      3    0    0.213    0.229       51
+                  GRU             5/5      2  5/5      3  5/5      5    0    0.197    0.203       47
+                  LSTM            5/5      2  5/5      3  5/5      4    0    0.199    0.208       58
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      7    0    0.229    0.237       56
+                  32 unidades     5/5      2  5/5      3  5/5      5    0    0.214    0.223       48
+                  64 unidades     5/5      1  5/5      1  5/5      3    0    0.213    0.229       51
+                  128 unidades    5/5      1  5/5      2  5/5      2    0    0.220    0.233       52
+  Inicialización  por omisión     5/5      1  5/5      1  5/5      3    0    0.213    0.229       51
+                  ortogonal       5/5      1  5/5      1  5/5      1    0    0.193    0.212       50
+                  identidad       5/5      1  5/5      1  5/5      1    0    0.185    0.207       43
+  Activación      tanh            5/5      1  5/5      1  5/5      3    0    0.213    0.229       51
+                  ReLU            5/5      2  5/5      2  5/5      5    0    0.203    0.205       59
+
+==================================================================================================
+MANCHAS · W = 36 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      1  5/5      3    0    0.203    0.216       67
+                  GRU             5/5      2  5/5      3  5/5      5    0    0.191    0.195       76
+                  LSTM            5/5      2  5/5      3  5/5      4    0    0.191    0.214       75
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      7    0    0.222    0.232       71
+                  32 unidades     5/5      2  5/5      3  5/5      5    0    0.213    0.227       57
+                  64 unidades     5/5      1  5/5      1  5/5      3    0    0.203    0.216       67
+                  128 unidades    5/5      1  5/5      2  5/5      2    0    0.209    0.226       73
+  Inicialización  por omisión     5/5      1  5/5      1  5/5      3    0    0.203    0.216       67
+                  ortogonal       5/5      1  5/5      1  5/5      1    0    0.186    0.198       63
+                  identidad       5/5      1  5/5      1  5/5      1    0    0.179    0.196       73
+  Activación      tanh            5/5      1  5/5      1  5/5      3    0    0.203    0.216       67
+                  ReLU            5/5      2  5/5      2  5/5      5    0    0.198    0.205       69
+
+==================================================================================================
+MANCHAS · W = 36 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      1  5/5      3    0    0.198    0.228       93
+                  GRU             5/5      2  5/5      3  5/5      5    0    0.186    0.195       98
+                  LSTM            5/5      2  5/5      3  5/5      4    0    0.183    0.203       84
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      7    0    0.219    0.232       90
+                  32 unidades     5/5      2  5/5      3  5/5      5    0    0.212    0.222       83
+                  64 unidades     5/5      1  5/5      1  5/5      3    0    0.198    0.228       93
+                  128 unidades    5/5      1  5/5      2  5/5      2    0    0.208    0.226       73
+  Inicialización  por omisión     5/5      1  5/5      1  5/5      3    0    0.198    0.228       93
+                  ortogonal       5/5      1  5/5      1  5/5      1    0    0.186    0.205       63
+                  identidad       5/5      1  5/5      1  5/5      1    0    0.179    0.205       77
+  Activación      tanh            5/5      1  5/5      1  5/5      3    0    0.198    0.228       93
+                  ReLU            5/5      2  5/5      2  5/5      5    0    0.198    0.210       70
+
+==================================================================================================
+MANCHAS · W = 66 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      1  5/5      3    0    0.191    0.201       55
+                  GRU             5/5      2  5/5      3  5/5      5    0    0.157    0.166       57
+                  LSTM            5/5      2  5/5      3  5/5      4    0    0.155    0.178       53
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      7    0    0.216    0.227       58
+                  32 unidades     5/5      2  5/5      3  5/5      5    0    0.197    0.218       41
+                  64 unidades     5/5      1  5/5      1  5/5      3    0    0.191    0.201       55
+                  128 unidades    5/5      1  5/5      1  5/5      2    0    0.206    0.223       58
+  Inicialización  por omisión     5/5      1  5/5      1  5/5      3    0    0.191    0.201       55
+                  ortogonal       5/5      1  5/5      1  5/5      1    0    0.183    0.217       53
+                  identidad       5/5      1  5/5      1  5/5      1    0    0.165    0.191       48
+  Activación      tanh            5/5      1  5/5      1  5/5      3    0    0.191    0.201       55
+                  ReLU            5/5      2  5/5      2  5/5      4    0    0.191    0.207       50
+
+==================================================================================================
+MANCHAS · W = 66 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      1  5/5      3    0    0.188    0.206       67
+                  GRU             5/5      2  5/5      3  5/5      5    0    0.155    0.171       64
+                  LSTM            5/5      2  5/5      3  5/5      4    0    0.155    0.173       53
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      7    0    0.198    0.206       78
+                  32 unidades     5/5      2  5/5      3  5/5      5    0    0.193    0.203       47
+                  64 unidades     5/5      1  5/5      1  5/5      3    0    0.188    0.206       67
+                  128 unidades    5/5      1  5/5      1  5/5      2    0    0.194    0.219       72
+  Inicialización  por omisión     5/5      1  5/5      1  5/5      3    0    0.188    0.206       67
+                  ortogonal       5/5      1  5/5      1  5/5      1    0    0.183    0.214       53
+                  identidad       5/5      1  5/5      1  5/5      1    0    0.162    0.196       58
+  Activación      tanh            5/5      1  5/5      1  5/5      3    0    0.188    0.206       67
+                  ReLU            5/5      2  5/5      2  5/5      4    0    0.191    0.208       59
+
+==================================================================================================
+MANCHAS · W = 66 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      1  5/5      3    0    0.174    0.195       96
+                  GRU             5/5      2  5/5      3  5/5      5    0    0.152    0.178       89
+                  LSTM            5/5      2  5/5      3  5/5      4    0    0.155    0.186       53
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      7    0    0.197    0.210       89
+                  32 unidades     5/5      2  5/5      3  5/5      5    0    0.193    0.209       71
+                  64 unidades     5/5      1  5/5      1  5/5      3    0    0.174    0.195       96
+                  128 unidades    5/5      1  5/5      1  5/5      2    0    0.187    0.290       97
+  Inicialización  por omisión     5/5      1  5/5      1  5/5      3    0    0.174    0.195       96
+                  ortogonal       5/5      1  5/5      1  5/5      1    0    0.179    0.197       97
+                  identidad       5/5      1  5/5      1  5/5      1    0    0.159    0.184       66
+  Activación      tanh            5/5      1  5/5      1  5/5      3    0    0.174    0.195       96
+                  ReLU            5/5      2  5/5      2  5/5      4    0    0.191    0.194       84
+
+==================================================================================================
+MANCHAS · W = 132 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      1  5/5      3    0    0.203    0.227       44
+                  GRU             5/5      2  5/5      3  5/5      5    0    0.155    0.156       55
+                  LSTM            5/5      2  5/5      3  5/5      3    0    0.148    0.156       51
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      7    0    0.215    0.222       57
+                  32 unidades     5/5      2  5/5      3  5/5      5    0    0.208    0.217       44
+                  64 unidades     5/5      1  5/5      1  5/5      3    0    0.203    0.227       44
+                  128 unidades    5/5      1  5/5      1  5/5      2    0    0.214    0.235       50
+  Inicialización  por omisión     5/5      1  5/5      1  5/5      3    0    0.203    0.227       44
+                  ortogonal       5/5      1  5/5      1  5/5      1    0    0.182    0.219       36
+                  identidad       5/5      1  5/5      1  5/5      1    0    0.163    0.182       41
+  Activación      tanh            5/5      1  5/5      1  5/5      3    0    0.203    0.227       44
+                  ReLU            5/5      2  5/5      3  5/5      5    0    0.198    0.216       52
+
+==================================================================================================
+MANCHAS · W = 132 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      1  5/5      3    0    0.189    0.226       69
+                  GRU             5/5      2  5/5      3  5/5      5    0    0.150    0.163       73
+                  LSTM            5/5      2  5/5      3  5/5      3    0    0.144    0.148       72
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      7    0    0.207    0.224       71
+                  32 unidades     5/5      2  5/5      3  5/5      5    0    0.203    0.231       66
+                  64 unidades     5/5      1  5/5      1  5/5      3    0    0.189    0.226       69
+                  128 unidades    5/5      1  5/5      1  5/5      2    0    0.202    0.226       64
+  Inicialización  por omisión     5/5      1  5/5      1  5/5      3    0    0.189    0.226       69
+                  ortogonal       5/5      1  5/5      1  5/5      1    0    0.180    0.190       57
+                  identidad       5/5      1  5/5      1  5/5      1    0    0.163    0.185       41
+  Activación      tanh            5/5      1  5/5      1  5/5      3    0    0.189    0.226       69
+                  ReLU            5/5      2  5/5      3  5/5      5    0    0.198    0.205       70
+
+==================================================================================================
+MANCHAS · W = 132 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  persistencia a 12 meses: 0.4789 (medida de D5)
+  0 %, 10 %, 20 % = de cuántas semillas la red mejora la persistencia en ese porcentaje de su error, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la medida en la mejor época y en la última · ép. = mediana de la mejor época
+==================================================================================================
+  módulo          red                     0%         10%         20%
+                                    n    ép.    n    ép.    n    ép.  div    mejor   última      ép.
+  Celda           RNN simple      5/5      1  5/5      1  5/5      3    0    0.189    0.219       69
+                  GRU             5/5      2  5/5      3  5/5      5    0    0.148    0.164       87
+                  LSTM            5/5      2  5/5      3  5/5      3    0    0.139    0.162       89
+  Unidades        16 unidades     5/5      3  5/5      4  5/5      7    0    0.204    0.215       82
+                  32 unidades     5/5      2  5/5      3  5/5      5    0    0.199    0.216       98
+                  64 unidades     5/5      1  5/5      1  5/5      3    0    0.189    0.219       69
+                  128 unidades    5/5      1  5/5      1  5/5      2    0    0.197    0.223       85
+  Inicialización  por omisión     5/5      1  5/5      1  5/5      3    0    0.189    0.219       69
+                  ortogonal       5/5      1  5/5      1  5/5      1    0    0.176    0.212       57
+                  identidad       5/5      1  5/5      1  5/5      1    0    0.157    0.185       41
+  Activación      tanh            5/5      1  5/5      1  5/5      3    0    0.189    0.219       69
+                  ReLU            5/5      2  5/5      3  5/5      5    0    0.189    0.196       84
+
+DIVERGENCIAS, una por una
+  ninguna
+
+ÚLTIMA ÉPOCA PEOR QUE LA MEJOR — con el corte de 100 épocas; una corrida es una red con una semilla
+  W = 12: 42 de 45
+  W = 36: 43 de 45
+  W = 66: 42 de 45
+  W = 132: 44 de 45
+  en total: 171 de 180
+
+CONTROL — la tanh del enjambre de Activación frente a la RNN simple de Celda
+  series distintas: 0; mayor diferencia entre las que difieren: 0.00e+00
+
+TIEMPO — 80 corridas de enjambre, 16.6 minutos en total, mediana 13 s por corrida

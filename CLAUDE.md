@@ -231,19 +231,20 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: el hito C está cerrado. Los paréntesis corren en los cuatro
-  módulos con sus tres gráficas, su tabla de aciertos, su línea de la muestra y
-  su vista de la profundidad, y el recorrido de Miguel dejó arreglados el
-  triángulo de debajo de la matriz de memoria, que salía con la regla de la suma
-  (D153), el título del mapa, que nombraba un estado que no se dibujaba, los
-  huecos de la tabla del resumen, la cifra con que se describe una red, que
-  ahora es el acierto en los tres sitios (D154), la marca de la recaída (D155) y
-  la muestra con que abre el problema (D156). Último commit: el del cierre del
-  hito, en la punta de `main`.
-- Lo siguiente: las manchas solares, que es el tercer problema, con su vista de
-  la predicción contra la serie real, sus épocas, sus valores de W y su criterio
-  de "aprendió" medidos.
-- Abierto: nadie ha decidido todavía qué se enseña en clase con el R² de la
+- Dónde estamos: el hito C está cerrado y la Etapa D tiene su medición de las
+  manchas solares (`experimentos/epocas_manchas.py`, su tabla en
+  `experimentos/resultados/epocas_manchas.txt`): cuatro módulos, W = 12, 36, 66
+  y 132, cinco semillas y 100 épocas en la GPU, sin tocar el motor. Último commit:
+  el de esta medición, en la punta de `main`.
+- Lo siguiente: que Miguel decida con esa tabla las épocas, los valores de W y
+  el criterio de "aprendió" de las manchas; después, su vista de la predicción
+  contra la serie real.
+- Abierto: con 0, 10 y 20 % de ganancia sobre la persistencia (0.4789) las 180 corridas
+  (red y semilla) la superan, con medianas de la primera época entre 1 y 7, así
+  que ese criterio no separa nada;
+  las medianas de la mejor medida están entre 0.14 y 0.27, un 44 a 71 % por
+  debajo, y la última época es peor que la mejor en 171 de 180 corridas, medido
+  por Claude Code. nadie ha decidido todavía qué se enseña en clase con el R² de la
   sonda de profundidad —con la semilla 42 y 60 épocas, la celda de la LSTM llega
   a 0.89, 0.91 y 0.87 con L = 20, 40 y 80, su estado oculto a 0.81, 0.75 y 0.75,
   la GRU a 0.77, 0.75 y 0.93 y la RNN simple a 0.38, 0.54 y 0.31, medido por
