@@ -1,0 +1,80 @@
+atajo_manchas
+
+ATAJO LINEAL — medida de D5 en el tramo de prueba
+  ridge: peso elegido en el último 20% del entrenamiento; 'entren.' es la medida del ajuste sin regularizar sobre su propio entrenamiento
+  W      persistencia   lineal sin reg.   entren.   ridge    peso
+  12         0.4789           0.3335    0.3845   0.3335   0.001
+  36         0.4789           0.2749    0.3275   0.2749   0.001
+  66         0.4789           0.2874    0.3215   0.2874   0.001
+  132        0.4789           0.2661    0.2917   0.2550   100
+
+COMPROBACIÓN DEL ATAJO — lstsq sobre los tensores del programa contra las ecuaciones normales desde el CSV
+  W = 12: 0.333546 contra 0.333546 (diferencia 5.5e-09); control con horizonte 11: 0.309116
+  W = 36: 0.274907 contra 0.274907 (diferencia 5.6e-10); control con horizonte 11: 0.257415
+  W = 66: 0.287409 contra 0.287409 (diferencia 9.8e-10); control con horizonte 11: 0.269484
+  W = 132: 0.266138 contra 0.266138 (diferencia 6.7e-10); control con horizonte 11: 0.252527
+
+DISPERSIÓN ENTRE SEMILLAS — corte 60 épocas; mín / mediana / máx
+
+  W = 12 · persistencia 0.4789 · atajo lineal 0.3335 / ridge 0.3335
+  módulo          red                  mejor época             última (ép. 60)      
+  Celda           RNN simple    0.272 / 0.273 / 0.277     0.273 / 0.281 / 0.284
+                  GRU           0.270 / 0.273 / 0.276     0.273 / 0.277 / 0.278
+                  LSTM          0.268 / 0.272 / 0.275     0.275 / 0.278 / 0.279
+  Unidades        16 unidades   0.270 / 0.275 / 0.276     0.275 / 0.276 / 0.280
+                  32 unidades   0.270 / 0.273 / 0.279     0.271 / 0.273 / 0.291
+                  64 unidades   0.272 / 0.273 / 0.277     0.273 / 0.281 / 0.284
+                  128 unidades  0.272 / 0.274 / 0.275     0.275 / 0.288 / 0.296
+  Inicialización  por omisión   0.272 / 0.273 / 0.277     0.273 / 0.281 / 0.284
+                  ortogonal     0.268 / 0.270 / 0.274     0.268 / 0.281 / 0.282
+                  identidad     0.276 / 0.278 / 0.279     0.278 / 0.289 / 0.297
+  Activación      tanh          0.272 / 0.273 / 0.277     0.273 / 0.281 / 0.284
+                  ReLU          0.268 / 0.271 / 0.277     0.276 / 0.278 / 0.290
+
+  W = 36 · persistencia 0.4789 · atajo lineal 0.2749 / ridge 0.2749
+  módulo          red                  mejor época             última (ép. 60)      
+  Celda           RNN simple    0.197 / 0.213 / 0.218     0.197 / 0.229 / 0.237
+                  GRU           0.191 / 0.197 / 0.199     0.193 / 0.203 / 0.237
+                  LSTM          0.188 / 0.199 / 0.217     0.198 / 0.208 / 0.220
+  Unidades        16 unidades   0.216 / 0.229 / 0.251     0.218 / 0.237 / 0.251
+                  32 unidades   0.212 / 0.214 / 0.217     0.216 / 0.223 / 0.229
+                  64 unidades   0.197 / 0.213 / 0.218     0.197 / 0.229 / 0.237
+                  128 unidades  0.213 / 0.220 / 0.228     0.223 / 0.233 / 0.256
+  Inicialización  por omisión   0.197 / 0.213 / 0.218     0.197 / 0.229 / 0.237
+                  ortogonal     0.186 / 0.193 / 0.198     0.186 / 0.212 / 0.227
+                  identidad     0.179 / 0.185 / 0.190     0.198 / 0.207 / 0.214
+  Activación      tanh          0.197 / 0.213 / 0.218     0.197 / 0.229 / 0.237
+                  ReLU          0.183 / 0.203 / 0.222     0.203 / 0.205 / 0.227
+
+  W = 66 · persistencia 0.4789 · atajo lineal 0.2874 / ridge 0.2874
+  módulo          red                  mejor época             última (ép. 60)      
+  Celda           RNN simple    0.179 / 0.191 / 0.199     0.188 / 0.201 / 0.246
+                  GRU           0.147 / 0.157 / 0.162     0.147 / 0.166 / 0.172
+                  LSTM          0.147 / 0.155 / 0.159     0.154 / 0.178 / 0.187
+  Unidades        16 unidades   0.186 / 0.216 / 0.229     0.214 / 0.227 / 0.242
+                  32 unidades   0.187 / 0.197 / 0.204     0.207 / 0.218 / 0.241
+                  64 unidades   0.179 / 0.191 / 0.199     0.188 / 0.201 / 0.246
+                  128 unidades  0.179 / 0.206 / 0.218     0.199 / 0.223 / 0.252
+  Inicialización  por omisión   0.179 / 0.191 / 0.199     0.188 / 0.201 / 0.246
+                  ortogonal     0.179 / 0.183 / 0.204     0.205 / 0.217 / 0.287
+                  identidad     0.162 / 0.165 / 0.170     0.178 / 0.191 / 0.210
+  Activación      tanh          0.179 / 0.191 / 0.199     0.188 / 0.201 / 0.246
+                  ReLU          0.174 / 0.191 / 0.201     0.180 / 0.207 / 0.262
+
+  W = 132 · persistencia 0.4789 · atajo lineal 0.2661 / ridge 0.2550
+  módulo          red                  mejor época             última (ép. 60)      
+  Celda           RNN simple    0.189 / 0.203 / 0.213     0.216 / 0.227 / 0.287
+                  GRU           0.149 / 0.155 / 0.163     0.151 / 0.156 / 0.165
+                  LSTM          0.145 / 0.148 / 0.160     0.145 / 0.156 / 0.180
+  Unidades        16 unidades   0.207 / 0.215 / 0.225     0.207 / 0.222 / 0.236
+                  32 unidades   0.199 / 0.208 / 0.216     0.212 / 0.217 / 0.242
+                  64 unidades   0.189 / 0.203 / 0.213     0.216 / 0.227 / 0.287
+                  128 unidades  0.197 / 0.214 / 0.225     0.197 / 0.235 / 0.262
+  Inicialización  por omisión   0.189 / 0.203 / 0.213     0.216 / 0.227 / 0.287
+                  ortogonal     0.176 / 0.182 / 0.202     0.197 / 0.219 / 0.369
+                  identidad     0.157 / 0.163 / 0.171     0.161 / 0.182 / 0.307
+  Activación      tanh          0.189 / 0.203 / 0.213     0.216 / 0.227 / 0.287
+                  ReLU          0.180 / 0.198 / 0.216     0.208 / 0.216 / 0.226
+
+REDES A LAS QUE EL ATAJO LINEAL MÁS FUERTE DE SU W LE GANA, AUN CON LA MEJOR ÉPOCA DE SU PEOR SEMILLA
+  ninguna

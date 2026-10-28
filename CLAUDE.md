@@ -231,28 +231,26 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: el hito C está cerrado y la Etapa D tiene su medición de las
-  manchas solares (`experimentos/epocas_manchas.py`, su tabla en
-  `experimentos/resultados/epocas_manchas.txt`): cuatro módulos, W = 12, 36, 66
-  y 132, cinco semillas y 100 épocas en la GPU, sin tocar el motor. Último commit:
-  el de esta medición, en la punta de `main`.
-- Lo siguiente: que Miguel decida con esa tabla las épocas, los valores de W y
-  el criterio de "aprendió" de las manchas; después, su vista de la predicción
-  contra la serie real.
-- Abierto: con 0, 10 y 20 % de ganancia sobre la persistencia (0.4789) las 180 corridas
-  (red y semilla) la superan, con medianas de la primera época entre 1 y 7, así
-  que ese criterio no separa nada;
-  las medianas de la mejor medida están entre 0.14 y 0.27, un 44 a 71 % por
-  debajo, y la última época es peor que la mejor en 171 de 180 corridas, medido
-  por Claude Code. nadie ha decidido todavía qué se enseña en clase con el R² de la
+- Dónde estamos: el hito C está cerrado y la Etapa D tiene medidas las manchas
+  solares: 60 épocas y W = 12, 36, 66 y 132 fijos en `config.py` (D157), con su
+  tabla en `experimentos/resultados/epocas_manchas.txt` y la del atajo lineal y la
+  dispersión entre semillas en `atajo_manchas.txt`. Último commit: el de esta
+  sesión, en la punta de `main`.
+- Lo siguiente: que Miguel decida el criterio de "aprendió" de las manchas, y
+  después su vista de la predicción contra la serie real.
+- Abierto: el atajo lineal logra 0.334, 0.275, 0.287 y 0.266 con W = 12, 36, 66 y
+  132 (0.255 con ridge en W = 132) contra 0.479 de la persistencia, y ninguna red
+  queda por encima de él ni con la mejor época de su peor semilla; la última época
+  es peor que la mejor en 171 de 180 corridas de 100 épocas, medido por Claude
+  Code. Nadie ha decidido todavía qué se enseña en clase con el R² de la
   sonda de profundidad —con la semilla 42 y 60 épocas, la celda de la LSTM llega
   a 0.89, 0.91 y 0.87 con L = 20, 40 y 80, su estado oculto a 0.81, 0.75 y 0.75,
   la GRU a 0.77, 0.75 y 0.93 y la RNN simple a 0.38, 0.54 y 0.31, medido por
   Claude Code— ni si la vista necesita alguna cifra más. El criterio de
   "aprendió" vive en `app._aprendio_en_esta_epoca`; las manchas y el texto no
   tienen el suyo medido, así que de sus redes no se dice que ninguna aprendió ni
-  que recayó, y sus épocas y los valores de sus perillas siguen provisionales en
-  `config.py`. La muestra con que arrancan las manchas y el texto es la cero,
+  que recayó, y las épocas del texto y los valores de su perilla siguen
+  provisionales en `config.py`. La muestra con que arrancan las manchas y el texto es la cero,
   como los problemas que todavía no tienen la suya elegida. Con L=80 la lección
   del módulo Inicialización sale al revés que en la suma —la matriz ortogonal y
   la identidad llegan al 90 % en cuatro semillas de cinco y la de por omisión en

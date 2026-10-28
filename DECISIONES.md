@@ -1110,3 +1110,13 @@ poda.
   tiene ninguna ni lleva triángulo (D153), así que con la semilla 42 el problema
   abría sin la posición que da la lección. La violación se pregunta con la misma
   función que coloca el triángulo, así que las dos coinciden por construcción.
+
+## Etapa D — las manchas solares
+
+- **D157** — Las manchas entrenan 60 épocas, como la suma y los paréntesis, y
+  sus valores de W son los de la especificación §5.3: 12, 36, 66 y 132. De 60 a
+  100 épocas la mejor medida apenas baja y ninguna de las 180 corridas diverge;
+  después de su mejor época las redes oscilan alrededor de una meseta. Con W = 12
+  ninguna red se separa de las demás, y con W = 66 y 132 aparece la ventaja de
+  las redes con compuerta. Medido en `experimentos/epocas_manchas.py`; el atajo
+  lineal y la dispersión entre semillas, en `experimentos/atajo_manchas.py`.

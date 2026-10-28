@@ -35,8 +35,8 @@ N_PRUEBA_SINTETICOS = 2_000   # suma y paréntesis
 # ── Perillas: longitud de la dependencia, por problema ───────────────────────
 # Suma y texto: T, pasos de la secuencia. Paréntesis: L, longitud de la cadena.
 # Manchas: W, meses de contexto que ve la red. Son los valores del control que
-# propone la especificación (§4); los de las manchas y el texto siguen
-# provisionales.
+# propone la especificación (§4); los del texto siguen provisionales. Los de las
+# manchas quedan fijos en los de §5.3 (D157).
 #
 # Los de los paréntesis se quedan en los tres de D4, ya medidos: con L=20
 # aprenden las doce redes y la caída del acierto al pasar a cadenas del doble de
@@ -164,12 +164,13 @@ TASA_ADAM = 1e-3
 # después de la época ochenta, una de ellas de la red con tangente hiperbólica,
 # que contradiría la lección del módulo Activación (D144).
 #
-# Las de las manchas y el texto siguen ⚠️ PROVISIONALES hasta que se mida cada
-# problema.
+# Las de las manchas son también las mismas sesenta: de 60 a 100 épocas la mejor
+# medida apenas baja y ninguna red diverge (`experimentos/epocas_manchas.py`).
+# Las del texto siguen ⚠️ PROVISIONALES hasta que se mida el problema.
 EPOCAS = {
     "suma":       60,
     "parentesis": 60,
-    "manchas":    200,
+    "manchas":    60,
     "texto":      30,
 }
 
