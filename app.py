@@ -92,6 +92,21 @@ class EstadoMotor:
         # el entrenamiento vaya en la GPU (D19).
         self.lote_sonda = None
 
+        # Lo propio de las manchas, que la vista de la predicción y la línea de
+        # la muestra necesitan y no cambia durante la corrida; vacío en los
+        # demás problemas. La entrada de TODO el tramo de prueba, en la CPU, que
+        # viaja en cada petición para que el hilo visual prediga la serie
+        # entera; la serie real de ese tramo y las fechas de sus meses, en
+        # número de manchas; la media y la desviación con que se normalizó,
+        # para devolver las predicciones a número de manchas; y el atajo lineal
+        # de la W cargada, que es el criterio de "aprendió" (D158).
+        self.serie_entrada = None
+        self.serie_real = ()
+        self.fechas_serie = ()
+        self.media_manchas = 0.0
+        self.desviacion_manchas = 1.0
+        self.atajo_manchas = None
+
         # Las cifras de cada época de cada red, como una lista por red en el
         # orden del enjambre. Las escribe el drenaje de la cola con lo que llega
         # del hilo de entrenamiento, así que la interfaz lee de aquí y no del
@@ -235,6 +250,7 @@ def cargar_enjambre(entre_fases=None) -> None:
                                             motor.problema)
     motor.lote_sonda = (entrada.to(visualizador.DISPOSITIVO_VISUAL),
                         objetivo.to(visualizador.DISPOSITIVO_VISUAL))
+    _cargar_lo_de_las_manchas()
     redes = motor.enjambre.redes
     motor.series = [[] for _ in redes]
     motor.tiempos = [[] for _ in redes]
@@ -275,6 +291,38 @@ def cargar_enjambre(entre_fases=None) -> None:
     _publicar_peticion(0, estados.app.token_visual)
 
 
+def _cargar_lo_de_las_manchas() -> None:
+    """Copia al motor lo que la vista de la predicción y la línea de la muestra
+    necesitan de los datos de las manchas, o lo vacía en los demás problemas.
+
+    Se copia aquí, en el hilo del bucle de dibujo y antes de que arranque el
+    hilo de entrenamiento, para que la interfaz no lea los datos del enjambre
+    mientras el otro hilo entrena con ellos. La serie real sale de los mismos
+    objetivos de prueba con que se mide la red, devueltos a número de manchas,
+    así que la curva negra y la medida de D5 hablan del mismo tramo."""
+    if motor.problema != "manchas":
+        motor.serie_entrada = None
+        motor.serie_real = ()
+        motor.fechas_serie = ()
+        motor.media_manchas, motor.desviacion_manchas = 0.0, 1.0
+        motor.atajo_manchas = None
+        return
+    d = motor.enjambre.datos_problema
+    motor.media_manchas, motor.desviacion_manchas = d.media, d.desviacion
+    motor.serie_entrada = d.entrada_prueba.to(visualizador.DISPOSITIVO_VISUAL)
+    motor.serie_real = tuple(a_manchas(v) for v in
+                             d.objetivo_prueba.cpu().tolist())
+    motor.fechas_serie = tuple(d.fechas_objetivo_prueba)
+    motor.atajo_manchas = d.atajo_lineal
+
+
+def a_manchas(valor: float) -> float:
+    """Un valor de la serie normalizada, devuelto a número de manchas con la
+    media y la desviación del tramo anterior a 1986-09 (`datos.cargar_manchas`).
+    Es lo que el alumno puede comparar con la serie publicada."""
+    return valor * motor.desviacion_manchas + motor.media_manchas
+
+
 def _referencias_del_problema() -> tuple:
     """Las rectas horizontales de la gráfica de ARRIBA del panel de curvas, como
     pares (valor, rótulo), para el problema y la perilla vigentes. La de arriba
@@ -293,9 +341,14 @@ def _referencias_del_problema() -> tuple:
     porque es la que convierte la gráfica en algo que se lee de un vistazo:
     cuándo cada curva la cruza es la época que la tabla del panel 4 escribe.
 
-    Los otros dos problemas entran con sus paneles, cada uno en su etapa; de
-    momento devuelven solo su línea base, que es la que el enjambre ya
-    calcula."""
+    En las manchas son también dos, las dos sobre la medida de D5 (D159): la
+    persistencia a 12 meses, que es la línea base de la especificación, y el
+    atajo lineal con ridge de la W cargada, que es el criterio de "aprendió"
+    (D158). La persistencia es la misma en las cuatro W; el atajo no, y por eso
+    su rótulo dice de qué W es.
+
+    El texto entra con su panel, en su etapa; de momento devuelve solo su línea
+    base, que es la que el enjambre ya calcula."""
     if motor.problema == "suma":
         return ((motor.enjambre.linea_base_perdida,
                  config.TEXTO_LINEA_BASE_SUMA),
@@ -306,6 +359,11 @@ def _referencias_del_problema() -> tuple:
                  config.TEXTO_LINEA_BASE_PARENTESIS),
                 (config.UMBRAL_APRENDE_PARENTESIS,
                  config.TEXTO_UMBRAL_PARENTESIS))
+    if motor.problema == "manchas":
+        return ((motor.enjambre.linea_base_metrica,
+                 config.TEXTO_LINEA_PERSISTENCIA),
+                (motor.atajo_manchas,
+                 config.TEXTO_LINEA_ATAJO.format(ventana=motor.perilla)))
     return ((motor.enjambre.linea_base_perdida, ""),)
 
 
@@ -345,9 +403,10 @@ def _muestra_inicial(entrada, objetivo) -> int:
     violación con la misma función que coloca el triángulo, así que las dos
     coinciden por construcción y no por acuerdo.
 
-    En los dos problemas, la muestra cero si ninguna cumple la regla. Las
-    manchas y el texto entran con sus paneles y cada uno decidirá qué muestra le
-    sirve de arranque; hasta entonces arrancan en la cero."""
+    En los dos problemas, la muestra cero si ninguna cumple la regla. En las
+    manchas también la cero, que predice 1986-09, el primer mes de la prueba:
+    ninguna ventana tiene un mes que sea el que hay que recordar, así que no hay
+    una muestra que enseñe más que otra. El texto entrará con su panel."""
     if motor.problema == "parentesis":
         if entrada is None:
             return 0
@@ -598,7 +657,7 @@ def _peticion(epoca: int) -> visualizador.PeticionVisual:
         epoca=epoca, problema=motor.problema, redes=tuple(entradas),
         detalle=detalle, entrada=entrada, objetivo=objetivo,
         muestra=motor.muestra, seleccionada=seleccionada,
-        tamanio_vocabulario=vocabulario)
+        tamanio_vocabulario=vocabulario, serie_entrada=motor.serie_entrada)
 
 
 def _publicar_peticion(epoca: int, token: int) -> None:
@@ -1222,6 +1281,8 @@ def partes_de_la_muestra() -> list:
         return []
     if motor.problema == "parentesis":
         return _partes_de_la_muestra_parentesis(paquete)
+    if motor.problema == "manchas":
+        return _partes_de_la_muestra_manchas(paquete)
     partes = [f"muestra {paquete.muestra}"]
     if paquete.marcas:
         partes.append("marcas en " + " y ".join(str(m + 1)
@@ -1257,6 +1318,26 @@ def _partes_de_la_muestra_parentesis(paquete) -> list:
         dice = ("balanceada" if detalle.prediccion > 0
                 else "no balanceada")
         partes.append(f"{detalle.etiqueta} dice {dice}")
+    return partes
+
+
+def _partes_de_la_muestra_manchas(paquete) -> list:
+    """Las partes de esa línea en las manchas: el mes que la muestra predice,
+    cuántas manchas hubo de verdad ese mes y cuántas predice la red
+    seleccionada. Las dos cifras en número de manchas y no en la escala
+    normalizada con que la red entrena, que no se puede comparar con nada que el
+    alumno conozca. Sin triángulos: la ventana no tiene ningún mes que sea el
+    que hay que recordar."""
+    partes = [f"muestra {paquete.muestra}"]
+    if 0 <= paquete.muestra < len(motor.fechas_serie):
+        anio, mes = motor.fechas_serie[paquete.muestra]
+        partes.append(f"se predice {anio}-{mes:02d}")
+    if paquete.objetivo is not None:
+        partes.append(f"real {a_manchas(paquete.objetivo):.1f}")
+    detalle = paquete.detalle
+    if detalle is not None and detalle.prediccion is not None:
+        partes.append(f"{detalle.etiqueta} predice "
+                      f"{a_manchas(detalle.prediccion):.1f}")
     return partes
 
 
@@ -1301,6 +1382,29 @@ def profundidad_vigente():
         if 0 <= resultado.indice < len(lecturas):
             lecturas[resultado.indice] = resultado.profundidad
     return paquete.epoca, paquete.profundidad_real, lecturas
+
+
+def prediccion_vigente():
+    """Lo que la vista de la predicción de las manchas dibuja, o `None`:
+    `(época, fechas, serie real, predicciones)`, con una predicción por red en
+    número de manchas, o `None` donde no hay nada que dibujar.
+
+    Sale de la última fila de la sonda que llegó y no del paquete vigente, al
+    revés que la profundidad: la predicción es de todo el tramo de prueba y no
+    depende de la muestra, así que no hay que esperar a que la muestra del
+    paquete sea la elegida. De una red que divergió no hay entrada en esa fila,
+    porque de la época en que diverge no se guarda copia de los pesos (D12): su
+    sitio queda en `None` y la leyenda lo dice."""
+    if motor.problema != "manchas" or not motor.filas_sonda:
+        return None
+    epoca = max(motor.filas_sonda)
+    predicciones = [None] * len(motor.etiquetas)
+    for resultado in motor.filas_sonda[epoca]:
+        if (resultado.prediccion_serie is not None
+                and 0 <= resultado.indice < len(predicciones)):
+            predicciones[resultado.indice] = tuple(
+                a_manchas(v) for v in resultado.prediccion_serie)
+    return epoca, motor.fechas_serie, motor.serie_real, predicciones
 
 
 def etiqueta_seleccionada() -> str:
@@ -1368,13 +1472,16 @@ def _aprendio_en_esta_epoca(cifras: dict) -> bool:
     Cada problema mira la cifra que le corresponde y en la dirección que le
     corresponde, y por eso el criterio no puede ser uno solo: en la suma es la
     pérdida de prueba, que baja, y en los paréntesis es el acierto de prueba,
-    que sube. Las manchas y el texto todavía no tienen criterio medido, así que
-    de ellos no se dice que ninguna red aprendió; cuando su etapa lo mida, su
-    umbral entra aquí y en `config`."""
+    que sube. En las manchas es la medida de D5, que baja, contra el atajo
+    lineal con ridge de su W (D158). El texto todavía no tiene criterio medido,
+    así que de él no se dice que ninguna red aprendió; cuando su etapa lo mida,
+    su umbral entra aquí y en `config`."""
     if motor.problema == "suma":
         return cifras["perdida_prueba"] < config.UMBRAL_APRENDE
     if motor.problema == "parentesis":
         return cifras["metrica_prueba"] >= config.UMBRAL_APRENDE_PARENTESIS
+    if motor.problema == "manchas":
+        return cifras["metrica_prueba"] < motor.atajo_manchas
     return False
 
 
@@ -1391,8 +1498,12 @@ def metrica_de(fila: dict):
     de las dos. Las tres van ahora con el acierto, que es la cifra del criterio
     de "aprendió" de ese problema (D154).
 
+    En las manchas es la medida de D5 —el error cuadrático de prueba entre la
+    varianza de la serie anterior a 1986-09—, que es la que se compara con la
+    persistencia y con el atajo (D158) y no la pérdida a secas.
+
     Devuelve `None` cuando esa red todavía no tiene ninguna época."""
-    if motor.problema == "parentesis":
+    if motor.problema in ("parentesis", "manchas"):
         return fila["metrica"]
     return fila["perdida"]
 
@@ -1411,14 +1522,16 @@ def resumen_redes() -> list:
     lo que tarda una de sus épocas.
 
     Qué quiere decir que aprendió, y por qué no es "superó la línea base". En
-    los dos problemas que hoy tienen criterio, el umbral queda del lado difícil
+    los tres problemas que hoy tienen criterio, el umbral queda del lado difícil
     de lo que logra el atajo del problema, y no en la línea base. En la suma las
     redes cruzan 1/6 en las primeras épocas al llegar a la meseta de 1/6 -
     1/(3T), que es sumar sin seleccionar: esa época no dice nada, y la que dice
     algo es cuándo la pérdida de prueba baja de 0.05, por debajo de 1/12, el
     error de recordar solo la marca cercana (D60). En los paréntesis la línea
     base es el 50 % de acierto, el atajo de la profundidad media de la cadena
-    llega al 68.8 %, y el umbral es el 90 % (D143).
+    llega al 68.8 %, y el umbral es el 90 % (D143). En las manchas la línea
+    base es la persistencia a 12 meses, a la que todas las redes ganan entre las
+    épocas 1 y 3, y el umbral es el atajo lineal con ridge de su W (D158).
 
     `aprendio` en `None` no quiere decir que no aprendió: quiere decir que
     todavía no, y mientras queden épocas puede dejar de ser verdad. Para que

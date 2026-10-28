@@ -1120,3 +1120,17 @@ poda.
   ninguna red se separa de las demás, y con W = 66 y 132 aparece la ventaja de
   las redes con compuerta. Medido en `experimentos/epocas_manchas.py`; el atajo
   lineal y la dispersión entre semillas, en `experimentos/atajo_manchas.py`.
+- **D158** — En las manchas una red aprendió en la primera época en que su
+  medida de prueba (D5) queda por debajo del atajo lineal con ridge de su W:
+  0.3335, 0.2749, 0.2874 y 0.2550 con W = 12, 36, 66 y 132. Es el análogo de
+  D60: el umbral va del lado difícil de lo que logra un atajo, y la persistencia
+  no sirve porque todas las redes le ganan entre las épocas 1 y 3. Se aparta de
+  §5.3, que solo nombra la persistencia como línea base. El atajo lo calcula
+  `datos.atajo_lineal_manchas` al cargar el problema, con el peso de ridge
+  elegido en la parte final del tramo de entrenamiento.
+- **D159** — En las manchas el panel 2 lleva dos rectas sobre la medida de D5:
+  la persistencia a 12 meses y el atajo lineal de la W elegida.
+- **D160** — La vista de la predicción dibuja todas las redes, como la de la
+  profundidad (D152), y se calcula en el paquete de cada época.
+- **D161** — La vista de la predicción nombra en su pie la fuente de los datos,
+  el WDC-SILSO, Royal Observatory of Belgium.

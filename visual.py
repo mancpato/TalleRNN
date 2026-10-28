@@ -1065,6 +1065,54 @@ def marcas_que_caben(pasos: int, ancho: float, ancho_char: float) -> tuple:
     return (1, pasos)
 
 
+def marcas_de_anios(fechas, ancho: float, ancho_char: float,
+                    pasos_anios) -> tuple:
+    """Las marcas del eje de fechas de la vista de la predicción: pares
+    (índice del mes en la serie, año rotulado), en los eneros de los años
+    múltiplos del paso.
+
+    El paso es el menor de `pasos_anios` que deja al menos dos caracteres de
+    hueco entre dos rótulos seguidos, por lo mismo que el eje de los pasos
+    (`marcas_que_caben`): con casi cuarenta años en un área estrecha, un rótulo
+    por año se pegaba al siguiente. `fechas` son pares (año, mes) seguidos, mes
+    a mes, uno por punto de la serie."""
+    if not fechas:
+        return ()
+    por_mes = ancho / len(fechas)
+    elegido = pasos_anios[-1]
+    for paso in pasos_anios:
+        if 12 * paso * por_mes >= 6 * ancho_char:
+            elegido = paso
+            break
+    return tuple((indice, str(anio)) for indice, (anio, mes) in enumerate(fechas)
+                 if mes == 1 and anio % elegido == 0)
+
+
+def eje_de_la_serie(maximo: float, factor: float, divisiones: int) -> tuple:
+    """El techo y las marcas del eje vertical de la vista de la predicción, de
+    cero a un poco más del máximo de la serie real, en números redondos de
+    manchas: `(techo, marcas)`.
+
+    El paso es el menor de la serie 1, 1.5, 2, 2.5, 3 y 5 por potencia de diez que
+    reparte el eje en a lo sumo `divisiones` tramos, y el techo es el primer
+    múltiplo del paso por encima de `maximo * factor`. El 1.5 está porque sin él,
+    con dos tramos, el máximo de la serie de prueba (284.5) subía el techo a 400
+    y la curva ocupaba dos tercios del alto; el 3, por lo mismo con un tramo. Redondos porque son número de manchas y un eje
+    rotulado "57.3" no ayuda a leer ninguna."""
+    if maximo <= 0 or divisiones < 1:
+        raise RuntimeError(f"eje_de_la_serie: máximo {maximo}, divisiones "
+                           f"{divisiones}")
+    alto = maximo * factor
+    potencia = 10 ** math.floor(math.log10(alto / divisiones))
+    for mantisa in (1, 1.5, 2, 2.5, 3, 5, 10):
+        paso = mantisa * potencia
+        if alto / paso <= divisiones:
+            break
+    techo = math.ceil(alto / paso) * paso
+    marcas = tuple(paso * i for i in range(int(round(techo / paso)) + 1))
+    return techo, marcas
+
+
 def partir_en_renglones(partes, separador: str, ancho: float,
                         ancho_char: float) -> tuple:
     """Reparte las partes de una línea de texto en renglones que caben en

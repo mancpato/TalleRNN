@@ -240,6 +240,12 @@ HORIZONTE_MANCHAS = 12
 ANIO_INICIO_PRUEBA_MANCHAS = 1986
 MES_INICIO_PRUEBA_MANCHAS  = 9
 
+# El atajo lineal de las manchas (`datos.atajo_lineal_manchas`): con qué pesos
+# de ridge se prueba y qué parte final del tramo de entrenamiento elige entre
+# ellos. Son los de `experimentos/atajo_manchas.py`, que lo midió (D158).
+PESOS_RIDGE_ATAJO = tuple(10.0 ** k for k in range(-3, 6))
+FRACCION_VALIDACION_ATAJO = 0.2
+
 # ── Texto ────────────────────────────────────────────────────────────────────
 # Marcas con que Project Gutenberg delimita la obra dentro de su archivo. El
 # encabezado y la licencia se conservan en disco (lo exige la licencia) y se
@@ -343,13 +349,15 @@ TITULO_PANEL4 = "Panel 4 · Resumen"
 
 # Qué resuelve cada problema, en una línea, junto a su selector. Es una prueba:
 # se verá en pantalla si una línea basta o si hace falta otra cosa; la
-# explicación completa va en el README de la Etapa G. Los otros tres problemas
-# escriben la suya cuando entren, y mientras no esté la línea no se dibuja.
+# explicación completa va en el README de la Etapa G. El texto escribirá la
+# suya cuando entre, y mientras no esté la línea no se dibuja.
 TEXTO_PROBLEMA = {
     "suma": ("Suma: la red lee T pares (número, marca) y debe dar la suma de "
              "los dos números marcados."),
     "parentesis": ("Paréntesis: la red lee L paréntesis y al final dice si la "
                    "cadena está balanceada."),
+    "manchas": ("Manchas solares: la red ve W meses de la serie y predice el "
+                "número de manchas 12 meses después."),
 }
 
 # Qué varía cada módulo, en una línea, a la derecha de los botones de módulo.
@@ -394,9 +402,8 @@ DURACION_NOTIF_S   = 4.0   # segundos que un aviso queda visible
 TIPOS_DESHABILITABLES = ("mvButton", "mvCombo", "mvSliderInt", "mvCheckbox")
 
 # ── Interfaz: valores de arranque y etiquetas ───────────────────────────────
-# Un solo problema hasta que la Etapa 3 cierre; los otros tres entran uno por
-# uno, cada uno con sus mediciones.
-PROBLEMAS_DISPONIBLES = ("suma", "parentesis")
+# Los problemas entran uno por uno, cada uno con sus mediciones; falta el texto.
+PROBLEMAS_DISPONIBLES = ("suma", "parentesis", "manchas")
 ETIQUETAS_PROBLEMA = {"suma": "Suma",
                       "parentesis": "Paréntesis",
                       "manchas": "Manchas solares",
@@ -646,6 +653,11 @@ TEXTO_LINEA_SIN_MARCAS = "sumar todo sin mirar las marcas"
 TEXTO_LINEA_BASE_PARENTESIS = "responder al azar"
 TEXTO_UMBRAL_PARENTESIS = "umbral de «aprendió»"
 TEXTO_LINEA_ENTROPIA_PARENTESIS = "ln 2, responder al azar"
+# Las rectas de las manchas, las dos sobre la medida de D5 (D159): la
+# persistencia, que es la línea base de la especificación, y el atajo lineal con
+# ridge de la W elegida, que es el criterio de "aprendió" (D158).
+TEXTO_LINEA_PERSISTENCIA = "persistencia a 12 meses"
+TEXTO_LINEA_ATAJO = "atajo lineal con ridge, W={ventana}"
 TEXTO_DIVERGIO = "divergió"
 TITULO_GRAFICA_PERDIDA = "pérdida de prueba"
 # Los títulos de las dos gráficas propias de los paréntesis. La de arriba es el
@@ -655,6 +667,10 @@ TITULO_GRAFICA_PERDIDA = "pérdida de prueba"
 # y eso se discute en clase (spec §5.2).
 TITULO_GRAFICA_ACIERTO = "acierto de prueba"
 TITULO_GRAFICA_ENTROPIA = "entropía cruzada de prueba"
+# El de la gráfica de arriba en las manchas: el error cuadrático de prueba
+# dividido entre la varianza de la serie anterior a 1986-09 (D5). Cabe en los
+# `ANCHO_TITULO_PANEL2` píxeles que el título tiene reservados.
+TITULO_GRAFICA_MANCHAS = "error normalizado"
 TITULO_GRAFICA_GRADIENTE = "norma del gradiente (mediana por época)"
 TEXTO_PANEL2_SIN_DATOS = "sin épocas todavía"
 
@@ -1012,23 +1028,29 @@ VISTA_ESTADO = "estado"
 VISTA_COMPUERTAS = "compuertas"
 VISTA_ESPECTRO = "espectro"
 VISTA_PROFUNDIDAD = "profundidad"
+VISTA_PREDICCION = "prediccion"
 VISTAS = (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO,
-          VISTA_PROFUNDIDAD)
+          VISTA_PROFUNDIDAD, VISTA_PREDICCION)
 ETIQUETAS_VISTA = {VISTA_MATRIZ: "matriz de memoria",
                    VISTA_ESTADO: "estado por unidad",
                    VISTA_COMPUERTAS: "compuertas",
                    VISTA_ESPECTRO: "espectro",
-                   VISTA_PROFUNDIDAD: "profundidad leída"}
+                   VISTA_PROFUNDIDAD: "profundidad leída",
+                   VISTA_PREDICCION: "predicción"}
 # Qué vistas existen en cada problema. Las cuatro primeras son de cualquier red
-# recurrente y están en los cuatro problemas; la quinta pregunta por la cantidad
-# que la cadena de paréntesis obliga a contar, y en la suma o en las manchas no
-# significa nada, así que el selector no la ofrece (spec §5.2). El selector sí
+# recurrente y están en los cuatro problemas; la de la profundidad pregunta por
+# la cantidad que la cadena de paréntesis obliga a contar, y en la suma o en las
+# manchas no significa nada, así que el selector no la ofrece (spec §5.2). La de
+# la predicción es la de las manchas (spec §5.3): la serie real del tramo de
+# prueba contra lo que predice cada red, que en los demás problemas no existe. El selector sí
 # lleva siempre todas las del problema, también las que la red seleccionada no
 # tiene, y entonces la vista dice por qué está vacía.
 VISTAS_DEL_PROBLEMA = {
     "suma": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO),
-    "parentesis": VISTAS,
-    "manchas": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO),
+    "parentesis": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS,
+                   VISTA_ESPECTRO, VISTA_PROFUNDIDAD),
+    "manchas": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO,
+                VISTA_PREDICCION),
     "texto": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO),
 }
 # Las compuertas que cada celda tiene (spec §7.3). La LSTM, la de entrada y la
@@ -1095,6 +1117,25 @@ MARGEN_PROFUNDIDAD = 2
 # todas del mismo paquete, que es de una época, y de una red que divergió no hay
 # ninguna, lo que su entrada de la leyenda dice.
 TEXTO_ROTULO_EPOCA_VISTA = "época {epoca}"
+
+# ── La vista de la predicción (spec §5.3) ───────────────────────────────────
+# Solo en las manchas. La serie real del tramo de prueba en negro y lo que
+# predice cada red en su color, mes a mes y con eje de fechas, en número de
+# manchas y no en la escala normalizada con que entrenan. Dibuja todas las
+# redes, como la de la profundidad (D160), y su pie nombra la fuente de los
+# datos, que la licencia de SILSO pide citar (D161).
+TITULO_VISTA_PREDICCION = "número de manchas del mes que se predice"
+TEXTO_SERIE_REAL = "serie real"
+TEXTO_SERIE_REAL_BREVE = "real"
+TEXTO_PREDICCION_SIN_DATO = "sin épocas todavía"
+TEXTO_FUENTE_MANCHAS = "datos: WDC-SILSO, Royal Observatory of Belgium"
+# El eje vertical lo fija la serie real: de cero a su máximo por este factor.
+# Lo que una red predice fuera se recorta, y por arriba lleva su triángulo en el
+# borde, como en el panel de curvas.
+FACTOR_TECHO_PREDICCION = 1.05
+# Cada cuántos años puede ir una marca del eje de fechas; se usa el menor que
+# deje hueco entre dos rótulos.
+PASOS_ANIOS_PREDICCION = (1, 2, 5, 10, 20)
 
 # ── La vista de los eigenvalores ────────────────────────────────────────────
 # La cuarta vista de la red SELECCIONADA: dos planos complejos, uno con los
@@ -1385,6 +1426,9 @@ TEXTO_MEJOR_RED = "mejor red: {etiqueta} con {perdida:.4f} de pérdida de prueba
 # problema y la que la tabla y las casillas dan (D154).
 TEXTO_MEJOR_RED_PARENTESIS = ("mejor red: {etiqueta} con {acierto:.1f}% de "
                               "acierto de prueba")
+# En las manchas, la de menor error normalizado (D5), la cifra de la tabla.
+TEXTO_MEJOR_RED_MANCHAS = ("mejor red: {etiqueta} con {medida:.4f} de error "
+                           "normalizado")
 TEXTO_MEJOR_RED_SIN_DATO = "mejor red: todavía no hay ninguna época"
 
 # ── Las casillas del panel de controles ─────────────────────────────────────

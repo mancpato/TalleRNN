@@ -51,6 +51,8 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
+import torch
+
 import datos
 import espectro
 import inspeccion
@@ -169,6 +171,10 @@ class PeticionVisual(NamedTuple):
     muestra:      int = 0        # qué muestra del lote se inspecciona
     seleccionada: int = 0        # qué red es la del detalle
     tamanio_vocabulario: int = 0
+    # En las manchas, la entrada de TODO el tramo de prueba, en la CPU: la vista
+    # de la predicción dibuja la serie entera y el lote de sonda son solo sus
+    # 64 primeros meses. `None` en los demás problemas.
+    serie_entrada: object = None
 
 
 class ResultadoSonda(NamedTuple):
@@ -189,12 +195,18 @@ class ResultadoSonda(NamedTuple):
     detalle porque su vista dibuja todas las redes, como la señal de error
     (D152), mientras el detalle es de una sola (D98). La lectura es la de la
     muestra que se está mirando, así que cambiar de muestra vuelve a pedir la
-    época actual, que es lo que ya hacía el detalle."""
+    época actual, que es lo que ya hacía el detalle.
+
+    `prediccion_serie` es, en las manchas, lo que la red predice para cada mes
+    del tramo de prueba, en la escala normalizada con que entrena, y `None` en
+    los demás problemas. Va aquí por lo mismo que la profundidad: su vista dibuja
+    todas las redes (D160). No depende de la muestra."""
     indice:      int
     etiqueta:    str
     sonda:       Optional[dict]
     error:       Optional[str]
     profundidad: Optional[dict] = None
+    prediccion_serie: Optional[tuple] = None
 
 
 class ResultadoDetalle(NamedTuple):
@@ -361,7 +373,8 @@ def calcular_paquete(peticion: PeticionVisual) -> PaqueteVisual:
                 error=None,
                 profundidad=(profundidad.calcular(red, peticion.entrada,
                                                   peticion.muestra)
-                             if peticion.problema == "parentesis" else None)))
+                             if peticion.problema == "parentesis" else None),
+                prediccion_serie=_predecir_la_serie(red, peticion)))
         except Exception as e:
             print(f"[visual] época {peticion.epoca}, red {entrada.etiqueta}: "
                   f"sin sonda por error — {e!r}")
@@ -382,6 +395,18 @@ def calcular_paquete(peticion: PeticionVisual) -> PaqueteVisual:
             if peticion.problema == "parentesis" else ()))
 
 
+def _predecir_la_serie(red, peticion: PeticionVisual):
+    """Lo que la red predice para cada mes del tramo de prueba de las manchas,
+    como tupla de números en la escala normalizada, o `None` si la petición no
+    trae la serie. Una sola pasada hacia delante, sin gradientes: son unos
+    cuatrocientos setenta meses y la red ya está reconstruida en la CPU para la
+    sonda."""
+    if peticion.serie_entrada is None:
+        return None
+    with torch.no_grad():
+        return tuple(red(peticion.serie_entrada).tolist())
+
+
 def _marcas_de_la_muestra(problema: str, muestra) -> tuple:
     """Qué posiciones de la muestra llevan el triángulo debajo de las vistas.
 
@@ -392,8 +417,9 @@ def _marcas_de_la_muestra(problema: str, muestra) -> tuple:
     no lleva marca (D153), y eso es información y no un hueco: la ausencia del
     triángulo dice que la cadena está bien formada.
 
-    Los otros dos problemas entran con sus paneles y decidirán qué posiciones
-    señalan; hasta entonces no señalan ninguna."""
+    En las manchas ninguna: la ventana no tiene un mes que sea el que hay que
+    recordar. El texto entrará con su panel; hasta entonces tampoco señala
+    ninguna."""
     if problema == "suma":
         return tuple(memoria.marcas_de(muestra))
     if problema == "parentesis":

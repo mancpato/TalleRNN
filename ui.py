@@ -1550,6 +1550,17 @@ def _dibujar_panel2(areas) -> tuple:
             visual.techo_perdida(orq.motor.linea_base),
             orq.motor.referencias_entropia, config.TITULO_GRAFICA_ENTROPIA,
             False, divergidas, orden, dl)
+    elif orq.motor.problema == "manchas":
+        # La medida de D5 y no la pérdida: es la que se compara con la
+        # persistencia y con el atajo, que son las dos rectas (D159). Las dos
+        # difieren solo en dividir entre la varianza de la serie anterior a
+        # 1986-09, que en la escala normalizada vale uno salvo el redondeo.
+        area_arriba, area_gradiente = areas
+        polilineas = _grafica_lineal(
+            area_arriba, serie_de("metrica_prueba"), rango_x, 0.0,
+            visual.techo_perdida(orq.motor.referencias[0][0]),
+            orq.motor.referencias, config.TITULO_GRAFICA_MANCHAS, True,
+            divergidas, orden, dl)
     else:
         area_arriba, area_gradiente = areas
         polilineas = _grafica_lineal(
@@ -2679,6 +2690,8 @@ def sincronizar_vistas() -> None:
         _dibujar_vista_estado(areas[0], ancho)
     elif _vista == config.VISTA_PROFUNDIDAD:
         _dibujar_vista_profundidad(areas[0], ancho)
+    elif _vista == config.VISTA_PREDICCION:
+        _dibujar_vista_prediccion(areas[0])
     else:
         _dibujar_vista_compuertas(areas[0], areas[1], ancho)
 
@@ -3159,6 +3172,110 @@ def _dibujar_vista_profundidad(area, ancho: int) -> None:
            area.y1 + config.SEPARACION_ETIQUETA_EJE + 6
            + config.ALTO_LINEA_ROTULO,
            config.TEXTO_ROTULO_EPOCA_VISTA.format(epoca=epoca),
+           config.COLOR_ATENUADO, dl)
+
+
+def _leyenda_de_prediccion(predicciones, ancho: float) -> list:
+    """Las entradas de la leyenda de la vista de la predicción, en UNA fila: la
+    serie real primero y detrás cada red con su nombre, en el orden de las
+    casillas. Una fila por lo mismo que la de la profundidad: la vista tiene un
+    solo renglón para ella.
+
+    Si los nombres no caben, que es lo que pasa con las cuatro redes de
+    Unidades en la ventana mínima, quedan la serie real y el trazo de cada red
+    en su color, sin nombre: el color es el mismo que esa red lleva en la
+    leyenda del panel de curvas, en su mapa y en su casilla (D35). Una red sin
+    predicción —la que divergió— va con el nombre apagado."""
+    largas = [(config.TEXTO_SERIE_REAL, config.COLOR_PROFUNDIDAD_REAL, False,
+               config.COLOR_PROFUNDIDAD_REAL)]
+    cortas = [(config.TEXTO_SERIE_REAL_BREVE, config.COLOR_PROFUNDIDAD_REAL,
+               False, config.COLOR_PROFUNDIDAD_REAL)]
+    for indice, suya in enumerate(predicciones):
+        etiqueta = orq.motor.etiquetas[indice]
+        color = orq.motor.colores[indice]
+        texto = etiqueta if suya is not None else f"{etiqueta} -"
+        apagado = color if suya is not None else config.COLOR_ATENUADO
+        largas.append((texto, apagado, False, color))
+        cortas.append(("" if suya is not None else "-", apagado, False, color))
+    if sum(_ancho_de_leyenda(e) for e in largas) <= ancho:
+        return largas
+    return cortas
+
+
+def _dibujar_vista_prediccion(area) -> None:
+    """La serie real del tramo de prueba de las manchas y lo que predice cada
+    red, mes a mes, en número de manchas (spec §5.3).
+
+    Dibuja todas las redes y no solo la seleccionada, como la de la profundidad
+    (D160): es una curva por red, y lo que se compara es cuál sigue a la serie.
+    La seleccionada va más gruesa. El eje vertical lo fija la serie REAL, de
+    cero a un poco más de su máximo, y no las predicciones: una red recién
+    inicializada predice cerca de la media y una que divergió, cualquier cosa;
+    un eje que las abarcara aplastaría la curva negra. Lo que se sale por arriba
+    lleva su triángulo en el borde.
+
+    El eje horizontal son los meses que se predicen, de 1986-09 al último mes
+    definitivo, con un rótulo en enero de cada tantos años. No es el eje de los
+    pasos de los mapas de encima —una ventana de W meses no es un tramo de la
+    serie—, así que esta vista, como la del espectro, no se alinea con ellos.
+    El pie nombra la fuente de los datos, el WDC-SILSO (D161), y a la derecha de
+    qué época son las predicciones (D78)."""
+    dl = TAG_DIBUJO_VISTAS
+    alto_linea = config.ALTO_LINEA_ROTULO
+    vigente = orq.prediccion_vigente()
+    if vigente is None or not vigente[2]:
+        _texto(area.x0, area.y0 - alto_linea - 1,
+               config.TEXTO_PREDICCION_SIN_DATO, config.COLOR_ATENUADO, dl)
+        _marco_vista(area, dl)
+        return
+    epoca, fechas, real, predicciones = vigente
+    meses = len(real)
+
+    # Tantos tramos como rótulos quepan uno encima de otro con su hueco: en la
+    # ventana mínima con cuatro redes el área mide unas decenas de píxeles, y
+    # con los cinco tramos del panel de curvas los rótulos se tapaban.
+    caben = int((area.y1 - area.y0)
+                // (alto_linea + config.HUECO_ETIQUETA_EJE_Y))
+    techo, marcas_y = visual.eje_de_la_serie(
+        max(real), config.FACTOR_TECHO_PREDICCION,
+        max(1, min(config.DIVISIONES_REJILLA_PANEL2, caben)))
+    _marco(area, meses, 0.0, techo, marcas_y, lambda v: f"{v:.0f}", dl,
+           con_eje_x=False)
+    # Primero las redes, la seleccionada al final, y la negra encima de todas:
+    # es la referencia contra la que se miran las demás.
+    orden = sorted(range(len(predicciones)),
+                   key=lambda i: i == orq.motor.seleccionada)
+    for indice in orden:
+        if predicciones[indice] is not None:
+            _curva(area, _puntos_por_paso(predicciones[indice]), meses, 0.0,
+                   techo, orq.motor.colores[indice], dl,
+                   grosor=_grosor_de(indice))
+    _curva(area, _puntos_por_paso(real), meses, 0.0, techo,
+           config.COLOR_PROFUNDIDAD_REAL, dl,
+           grosor=config.GROSOR_PROFUNDIDAD_REAL)
+
+    _texto(area.x0, area.y0 - 2 * alto_linea - 2,
+           config.TITULO_VISTA_PREDICCION, config.COLOR_ATENUADO, dl)
+    _banda_leyenda(area.x0, area.y0 - alto_linea - 1,
+                   _leyenda_de_prediccion(predicciones, area.x1 - area.x0), dl)
+
+    ancho_char = config.ANCHO_CHAR_ROTULO
+    for indice, anio in visual.marcas_de_anios(
+            fechas, area.x1 - area.x0, ancho_char,
+            config.PASOS_ANIOS_PREDICCION):
+        x, _ = visual.punto_a_pixel(indice + 0.5, 0.0, area, meses, 0.0,
+                                    techo)
+        dpg.draw_line((x, area.y1), (x, area.y1 + 4),
+                      color=config.COLOR_BORDE, parent=dl)
+        _texto(x - len(anio) * ancho_char / 2,
+               area.y1 + config.SEPARACION_ETIQUETA_EJE + 6, anio,
+               config.COLOR_ATENUADO, dl)
+    y_pie = (area.y1 + config.SEPARACION_ETIQUETA_EJE + 6
+             + config.ALTO_LINEA_ROTULO)
+    _texto(area.x0, y_pie, config.TEXTO_FUENTE_MANCHAS,
+           config.COLOR_ATENUADO, dl)
+    rotulo = config.TEXTO_ROTULO_EPOCA_VISTA.format(epoca=epoca)
+    _texto(area.x1 - len(rotulo) * ancho_char, y_pie, rotulo,
            config.COLOR_ATENUADO, dl)
 
 
@@ -3661,6 +3778,9 @@ def _texto_mejor_red(mejor) -> str:
         return config.TEXTO_MEJOR_RED_PARENTESIS.format(
             etiqueta=mejor["etiqueta"],
             acierto=100.0 * orq.metrica_de(mejor))
+    if orq.motor.problema == "manchas":
+        return config.TEXTO_MEJOR_RED_MANCHAS.format(
+            etiqueta=mejor["etiqueta"], medida=orq.metrica_de(mejor))
     return config.TEXTO_MEJOR_RED.format(etiqueta=mejor["etiqueta"],
                                          perdida=orq.metrica_de(mejor))
 

@@ -629,6 +629,8 @@ class DatosManchas:
     entrada_prueba:         torch.Tensor
     objetivo_prueba:        torch.Tensor
     linea_base:             float          # persistencia, con la métrica de arriba
+    atajo_lineal:           float          # regresión lineal con ridge, misma métrica
+    peso_ridge:             float          # el peso con que se ajustó el atajo
     media:                  float
     desviacion:             float
     varianza_referencia:    float
@@ -759,10 +761,62 @@ def cargar_manchas(ventana: int) -> DatosManchas:
                          "cero; la métrica dividiría entre cero")
     persistencia = torch.stack(persist_p)
     linea_base = metrica_manchas(persistencia, objetivo_p, varianza)
+    atajo, peso = atajo_lineal_manchas(entrada_e, objetivo_e, entrada_p,
+                                       objetivo_p, varianza)
 
     return DatosManchas(
-        entrada_e, objetivo_e, entrada_p, objetivo_p, linea_base,
+        entrada_e, objetivo_e, entrada_p, objetivo_p, linea_base, atajo, peso,
         media, desviacion, varianza, fechas_p, ventana)
+
+
+def _ajustar_ridge(x: torch.Tensor, y: torch.Tensor, peso: float) -> tuple:
+    """Regresión lineal con término independiente y penalización ridge de peso
+    `peso` sobre los coeficientes, no sobre el término independiente: se centran
+    las dos variables, se resuelven las ecuaciones normales penalizadas y el
+    término sale de las medias. En float64, porque con W = 132 las ventanas se
+    solapan casi enteras y las columnas de `x` son casi iguales."""
+    media_x, media_y = x.mean(dim=0), y.mean()
+    xc, yc = x - media_x, y - media_y
+    beta = torch.linalg.solve(
+        xc.T @ xc + peso * torch.eye(x.shape[1], dtype=x.dtype), xc.T @ yc)
+    return beta, media_y - media_x @ beta
+
+
+def atajo_lineal_manchas(entrada_e: torch.Tensor, objetivo_e: torch.Tensor,
+                         entrada_p: torch.Tensor, objetivo_p: torch.Tensor,
+                         varianza_referencia: float) -> tuple:
+    """El atajo lineal de las manchas: la regresión del valor de dentro de 12
+    meses sobre los W valores de la ventana, con ridge, medida en el tramo de
+    prueba con la métrica de D5. Devuelve (medida, peso de ridge).
+
+    Es la línea contra la que se dice que una red aprendió (D158): todas le
+    ganan a la persistencia entre las épocas 1 y 3, así que la persistencia no
+    separa a nadie, y el atajo es lo que logra una red sin estado que solo pesa
+    los meses que ve. El peso de ridge se elige entre
+    `config.PESOS_RIDGE_ATAJO` en la parte final del tramo de entrenamiento —el
+    último `config.FRACCION_VALIDACION_ATAJO` de sus ventanas, en orden
+    cronológico, ajustando con lo anterior— y nunca en la prueba; con el peso
+    elegido se reajusta con todo el entrenamiento. Con W = 12, 36 y 66 elige el
+    menor y el atajo es el de mínimos cuadrados sin regularizar; con W = 132
+    elige 100. Lo mide también `experimentos/atajo_manchas.py` por otra ruta."""
+    x = entrada_e.squeeze(-1).double().cpu()
+    y = objetivo_e.double().cpu()
+    xp = entrada_p.squeeze(-1).double().cpu()
+    yp = objetivo_p.double().cpu()
+    corte = int(round(x.shape[0] * (1.0 - config.FRACCION_VALIDACION_ATAJO)))
+    if corte < 1 or corte >= x.shape[0]:
+        raise ValueError(
+            f"el tramo de entrenamiento ({x.shape[0]} ventanas) no se puede "
+            f"partir para elegir el peso de ridge")
+    elegido, mejor = None, None
+    for peso in config.PESOS_RIDGE_ATAJO:
+        beta, sesgo = _ajustar_ridge(x[:corte], y[:corte], peso)
+        medida = metrica_manchas(x[corte:] @ beta + sesgo, y[corte:],
+                                 varianza_referencia)
+        if mejor is None or medida < mejor:
+            elegido, mejor = peso, medida
+    beta, sesgo = _ajustar_ridge(x, y, elegido)
+    return metrica_manchas(xp @ beta + sesgo, yp, varianza_referencia), elegido
 
 
 def metrica_manchas(prediccion: torch.Tensor, objetivo: torch.Tensor,

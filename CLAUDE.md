@@ -77,7 +77,8 @@ recursos/         el logo; su archivo lo hace Claude en la web
   4 y la línea de la mejor red— lo dice `app.metrica_de`, y la dirección con que
   se comparan dos, `app.mejora` (D154).
 - La sonda se calcula de todas las redes en cada época, y con ella la sonda
-  lineal de la profundidad en los paréntesis (D152); el estado, las compuertas,
+  lineal de la profundidad en los paréntesis (D152) y la predicción del tramo
+  de prueba en las manchas (D160); el estado, las compuertas,
   la predicción y el espectro, solo de la seleccionada, y viajan aparte en el
   mismo paquete (D58, D98). Solo la matriz de memoria se pide a mano y en
   reposo (D53).
@@ -231,27 +232,26 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: el hito C está cerrado y la Etapa D tiene medidas las manchas
-  solares: 60 épocas y W = 12, 36, 66 y 132 fijos en `config.py` (D157), con su
-  tabla en `experimentos/resultados/epocas_manchas.txt` y la del atajo lineal y la
-  dispersión entre semillas en `atajo_manchas.txt`. Último commit: el de esta
-  sesión, en la punta de `main`.
-- Lo siguiente: que Miguel decida el criterio de "aprendió" de las manchas, y
-  después su vista de la predicción contra la serie real.
-- Abierto: el atajo lineal logra 0.334, 0.275, 0.287 y 0.266 con W = 12, 36, 66 y
-  132 (0.255 con ridge en W = 132) contra 0.479 de la persistencia, y ninguna red
-  queda por encima de él ni con la mejor época de su peor semilla; la última época
-  es peor que la mejor en 171 de 180 corridas de 100 épocas, medido por Claude
-  Code. Nadie ha decidido todavía qué se enseña en clase con el R² de la
+- Dónde estamos: las manchas solares están en la interfaz con W = 12, 36, 66
+  y 132: el panel 2 con la persistencia y el atajo lineal, "aprendió" bajo el
+  atajo (D158), la línea de la muestra con el mes que se predice y la vista de
+  la predicción con la fuente al pie. Último commit: el de esta sesión, en la
+  punta de `main`.
+- Lo siguiente: que Miguel recorra las manchas; después, el texto.
+- Abierto: con W = 132 y la semilla 42 las tres redes de Celda aprenden en la
+  época 6, así que en las manchas "aprendió" separa poco: la diferencia está en
+  cuánto bajan (0.221 la RNN simple, 0.165 la GRU, 0.154 la LSTM), medido por
+  Claude Code. En la ventana mínima la vista de la predicción queda en unos
+  cuarenta píxeles de alto y su leyenda pierde los nombres de las redes con
+  cuatro redes. Nadie ha decidido todavía qué se enseña en clase con el R² de la
   sonda de profundidad —con la semilla 42 y 60 épocas, la celda de la LSTM llega
   a 0.89, 0.91 y 0.87 con L = 20, 40 y 80, su estado oculto a 0.81, 0.75 y 0.75,
   la GRU a 0.77, 0.75 y 0.93 y la RNN simple a 0.38, 0.54 y 0.31, medido por
   Claude Code— ni si la vista necesita alguna cifra más. El criterio de
-  "aprendió" vive en `app._aprendio_en_esta_epoca`; las manchas y el texto no
-  tienen el suyo medido, así que de sus redes no se dice que ninguna aprendió ni
-  que recayó, y las épocas del texto y los valores de su perilla siguen
-  provisionales en `config.py`. La muestra con que arrancan las manchas y el texto es la cero,
-  como los problemas que todavía no tienen la suya elegida. Con L=80 la lección
+  "aprendió" vive en `app._aprendio_en_esta_epoca`; el texto no tiene el suyo
+  medido, así que de sus redes no se dice que ninguna aprendió ni que recayó, y
+  sus épocas y los valores de su perilla siguen provisionales en `config.py`. Las
+  manchas y el texto arrancan en la muestra cero. Con L=80 la lección
   del módulo Inicialización sale al revés que en la suma —la matriz ortogonal y
   la identidad llegan al 90 % en cuatro semillas de cinco y la de por omisión en
   ninguna— y con esa misma longitud la red de 16 unidades aprende y las de 64 y
