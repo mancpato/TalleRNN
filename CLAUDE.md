@@ -232,15 +232,22 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: el hito D está cerrado. Las manchas solares corren en los
-  cuatro módulos con su vista de la predicción, y su costo cabe sobrado en el
-  límite de D81: el peor caso, el módulo Celda en la CPU con W = 132, es 3.17 s
-  por época y 3.2 minutos proyectados a 60, medido por el punto 8 de
-  `experimentos/costo_enjambre.py`. Último commit: el del cierre del hito D, en
-  la punta de `main`.
-- Lo siguiente: el texto, que es el cuarto problema, con sus épocas, sus valores
-  de T y su criterio de "aprendió" medidos.
-- Abierto: en las manchas "aprendió" separa poco, porque casi todas las redes
+- Dónde estamos: el texto tiene medidas sus épocas y sus atajos de n-gramas
+  (`experimentos/epocas_texto.py` y `atajo_texto.py`, con sus tablas en
+  `experimentos/resultados/epocas_texto.txt` y `atajo_texto.txt`): cuatro
+  módulos, T = 25, 50 y 100, cinco semillas y 100 épocas en la GPU, sin tocar el
+  motor. Último commit: el de esta medición, en la punta de `main`.
+- Lo siguiente: que Miguel decida con esas tablas las épocas, la tasa, los
+  valores de T, si 64 unidades bastan y el criterio de "aprendió" del texto;
+  después, su interfaz.
+- Abierto: en el texto los atajos de 1, 2 y 3 caracteres dan 4.40, 3.32 y 2.77 a
+  2.79 bits por carácter; la pérdida de prueba de las redes sigue bajando de la época
+  60 a la 100 (la RNN simple de 64 unidades con T = 25, de 2.571 a 2.518) y la
+  mejor época es casi siempre la última, así que 60 épocas no es meseta aquí. De
+  135 corridas, solo las 15 de la red de 16 unidades no bajan del atajo de 3
+  caracteres, y la de 128 unidades baja de la de 64 unos 0.19 a 0.23 bits con
+  intervalos que no se enciman, medido por Claude Code con `epocas_texto.txt`.
+  En las manchas "aprendió" separa poco, porque casi todas las redes
   bajan del atajo entre las épocas 1 y 14 y la diferencia está en cuánto bajan:
   con W = 132 y la semilla 42, 0.221 la RNN simple, 0.165 la GRU y 0.154 la
   LSTM. Con W = 66 y 132 los intervalos de la mejor medida entre cinco semillas

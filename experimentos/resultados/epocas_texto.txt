@@ -1,0 +1,265 @@
+epocas_texto — redondeo de subnormales: aceptado
+
+ATAJOS DE N-GRAMAS — bits por carácter en la prueba, en las mismas posiciones que ve la red
+  alfa = el suavizado elegido en el último 10% del entrenamiento
+  T      1 carácter (alfa)    2 caracteres (alfa)   3 caracteres (alfa)
+  25       4.4009 (0.0001)      3.3221 (0.05)        2.7878 (0.05)   
+  50       4.4021 (0.0001)      3.3231 (0.05)        2.7783 (0.05)   
+  100      4.4016 (0.0001)      3.3222 (0.05)        2.7715 (0.05)   
+
+==========================================================================================
+TEXTO · T = 25 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  atajos (bits por carácter): 1 car. 4.4009 · 2 car. 3.3221 · 3 car. 2.7878
+  n/5 y ép. = de cuántas semillas la pérdida de prueba baja del atajo, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la pérdida de prueba en la mejor época y en la última · entr. = pérdida de entrenamiento de la última
+==========================================================================================
+  módulo          red               1 car.    2 car.    3 car.
+                                    n  ép.    n  ép.    n  ép. div   mejor  última   entr.
+  Celda           RNN simple      5/5    1  5/5    5  5/5   19   0   2.571   2.571   2.555
+                  GRU             5/5    1  5/5    5  5/5   16   0   2.463   2.463   2.445
+                  LSTM            5/5    2  5/5    7  5/5   29   0   2.568   2.568   2.555
+  Unidades        16 unidades     5/5    2  5/5   13  0/5    -   0   3.005   3.005   2.996
+                  32 unidades     5/5    2  5/5    8  5/5   56   0   2.780   2.780   2.773
+                  64 unidades     5/5    1  5/5    5  5/5   19   0   2.571   2.571   2.555
+                  128 unidades    5/5    1  5/5    4  5/5   11   0   2.377   2.377   2.349
+  Inicialización  por omisión     5/5    1  5/5    5  5/5   19   0   2.571   2.571   2.555
+                  ortogonal       5/5    1  5/5    5  5/5   20   0   2.573   2.573   2.561
+                  identidad       5/5    2  5/5    6  5/5   24   0   2.593   2.593   2.582
+  Activación      tanh            5/5    1  5/5    5  5/5   19   0   2.571   2.571   2.555
+                  ReLU            5/5    1  5/5    4  5/5   18   0   2.592   2.592   2.577
+
+==========================================================================================
+TEXTO · T = 25 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  atajos (bits por carácter): 1 car. 4.4009 · 2 car. 3.3221 · 3 car. 2.7878
+  n/5 y ép. = de cuántas semillas la pérdida de prueba baja del atajo, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la pérdida de prueba en la mejor época y en la última · entr. = pérdida de entrenamiento de la última
+==========================================================================================
+  módulo          red               1 car.    2 car.    3 car.
+                                    n  ép.    n  ép.    n  ép. div   mejor  última   entr.
+  Celda           RNN simple      5/5    1  5/5    5  5/5   19   0   2.539   2.539   2.527
+                  GRU             5/5    1  5/5    5  5/5   16   0   2.427   2.427   2.416
+                  LSTM            5/5    2  5/5    7  5/5   29   0   2.501   2.501   2.492
+  Unidades        16 unidades     5/5    2  5/5   13  0/5    -   0   2.980   2.980   2.978
+                  32 unidades     5/5    2  5/5    8  5/5   56   0   2.752   2.752   2.748
+                  64 unidades     5/5    1  5/5    5  5/5   19   0   2.539   2.539   2.527
+                  128 unidades    5/5    1  5/5    4  5/5   11   0   2.344   2.344   2.322
+  Inicialización  por omisión     5/5    1  5/5    5  5/5   19   0   2.539   2.539   2.527
+                  ortogonal       5/5    1  5/5    5  5/5   20   0   2.543   2.543   2.530
+                  identidad       5/5    2  5/5    6  5/5   24   0   2.554   2.554   2.546
+  Activación      tanh            5/5    1  5/5    5  5/5   19   0   2.539   2.539   2.527
+                  ReLU            5/5    1  5/5    4  5/5   18   0   2.561   2.561   2.548
+
+==========================================================================================
+TEXTO · T = 25 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  atajos (bits por carácter): 1 car. 4.4009 · 2 car. 3.3221 · 3 car. 2.7878
+  n/5 y ép. = de cuántas semillas la pérdida de prueba baja del atajo, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la pérdida de prueba en la mejor época y en la última · entr. = pérdida de entrenamiento de la última
+==========================================================================================
+  módulo          red               1 car.    2 car.    3 car.
+                                    n  ép.    n  ép.    n  ép. div   mejor  última   entr.
+  Celda           RNN simple      5/5    1  5/5    5  5/5   19   0   2.518   2.519   2.505
+                  GRU             5/5    1  5/5    5  5/5   16   0   2.402   2.402   2.385
+                  LSTM            5/5    2  5/5    7  5/5   29   0   2.456   2.456   2.445
+  Unidades        16 unidades     5/5    2  5/5   13  0/5    -   0   2.962   2.962   2.962
+                  32 unidades     5/5    2  5/5    8  5/5   56   0   2.734   2.734   2.732
+                  64 unidades     5/5    1  5/5    5  5/5   19   0   2.518   2.519   2.505
+                  128 unidades    5/5    1  5/5    4  5/5   11   0   2.324   2.324   2.295
+  Inicialización  por omisión     5/5    1  5/5    5  5/5   19   0   2.518   2.519   2.505
+                  ortogonal       5/5    1  5/5    5  5/5   20   0   2.522   2.522   2.512
+                  identidad       5/5    2  5/5    6  5/5   24   0   2.529   2.529   2.522
+  Activación      tanh            5/5    1  5/5    5  5/5   19   0   2.518   2.519   2.505
+                  ReLU            5/5    1  5/5    4  5/5   18   0   2.545   2.545   2.532
+
+==========================================================================================
+TEXTO · T = 50 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  atajos (bits por carácter): 1 car. 4.4021 · 2 car. 3.3231 · 3 car. 2.7783
+  n/5 y ép. = de cuántas semillas la pérdida de prueba baja del atajo, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la pérdida de prueba en la mejor época y en la última · entr. = pérdida de entrenamiento de la última
+==========================================================================================
+  módulo          red               1 car.    2 car.    3 car.
+                                    n  ép.    n  ép.    n  ép. div   mejor  última   entr.
+  Celda           RNN simple      5/5    1  5/5    5  5/5   15   0   2.499   2.501   2.478
+                  GRU             5/5    1  5/5    5  5/5   13   0   2.383   2.383   2.357
+                  LSTM            5/5    1  5/5    7  5/5   25   0   2.489   2.489   2.474
+  Unidades        16 unidades     5/5    2  5/5   12  0/5    -   0   2.963   2.963   2.958
+                  32 unidades     5/5    1  5/5    7  5/5   39   0   2.725   2.725   2.721
+                  64 unidades     5/5    1  5/5    5  5/5   15   0   2.499   2.501   2.478
+                  128 unidades    5/5    1  5/5    3  5/5    9   0   2.289   2.289   2.249
+  Inicialización  por omisión     5/5    1  5/5    5  5/5   15   0   2.499   2.501   2.478
+                  ortogonal       5/5    1  5/5    5  5/5   16   0   2.502   2.502   2.482
+                  identidad       5/5    1  5/5    6  5/5   19   0   2.518   2.518   2.506
+  Activación      tanh            5/5    1  5/5    5  5/5   15   0   2.499   2.501   2.478
+                  ReLU            5/5    1  5/5    4  5/5   15   0   2.549   2.549   2.527
+
+==========================================================================================
+TEXTO · T = 50 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  atajos (bits por carácter): 1 car. 4.4021 · 2 car. 3.3231 · 3 car. 2.7783
+  n/5 y ép. = de cuántas semillas la pérdida de prueba baja del atajo, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la pérdida de prueba en la mejor época y en la última · entr. = pérdida de entrenamiento de la última
+==========================================================================================
+  módulo          red               1 car.    2 car.    3 car.
+                                    n  ép.    n  ép.    n  ép. div   mejor  última   entr.
+  Celda           RNN simple      5/5    1  5/5    5  5/5   15   0   2.471   2.471   2.448
+                  GRU             5/5    1  5/5    5  5/5   13   0   2.347   2.347   2.316
+                  LSTM            5/5    1  5/5    7  5/5   25   0   2.417   2.417   2.403
+  Unidades        16 unidades     5/5    2  5/5   12  0/5    -   0   2.936   2.936   2.932
+                  32 unidades     5/5    1  5/5    7  5/5   39   0   2.701   2.701   2.691
+                  64 unidades     5/5    1  5/5    5  5/5   15   0   2.471   2.471   2.448
+                  128 unidades    5/5    1  5/5    3  5/5    9   0   2.260   2.261   2.219
+  Inicialización  por omisión     5/5    1  5/5    5  5/5   15   0   2.471   2.471   2.448
+                  ortogonal       5/5    1  5/5    5  5/5   16   0   2.473   2.473   2.451
+                  identidad       5/5    1  5/5    6  5/5   19   0   2.483   2.483   2.464
+  Activación      tanh            5/5    1  5/5    5  5/5   15   0   2.471   2.471   2.448
+                  ReLU            5/5    1  5/5    4  5/5   15   0   2.515   2.515   2.497
+
+==========================================================================================
+TEXTO · T = 50 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  atajos (bits por carácter): 1 car. 4.4021 · 2 car. 3.3231 · 3 car. 2.7783
+  n/5 y ép. = de cuántas semillas la pérdida de prueba baja del atajo, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la pérdida de prueba en la mejor época y en la última · entr. = pérdida de entrenamiento de la última
+==========================================================================================
+  módulo          red               1 car.    2 car.    3 car.
+                                    n  ép.    n  ép.    n  ép. div   mejor  última   entr.
+  Celda           RNN simple      5/5    1  5/5    5  5/5   15   0   2.454   2.454   2.428
+                  GRU             5/5    1  5/5    5  5/5   13   0   2.327   2.327   2.293
+                  LSTM            5/5    1  5/5    7  5/5   25   0   2.370   2.370   2.352
+  Unidades        16 unidades     5/5    2  5/5   12  0/5    -   0   2.917   2.917   2.911
+                  32 unidades     5/5    1  5/5    7  5/5   39   0   2.684   2.684   2.675
+                  64 unidades     5/5    1  5/5    5  5/5   15   0   2.454   2.454   2.428
+                  128 unidades    5/5    1  5/5    3  5/5    9   0   2.241   2.244   2.196
+  Inicialización  por omisión     5/5    1  5/5    5  5/5   15   0   2.454   2.454   2.428
+                  ortogonal       5/5    1  5/5    5  5/5   16   0   2.454   2.454   2.431
+                  identidad       5/5    1  5/5    6  5/5   19   0   2.462   2.462   2.440
+  Activación      tanh            5/5    1  5/5    5  5/5   15   0   2.454   2.454   2.428
+                  ReLU            5/5    1  5/5    4  5/5   15   0   2.497   2.497   2.476
+
+==========================================================================================
+TEXTO · T = 100 · corte 60 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  atajos (bits por carácter): 1 car. 4.4016 · 2 car. 3.3222 · 3 car. 2.7715
+  n/5 y ép. = de cuántas semillas la pérdida de prueba baja del atajo, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la pérdida de prueba en la mejor época y en la última · entr. = pérdida de entrenamiento de la última
+==========================================================================================
+  módulo          red               1 car.    2 car.    3 car.
+                                    n  ép.    n  ép.    n  ép. div   mejor  última   entr.
+  Celda           RNN simple      5/5    1  5/5    4  5/5   13   0   2.453   2.453   2.430
+                  GRU             5/5    1  5/5    5  5/5   12   0   2.329   2.329   2.298
+                  LSTM            5/5    1  5/5    6  5/5   22   0   2.418   2.418   2.404
+  Unidades        16 unidades     5/5    2  5/5   12  0/5    -   0   2.941   2.941   2.931
+                  32 unidades     5/5    1  5/5    7  5/5   32   0   2.687   2.687   2.681
+                  64 unidades     5/5    1  5/5    4  5/5   13   0   2.453   2.453   2.430
+                  128 unidades    5/5    1  5/5    3  5/5    8   0   2.228   2.228   2.190
+  Inicialización  por omisión     5/5    1  5/5    4  5/5   13   0   2.453   2.453   2.430
+                  ortogonal       5/5    1  5/5    4  5/5   14   0   2.454   2.454   2.431
+                  identidad       5/5    1  5/5    5  5/5   17   0   2.466   2.466   2.450
+  Activación      tanh            5/5    1  5/5    4  5/5   13   0   2.453   2.453   2.430
+                  ReLU            5/5    1  5/5    4  5/5   13   0   2.517   2.517   2.496
+
+==========================================================================================
+TEXTO · T = 100 · corte 80 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  atajos (bits por carácter): 1 car. 4.4016 · 2 car. 3.3222 · 3 car. 2.7715
+  n/5 y ép. = de cuántas semillas la pérdida de prueba baja del atajo, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la pérdida de prueba en la mejor época y en la última · entr. = pérdida de entrenamiento de la última
+==========================================================================================
+  módulo          red               1 car.    2 car.    3 car.
+                                    n  ép.    n  ép.    n  ép. div   mejor  última   entr.
+  Celda           RNN simple      5/5    1  5/5    4  5/5   13   0   2.426   2.426   2.400
+                  GRU             5/5    1  5/5    5  5/5   12   0   2.297   2.297   2.262
+                  LSTM            5/5    1  5/5    6  5/5   22   0   2.345   2.345   2.321
+  Unidades        16 unidades     5/5    2  5/5   12  0/5    -   0   2.921   2.921   2.917
+                  32 unidades     5/5    1  5/5    7  5/5   32   0   2.664   2.664   2.656
+                  64 unidades     5/5    1  5/5    4  5/5   13   0   2.426   2.426   2.400
+                  128 unidades    5/5    1  5/5    3  5/5    8   0   2.202   2.202   2.158
+  Inicialización  por omisión     5/5    1  5/5    4  5/5   13   0   2.426   2.426   2.400
+                  ortogonal       5/5    1  5/5    4  5/5   14   0   2.427   2.427   2.407
+                  identidad       5/5    1  5/5    5  5/5   17   0   2.435   2.435   2.414
+  Activación      tanh            5/5    1  5/5    4  5/5   13   0   2.426   2.426   2.400
+                  ReLU            5/5    1  5/5    4  5/5   13   0   2.489   2.491   2.462
+
+==========================================================================================
+TEXTO · T = 100 · corte 100 épocas de 100 · semillas 0, 1, 42, 556, 6226 · cuda
+  atajos (bits por carácter): 1 car. 4.4016 · 2 car. 3.3222 · 3 car. 2.7715
+  n/5 y ép. = de cuántas semillas la pérdida de prueba baja del atajo, y mediana de la primera época
+  div = en cuántas diverge · mejor, última = mediana de la pérdida de prueba en la mejor época y en la última · entr. = pérdida de entrenamiento de la última
+==========================================================================================
+  módulo          red               1 car.    2 car.    3 car.
+                                    n  ép.    n  ép.    n  ép. div   mejor  última   entr.
+  Celda           RNN simple      5/5    1  5/5    4  5/5   13   0   2.409   2.409   2.380
+                  GRU             5/5    1  5/5    5  5/5   12   0   2.277   2.279   2.243
+                  LSTM            5/5    1  5/5    6  5/5   22   0   2.299   2.299   2.271
+  Unidades        16 unidades     5/5    2  5/5   12  0/5    -   0   2.902   2.902   2.900
+                  32 unidades     5/5    1  5/5    7  5/5   32   0   2.648   2.648   2.636
+                  64 unidades     5/5    1  5/5    4  5/5   13   0   2.409   2.409   2.380
+                  128 unidades    5/5    1  5/5    3  5/5    8   0   2.184   2.184   2.134
+  Inicialización  por omisión     5/5    1  5/5    4  5/5   13   0   2.409   2.409   2.380
+                  ortogonal       5/5    1  5/5    4  5/5   14   0   2.411   2.413   2.384
+                  identidad       5/5    1  5/5    5  5/5   17   0   2.416   2.416   2.388
+  Activación      tanh            5/5    1  5/5    4  5/5   13   0   2.409   2.409   2.380
+                  ReLU            5/5    1  5/5    4  5/5   13   0   2.469   2.469   2.447
+
+DISPERSIÓN ENTRE SEMILLAS — mejor pérdida de prueba, corte 60 épocas; mín / mediana / máx (bits)
+
+  T = 25
+  Celda           RNN simple    2.559 / 2.571 / 2.571
+                  GRU           2.459 / 2.463 / 2.471
+                  LSTM          2.556 / 2.568 / 2.578
+  Unidades        16 unidades   2.991 / 3.005 / 3.017
+                  32 unidades   2.773 / 2.780 / 2.782
+                  64 unidades   2.559 / 2.571 / 2.571
+                  128 unidades  2.374 / 2.377 / 2.381
+  Inicialización  por omisión   2.559 / 2.571 / 2.571
+                  ortogonal     2.572 / 2.573 / 2.582
+                  identidad     2.588 / 2.593 / 2.599
+  Activación      tanh          2.559 / 2.571 / 2.571
+                  ReLU          2.579 / 2.592 / 2.596
+
+  T = 50
+  Celda           RNN simple    2.488 / 2.499 / 2.508
+                  GRU           2.376 / 2.383 / 2.395
+                  LSTM          2.474 / 2.489 / 2.510
+  Unidades        16 unidades   2.951 / 2.963 / 2.970
+                  32 unidades   2.721 / 2.725 / 2.732
+                  64 unidades   2.488 / 2.499 / 2.508
+                  128 unidades  2.285 / 2.289 / 2.298
+  Inicialización  por omisión   2.488 / 2.499 / 2.508
+                  ortogonal     2.500 / 2.502 / 2.507
+                  identidad     2.512 / 2.518 / 2.532
+  Activación      tanh          2.488 / 2.499 / 2.508
+                  ReLU          2.523 / 2.549 / 2.559
+
+  T = 100
+  Celda           RNN simple    2.443 / 2.453 / 2.461
+                  GRU           2.315 / 2.329 / 2.334
+                  LSTM          2.401 / 2.418 / 2.429
+  Unidades        16 unidades   2.911 / 2.941 / 2.951
+                  32 unidades   2.678 / 2.687 / 2.691
+                  64 unidades   2.443 / 2.453 / 2.461
+                  128 unidades  2.224 / 2.228 / 2.241
+  Inicialización  por omisión   2.443 / 2.453 / 2.461
+                  ortogonal     2.443 / 2.454 / 2.468
+                  identidad     2.457 / 2.466 / 2.473
+  Activación      tanh          2.443 / 2.453 / 2.461
+                  ReLU          2.494 / 2.517 / 2.526
+
+CORRIDAS QUE NO BAJAN DEL ATAJO DE 3 CARACTERES
+  corte 60: T=25: 5 de 45 · T=50: 5 de 45 · T=100: 5 de 45 · en total 15 de 135
+  corte 80: T=25: 5 de 45 · T=50: 5 de 45 · T=100: 5 de 45 · en total 15 de 135
+  corte 100: T=25: 5 de 45 · T=50: 5 de 45 · T=100: 5 de 45 · en total 15 de 135
+
+128 UNIDADES CONTRA 64 — mejor pérdida de prueba (bits); mediana [mín, máx] de las cinco semillas
+  corte 60, T = 25: 64 → 2.571 [2.559, 2.571] · 128 → 2.377 [2.374, 2.381] · diferencia de medianas +0.193 · NO se enciman
+  corte 60, T = 50: 64 → 2.499 [2.488, 2.508] · 128 → 2.289 [2.285, 2.298] · diferencia de medianas +0.210 · NO se enciman
+  corte 60, T = 100: 64 → 2.453 [2.443, 2.461] · 128 → 2.228 [2.224, 2.241] · diferencia de medianas +0.225 · NO se enciman
+  corte 80, T = 25: 64 → 2.539 [2.528, 2.541] · 128 → 2.344 [2.342, 2.348] · diferencia de medianas +0.194 · NO se enciman
+  corte 80, T = 50: 64 → 2.471 [2.460, 2.479] · 128 → 2.260 [2.256, 2.266] · diferencia de medianas +0.211 · NO se enciman
+  corte 80, T = 100: 64 → 2.426 [2.417, 2.432] · 128 → 2.202 [2.198, 2.213] · diferencia de medianas +0.225 · NO se enciman
+  corte 100, T = 25: 64 → 2.518 [2.508, 2.523] · 128 → 2.324 [2.319, 2.326] · diferencia de medianas +0.195 · NO se enciman
+  corte 100, T = 50: 64 → 2.454 [2.444, 2.462] · 128 → 2.241 [2.237, 2.246] · diferencia de medianas +0.212 · NO se enciman
+  corte 100, T = 100: 64 → 2.409 [2.400, 2.414] · 128 → 2.184 [2.180, 2.196] · diferencia de medianas +0.225 · NO se enciman
+
+DIVERGENCIAS, una por una
+  ninguna
+
+CONTROL — la tanh del enjambre de Activación frente a la RNN simple de Celda
+  series distintas: 0; mayor diferencia entre las que difieren: 0.00e+00 bits
+
+TIEMPO — 60 corridas de enjambre, 51.9 minutos en total, mediana 51 s por corrida
