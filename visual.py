@@ -1151,6 +1151,47 @@ def partir_en_renglones(partes, separador: str, ancho: float,
     return tuple(renglones)
 
 
+def texto_para_pantalla(texto: str) -> str:
+    """El texto del Quijote listo para la fuente por omisión de Dear PyGui, que
+    llega hasta el final del latín-1 y nada más: el salto de línea se escribe ¶
+    y la raya, con dos guiones (`config.SUSTITUCIONES_TEXTO`). El salto de línea
+    se sustituye además porque partiría el renglón por donde no toca."""
+    return "".join(config.SUSTITUCIONES_TEXTO.get(c, c) for c in texto)
+
+
+def renglones_de_texto(texto: str, caracteres: int) -> tuple:
+    """Reparte un texto en renglones de a lo sumo `caracteres`, cortando solo
+    entre dos palabras.
+
+    Se hace antes de darle el texto a Dear PyGui porque su ajuste de línea
+    corta por donde cae el píxel y parte las palabras. El espacio donde cae el
+    corte no se escribe; los demás sí, también uno al principio. Una palabra más larga que el renglón entero sí se
+    parte, porque no cabe de ninguna otra manera; con ciento veinte caracteres
+    sorteados por una red recién iniciada, que no escribe espacios, pasa."""
+    if caracteres < 1:
+        raise RuntimeError(f"renglones_de_texto necesita al menos un carácter "
+                           f"por renglón: {caracteres}")
+    # `abierto` dice si el renglón en curso ya tiene algo, aunque sea una
+    # palabra vacía: un texto que empieza con espacio, o dos espacios seguidos,
+    # dan palabras vacías, y ese espacio es un carácter del libro que se
+    # conserva. Solo se pierde el espacio donde cae el corte.
+    renglones, actual, abierto = [], "", False
+    for palabra in texto.split(" "):
+        candidato = actual + " " + palabra if abierto else palabra
+        if len(candidato) <= caracteres:
+            actual, abierto = candidato, True
+            continue
+        if abierto:
+            renglones.append(actual)
+        while len(palabra) > caracteres:
+            renglones.append(palabra[:caracteres])
+            palabra = palabra[caracteres:]
+        actual, abierto = palabra, True
+    if actual:
+        renglones.append(actual)
+    return tuple(renglones)
+
+
 def tabla_color_divergente(n: int = 256):
     """La tabla de color de un valor con signo: azul para los negativos, blanco
     para el cero y rojo para los positivos.

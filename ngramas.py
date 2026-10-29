@@ -115,7 +115,7 @@ def ventanas_de_prueba(d) -> np.ndarray:
          d.objetivo_prueba.cpu().numpy()), axis=1).astype(np.int64)
 
 
-def bits_deventanas_de_prueba(modelos: dict, alfas: dict, ventanas: np.ndarray,
+def bits_de_ventanas(modelos: dict, alfas: dict, ventanas: np.ndarray,
                      orden: int, tamanio: int) -> float:
     """Bits por carácter del modelo de `orden` sobre las ventanas de prueba. En
     los pasos donde no cabe el contexto se usa el modelo de menor orden que
@@ -140,11 +140,5 @@ def atajos(d, tamanio: int, ordenes=(1, 2, 3)) -> dict:
     ventanas = ventanas_de_prueba(d)
     alfas, modelos = _preparar(entrenamiento, tuple(range(1, max(ordenes) + 1)),
                                tamanio)
-    return {o: {"bits": bits_deventanas_de_prueba(modelos, alfas, ventanas, o, tamanio),
+    return {o: {"bits": bits_de_ventanas(modelos, alfas, ventanas, o, tamanio),
                 "alfa": alfas[o]} for o in ordenes}
-
-
-def atajo_de_tres(d) -> float:
-    """El atajo de 3 caracteres de un `DatosTexto`, en bits por carácter: el
-    umbral de "aprendió" del texto."""
-    return atajos(d, len(d.vocabulario), (3,))[3]["bits"]

@@ -1400,6 +1400,25 @@ def _curva(area, puntos, rango_x: int, suelo: float, techo: float, color,
     return tramos_px
 
 
+def _curva_punteada(area, puntos, rango_x: int, suelo: float, techo: float,
+                    color, parent) -> None:
+    """Una curva punteada, recortada contra la banda visible como `_curva`. Es
+    la pérdida de entrenamiento del texto, que va en el color de su red y no se
+    selecciona con el ratón: lo que se selecciona es la de prueba."""
+    for tramo in visual.recortar_por_banda(puntos, suelo, techo):
+        pixeles = [visual.punto_a_pixel(e, v, area, rango_x, suelo, techo)
+                   for e, v in tramo]
+        if len(pixeles) == 1:
+            dpg.draw_circle(pixeles[0], config.RADIO_PUNTO_CURVA,
+                            color=color, parent=parent)
+            continue
+        for inicio, fin in visual.trocear_en_guiones(
+                pixeles, config.LARGO_GUION, config.HUECO_GUION):
+            dpg.draw_line(inicio, fin, color=color,
+                          thickness=config.GROSOR_CURVA_PUNTEADA,
+                          parent=parent)
+
+
 # Lo que una entrada de leyenda ocupa además de su texto: el trazo de muestra,
 # el hueco entre el trazo y el texto, y el hueco hasta la entrada siguiente.
 LARGO_TRAZO_LEYENDA = 16
@@ -1461,6 +1480,11 @@ def _renglones_de_leyenda(ancho_area: float) -> list:
              for i, etiqueta in enumerate(orq.motor.etiquetas)]
     if divergidas:
         redes.append((config.TEXTO_DIVERGIO, config.COLOR_DIVERGENTE, True))
+    # En el texto las curvas punteadas son la pérdida de entrenamiento de cada
+    # red, en su color; la leyenda lo dice una vez con un trazo punteado gris.
+    if redes and orq.motor.problema == "texto":
+        redes.append((config.TEXTO_LEYENDA_ENTRENAMIENTO,
+                      config.COLOR_ATENUADO, True))
     if not redes:
         return []
     return _repartir_leyenda(redes, ancho_area - config.ANCHO_TITULO_PANEL2)
@@ -1561,6 +1585,21 @@ def _dibujar_panel2(areas) -> tuple:
             visual.techo_perdida(orq.motor.referencias[0][0]),
             orq.motor.referencias, config.TITULO_GRAFICA_MANCHAS, True,
             divergidas, orden, dl)
+    elif orq.motor.problema == "texto":
+        # Las dos pérdidas en bits por carácter, la de prueba continua y la de
+        # entrenamiento punteada en el color de su red (spec §5.4). El techo es
+        # el de D37 sobre la línea base, que aquí es el atajo de 1 carácter
+        # (D167). La de entrenamiento se dibuja antes, para que la de prueba,
+        # que es la que se compara con las rectas, quede encima.
+        area_arriba, area_gradiente = areas
+        prueba, entrenamiento = orq.curvas_del_texto()
+        techo = visual.techo_perdida(orq.motor.referencias[0][0])
+        for indice in orden:
+            _curva_punteada(area_arriba, entrenamiento[indice], rango_x, 0.0,
+                            techo, orq.motor.colores[indice], dl)
+        polilineas = _grafica_lineal(
+            area_arriba, prueba, rango_x, 0.0, techo, orq.motor.referencias,
+            config.TITULO_GRAFICA_TEXTO, True, divergidas, orden, dl)
     else:
         area_arriba, area_gradiente = areas
         polilineas = _grafica_lineal(
@@ -2146,8 +2185,13 @@ def _dibujar_mapas(areas, area_gt) -> None:
     # "respecto a celda c" sobre cuatro mapas del estado oculto, que es lo único
     # que esas redes tienen. Cuando todas dibujan el mismo, `suyos` lo da ya
     # corregido por `_estado_de_la_red`; cuando no, el título no lo nombra.
-    titulo = (config.TITULO_MAPAS_MEZCLA if mezcla
-              else config.TITULO_MAPAS.format(
+    # En el texto el título dice además que la pérdida es la del último
+    # carácter, porque la sonda no usa la de todos los pasos (spec §5.4).
+    texto = orq.motor.problema == "texto"
+    titulo = ((config.TITULO_MAPAS_MEZCLA_TEXTO if texto
+               else config.TITULO_MAPAS_MEZCLA) if mezcla
+              else (config.TITULO_MAPAS_TEXTO if texto
+                    else config.TITULO_MAPAS).format(
                   estado=config.ETIQUETAS_ESTADO[suyos[0]]))
     _texto(primera.x0, primera.y0 - 2 * alto_linea - 2, titulo,
            config.COLOR_ATENUADO, dl)
@@ -2692,6 +2736,8 @@ def sincronizar_vistas() -> None:
         _dibujar_vista_profundidad(areas[0], ancho)
     elif _vista == config.VISTA_PREDICCION:
         _dibujar_vista_prediccion(areas[0])
+    elif _vista == config.VISTA_GENERADO:
+        _dibujar_vista_generado(areas[0])
     else:
         _dibujar_vista_compuertas(areas[0], areas[1], ancho)
 
@@ -3279,6 +3325,102 @@ def _dibujar_vista_prediccion(area) -> None:
            config.COLOR_ATENUADO, dl)
 
 
+def _bloques_de_texto(nombres_y_textos, ancho_texto: int, renglones: int):
+    """Los renglones de cada muestra de la vista del texto generado, recortados
+    a `renglones` por muestra. Devuelve una lista con los renglones de cada una,
+    ya sustituidos y cortados entre palabras (`visual.renglones_de_texto`)."""
+    bloques = []
+    for _, texto in nombres_y_textos:
+        if texto is None:
+            bloques.append(None)
+            continue
+        partidos = visual.renglones_de_texto(visual.texto_para_pantalla(texto),
+                                             ancho_texto)
+        bloques.append(partidos[:renglones])
+    return bloques
+
+
+def alto_de_las_muestras(area) -> tuple:
+    """Dónde empiezan las muestras de la vista del texto generado y cuánto alto
+    tienen, como (y de arriba, alto). Empiezan en el renglón que las demás
+    vistas dan a su leyenda y acaban en el fondo de la lista: esta vista no
+    tiene eje debajo, así que el margen que las demás le reservan es suyo."""
+    y0 = area.y0 - config.ALTO_LINEA_ROTULO - 1
+    fondo = area.y1 + config.MARGEN_INF_VISTAS - config.MARGEN_FONDO_GENERADO
+    return y0, fondo - y0
+
+
+def renglones_por_muestra(alto: float, muestras: int) -> int:
+    """Cuántos renglones le tocan a cada muestra de la vista del texto generado
+    en `alto` píxeles: el alto que queda debajo del título, repartido por igual
+    entre el libro y las redes, con su hueco entre dos. Puede dar cero, y
+    entonces no cabe ni un renglón entero por muestra."""
+    por_muestra = ((alto + config.HUECO_ENTRE_GENERADOS)
+                   / max(1, muestras) - config.HUECO_ENTRE_GENERADOS)
+    return max(0, int(por_muestra // config.ALTO_LINEA_ROTULO))
+
+
+def _dibujar_vista_generado(area) -> None:
+    """Cómo sigue el libro detrás de la ventana de la muestra elegida y cómo lo
+    sigue cada red, todas, una debajo de otra (D166). El nombre va a la
+    izquierda, en el color de su red, y el texto a su derecha, en renglones
+    cortados entre palabras antes de dárselos a Dear PyGui. El libro va primero,
+    en el color de la serie real de las otras vistas, porque es contra lo que se
+    lee lo demás.
+
+    Cada muestra recibe los mismos renglones, los que quepan; lo que no cabe se
+    pierde por el final de esa muestra y no por el de la vista, para que en la
+    ventana mínima se vean todas las redes aunque sea con un renglón. La vista
+    no se alinea con los pasos de los mapas: lo que escribe la red va después de
+    la ventana, fuera del eje. De qué época son los textos (D78) va a la derecha
+    del título y no al pie, que en la ventana mínima es alto que les falta a las
+    muestras."""
+    dl = TAG_DIBUJO_VISTAS
+    alto_linea = config.ALTO_LINEA_ROTULO
+    ancho_char = config.ANCHO_CHAR_ROTULO
+    y_titulo = area.y0 - 2 * alto_linea - 2
+    _texto(area.x0, y_titulo,
+           config.TITULO_VISTA_GENERADO.format(
+               largo=config.LARGO_GENERADO,
+               temperatura=config.TEMPERATURA_GENERADO),
+           config.COLOR_ATENUADO, dl)
+    vigente = orq.generado_vigente()
+    if vigente is None:
+        _texto(area.x0, area.y0 - alto_linea - 1,
+               config.TEXTO_GENERADO_SIN_DATO, config.COLOR_ATENUADO, dl)
+        return
+    epoca, libro, textos = vigente
+
+    nombres = [(config.TEXTO_EL_LIBRO, config.COLOR_PROFUNDIDAD_REAL)]
+    nombres += [(orq.motor.etiquetas[i], orq.motor.colores[i])
+                for i in range(len(textos))]
+    columna = max(len(n) for n, _ in nombres) + config.HUECO_NOMBRE_GENERADO
+    ancho_texto = max(1, int((area.x1 - area.x0) // ancho_char) - columna)
+    y0, alto = alto_de_las_muestras(area)
+    renglones = renglones_por_muestra(alto, len(nombres))
+    bloques = _bloques_de_texto(
+        [(None, libro)] + [(None, t) for t in textos], ancho_texto,
+        max(1, renglones))
+
+    y = y0
+    for (nombre, color), bloque in zip(nombres, bloques):
+        _texto(area.x0, y, nombre,
+               color if bloque is not None else config.COLOR_ATENUADO, dl)
+        if bloque is None:
+            _texto(area.x0 + columna * ancho_char, y,
+                   config.TEXTO_GENERADO_DIVERGIO, config.COLOR_ATENUADO, dl)
+        else:
+            for numero_renglon, renglon in enumerate(bloque):
+                _texto(area.x0 + columna * ancho_char,
+                       y + numero_renglon * alto_linea, renglon,
+                       config.COLOR_TEXTO, dl)
+        y += max(1, renglones) * alto_linea + config.HUECO_ENTRE_GENERADOS
+
+    rotulo = config.TEXTO_ROTULO_EPOCA_VISTA.format(epoca=epoca)
+    _texto(area.x1 - len(rotulo) * ancho_char, y_titulo, rotulo,
+           config.COLOR_ATENUADO, dl)
+
+
 # ── La cuarta vista: los eigenvalores ───────────────────────────────────────
 # Dos planos complejos de la RED SELECCIONADA: a la izquierda los eigenvalores
 # de su matriz recurrente con los pesos de la época cero, a la derecha con los
@@ -3781,6 +3923,9 @@ def _texto_mejor_red(mejor) -> str:
     if orq.motor.problema == "manchas":
         return config.TEXTO_MEJOR_RED_MANCHAS.format(
             etiqueta=mejor["etiqueta"], medida=orq.metrica_de(mejor))
+    if orq.motor.problema == "texto":
+        return config.TEXTO_MEJOR_RED_TEXTO.format(
+            etiqueta=mejor["etiqueta"], bits=orq.metrica_de(mejor))
     return config.TEXTO_MEJOR_RED.format(etiqueta=mejor["etiqueta"],
                                          perdida=orq.metrica_de(mejor))
 

@@ -120,7 +120,7 @@ def comprobar(d, tamanio: int, medidos: dict, conteos: tuple,
         alfa = medidos[orden]["alfa"]
         # La ruta de numpy con el mismo alfa en todos los órdenes: se rehace
         # forzando el alfa, porque `atajos` elige uno por orden.
-        uno = ngramas.bits_deventanas_de_prueba(modelos, {m: alfa for m in modelos}, ventanas,
+        uno = ngramas.bits_de_ventanas(modelos, {m: alfa for m in modelos}, ventanas,
                                orden, tamanio)
         otro = bits_aparte(d, conteos, tamanio, orden, alfa)
         control = bits_aparte(d, conteos, tamanio, orden, alfa * 10.0)

@@ -1148,3 +1148,17 @@ poda.
 - **D165** — Con 60 épocas la GRU queda por debajo de la RNN simple en los tres T
   y la LSTM no se separa de ella con T = 25 y 50; con 100 épocas sí se separa. Se
   aceptan 60 épocas sabiéndolo.
+
+## Etapa E — el texto en la interfaz
+
+- **D166** — Las muestras del texto se generan con temperatura 1, 120
+  caracteres, desde la ventana de la muestra elegida y con la misma semilla de
+  sorteo en cada época, que es también la misma en todas las redes
+  (`config.SEMILLA_GENERADO`, fija y no la del enjambre). La vista dibuja todas
+  las redes y, encima, la continuación real del libro. Temperatura 1 porque es
+  la distribución que mide la pérdida en bits; la semilla fija, para que lo que
+  cambia entre épocas sea la red y no el sorteo.
+- **D167** — El panel de curvas del texto lleva el atajo de 1 carácter (línea
+  base de la especificación) y el de 3 caracteres (umbral de D164), en bits por
+  carácter; el de 5 caracteres no entra. La pérdida de entrenamiento va
+  punteada en el color de cada red, también en bits.

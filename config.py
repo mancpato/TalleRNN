@@ -91,6 +91,8 @@ DIM_SALIDA = {
     "parentesis": 1,
     "manchas":    1,
 }
+# En el texto la salida tiene un valor por símbolo del vocabulario, y su tamaño
+# lo mide `datos.cargar_texto` al leer el corpus: no vive aquí.
 
 # La incrustación del texto se copia de la base en todas las redes (D88).
 DIM_INCRUSTACION = 16
@@ -354,8 +356,7 @@ TITULO_PANEL4 = "Panel 4 · Resumen"
 
 # Qué resuelve cada problema, en una línea, junto a su selector. Es una prueba:
 # se verá en pantalla si una línea basta o si hace falta otra cosa; la
-# explicación completa va en el README de la Etapa G. El texto escribirá la
-# suya cuando entre, y mientras no esté la línea no se dibuja.
+# explicación completa va en el README de la Etapa G.
 TEXTO_PROBLEMA = {
     "suma": ("Suma: la red lee T pares (número, marca) y debe dar la suma de "
              "los dos números marcados."),
@@ -363,6 +364,8 @@ TEXTO_PROBLEMA = {
                    "cadena está balanceada."),
     "manchas": ("Manchas solares: la red ve W meses de la serie y predice el "
                 "número de manchas 12 meses después."),
+    "texto": ("Texto: la red lee T caracteres del Quijote y predice el "
+              "siguiente."),
 }
 
 # Qué varía cada módulo, en una línea, a la derecha de los botones de módulo.
@@ -407,8 +410,8 @@ DURACION_NOTIF_S   = 4.0   # segundos que un aviso queda visible
 TIPOS_DESHABILITABLES = ("mvButton", "mvCombo", "mvSliderInt", "mvCheckbox")
 
 # ── Interfaz: valores de arranque y etiquetas ───────────────────────────────
-# Los problemas entran uno por uno, cada uno con sus mediciones; falta el texto.
-PROBLEMAS_DISPONIBLES = ("suma", "parentesis", "manchas")
+# Los problemas entraron uno por uno, cada uno con sus mediciones.
+PROBLEMAS_DISPONIBLES = ("suma", "parentesis", "manchas", "texto")
 ETIQUETAS_PROBLEMA = {"suma": "Suma",
                       "parentesis": "Paréntesis",
                       "manchas": "Manchas solares",
@@ -635,6 +638,9 @@ GROSOR_CURVA = 2.0
 GROSOR_CURVA_SELECCIONADA = 3.5
 GROSOR_CURVA_HOVER = 5.0
 RADIO_PUNTO_CURVA = 2.5
+# La pérdida de entrenamiento del texto, punteada y más fina que la de prueba:
+# es la de referencia, y la que se mira y se selecciona es la otra.
+GROSOR_CURVA_PUNTEADA = 1.5
 
 # Las líneas de referencia: las dos rectas de la suma, el umbral de recorte y la
 # época en que una red divergió. Todas punteadas, con este largo de guion y este
@@ -663,6 +669,11 @@ TEXTO_LINEA_ENTROPIA_PARENTESIS = "ln 2, responder al azar"
 # ridge de la W elegida, que es el criterio de "aprendió" (D158).
 TEXTO_LINEA_PERSISTENCIA = "persistencia a 12 meses"
 TEXTO_LINEA_ATAJO = "atajo lineal con ridge, W={ventana}"
+# Las rectas del texto, las dos en bits por carácter (D167): el atajo de 1
+# carácter, que es la línea base de la especificación, y el de 3 caracteres de
+# la T elegida, que es el umbral de "aprendió" (D164). El de 5 no entra.
+TEXTO_LINEA_FRECUENCIA = "frecuencia de cada carácter"
+TEXTO_LINEA_APRENDIO_TEXTO = "aprendió"
 TEXTO_DIVERGIO = "divergió"
 TITULO_GRAFICA_PERDIDA = "pérdida de prueba"
 # Los títulos de las dos gráficas propias de los paréntesis. La de arriba es el
@@ -676,6 +687,12 @@ TITULO_GRAFICA_ENTROPIA = "entropía cruzada de prueba"
 # dividido entre la varianza de la serie anterior a 1986-09 (D5). Cabe en los
 # `ANCHO_TITULO_PANEL2` píxeles que el título tiene reservados.
 TITULO_GRAFICA_MANCHAS = "error normalizado"
+# El de la gráfica de arriba en el texto: la pérdida de prueba de cada red y,
+# punteada en su color, la de entrenamiento, las dos en bits por carácter. La
+# de entrenamiento va porque es la que dice si las redes memorizan el libro
+# (spec §5.4); la leyenda la nombra con un trazo punteado.
+TITULO_GRAFICA_TEXTO = "bits por carácter"
+TEXTO_LEYENDA_ENTRENAMIENTO = "entrenamiento"
 TITULO_GRAFICA_GRADIENTE = "norma del gradiente (mediana por época)"
 TEXTO_PANEL2_SIN_DATOS = "sin épocas todavía"
 
@@ -887,6 +904,12 @@ TITULO_MAPAS = "gradiente de la pérdida respecto a {estado}"
 # con el selector en la celda y alguna red que no tiene celda: entonces el
 # estado no cabe en el título común y lo dice el rótulo de cada mapa.
 TITULO_MAPAS_MEZCLA = "gradiente de la pérdida respecto al estado de cada red"
+# En el texto la sonda usa solo la pérdida del último carácter, aunque el
+# entrenamiento usa la de todos, y la pantalla lo dice junto al mapa (spec §5.4).
+TITULO_MAPAS_TEXTO = ("gradiente de la pérdida del último carácter respecto "
+                      "a {estado}")
+TITULO_MAPAS_MEZCLA_TEXTO = ("gradiente de la pérdida del último carácter "
+                             "respecto al estado de cada red")
 # Cómo se rotula una red cuando hay que decir qué estado dibuja: en el rótulo de
 # su mapa y al principio de su renglón de la leyenda de la señal de error.
 TEXTO_RED_Y_ESTADO = "{etiqueta} · {estado}"
@@ -1034,20 +1057,24 @@ VISTA_COMPUERTAS = "compuertas"
 VISTA_ESPECTRO = "espectro"
 VISTA_PROFUNDIDAD = "profundidad"
 VISTA_PREDICCION = "prediccion"
+VISTA_GENERADO = "generado"
 VISTAS = (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO,
-          VISTA_PROFUNDIDAD, VISTA_PREDICCION)
+          VISTA_PROFUNDIDAD, VISTA_PREDICCION, VISTA_GENERADO)
 ETIQUETAS_VISTA = {VISTA_MATRIZ: "matriz de memoria",
                    VISTA_ESTADO: "estado por unidad",
                    VISTA_COMPUERTAS: "compuertas",
                    VISTA_ESPECTRO: "espectro",
                    VISTA_PROFUNDIDAD: "profundidad leída",
-                   VISTA_PREDICCION: "predicción"}
+                   VISTA_PREDICCION: "predicción",
+                   VISTA_GENERADO: "texto generado"}
 # Qué vistas existen en cada problema. Las cuatro primeras son de cualquier red
 # recurrente y están en los cuatro problemas; la de la profundidad pregunta por
 # la cantidad que la cadena de paréntesis obliga a contar, y en la suma o en las
 # manchas no significa nada, así que el selector no la ofrece (spec §5.2). La de
 # la predicción es la de las manchas (spec §5.3): la serie real del tramo de
-# prueba contra lo que predice cada red, que en los demás problemas no existe. El selector sí
+# prueba contra lo que predice cada red, que en los demás problemas no existe. La
+# del texto generado es la del texto (spec §5.4): cómo sigue cada red la
+# ventana, contra cómo sigue el libro. El selector sí
 # lleva siempre todas las del problema, también las que la red seleccionada no
 # tiene, y entonces la vista dice por qué está vacía.
 VISTAS_DEL_PROBLEMA = {
@@ -1056,7 +1083,8 @@ VISTAS_DEL_PROBLEMA = {
                    VISTA_ESPECTRO, VISTA_PROFUNDIDAD),
     "manchas": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO,
                 VISTA_PREDICCION),
-    "texto": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO),
+    "texto": (VISTA_MATRIZ, VISTA_ESTADO, VISTA_COMPUERTAS, VISTA_ESPECTRO,
+              VISTA_GENERADO),
 }
 # Las compuertas que cada celda tiene (spec §7.3). La LSTM, la de entrada y la
 # de olvido; la GRU, la de reinicio y la de actualización. La RNN simple no
@@ -1138,6 +1166,41 @@ TEXTO_FUENTE_MANCHAS = "datos: WDC-SILSO, Royal Observatory of Belgium"
 # Lo que una red predice fuera se recorta, y por arriba lleva su triángulo en el
 # borde, como en el panel de curvas.
 FACTOR_TECHO_PREDICCION = 1.05
+
+# ── La vista del texto generado (spec §5.4) ─────────────────────────────────
+# Solo en el texto. Cada red lee la ventana de la muestra elegida y sigue
+# escribiendo, sorteando cada carácter de la distribución que da (D166). Con
+# temperatura uno, porque es la distribución que mide la pérdida en bits: con
+# otra, la muestra y la curva hablarían de cosas distintas. Con la misma semilla
+# de sorteo en cada época y en cada red, para que lo que cambia de una época a
+# otra sea la red y no el sorteo. Dibuja todas las redes y, encima, cómo sigue
+# de verdad el libro.
+LARGO_GENERADO = 120
+TEMPERATURA_GENERADO = 1.0
+SEMILLA_GENERADO = 0
+TITULO_VISTA_GENERADO = ("cada red sigue la ventana: {largo} caracteres, "
+                         "temperatura {temperatura:g}")
+TEXTO_EL_LIBRO = "el libro"
+TEXTO_GENERADO_SIN_DATO = "sin épocas todavía"
+TEXTO_GENERADO_DIVERGIO = "divergió: sin texto"
+# Hueco entre el nombre y su texto, en caracteres, y entre dos muestras, en
+# píxeles.
+HUECO_NOMBRE_GENERADO = 2
+HUECO_ENTRE_GENERADOS = 3
+# Lo que la última muestra deja libre hasta el fondo de la lista de dibujo.
+MARGEN_FONDO_GENERADO = 2
+
+# Los símbolos del vocabulario que la fuente por omisión de Dear PyGui no
+# dibuja, que llega hasta el final del latín-1 y nada más: el salto de línea se
+# escribe ¶, y la raya del diálogo, que saldría como una interrogación, se
+# escribe con dos guiones. Todo lo demás del vocabulario cae en el latín-1
+# imprimible y se dibuja tal cual; lo comprueba `experimentos/verificar_texto.py`.
+SUSTITUCIONES_TEXTO = {"\n": "¶", "\u2014": "--"}
+# En la línea de la muestra un carácter suelto no se ve si es un espacio, así
+# que ahí el espacio se escribe con su nombre.
+NOMBRE_ESPACIO = "espacio"
+# Cuántos caracteres del final de la ventana dice la línea de la muestra.
+CARACTERES_VENTANA_MUESTRA = 30
 # Cada cuántos años puede ir una marca del eje de fechas; se usa el menor que
 # deje hueco entre dos rótulos.
 PASOS_ANIOS_PREDICCION = (1, 2, 5, 10, 20)
@@ -1434,6 +1497,9 @@ TEXTO_MEJOR_RED_PARENTESIS = ("mejor red: {etiqueta} con {acierto:.1f}% de "
 # En las manchas, la de menor error normalizado (D5), la cifra de la tabla.
 TEXTO_MEJOR_RED_MANCHAS = ("mejor red: {etiqueta} con {medida:.4f} de error "
                            "normalizado")
+# En el texto, la de menos bits por carácter en la prueba, la cifra de la tabla.
+TEXTO_MEJOR_RED_TEXTO = ("mejor red: {etiqueta} con {bits:.4f} bits por "
+                         "carácter")
 TEXTO_MEJOR_RED_SIN_DATO = "mejor red: todavía no hay ninguna época"
 
 # ── Las casillas del panel de controles ─────────────────────────────────────

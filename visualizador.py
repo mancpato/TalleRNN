@@ -53,8 +53,10 @@ from typing import NamedTuple, Optional
 
 import torch
 
+import config
 import datos
 import espectro
+import generacion
 import inspeccion
 import memoria
 import profundidad
@@ -200,13 +202,19 @@ class ResultadoSonda(NamedTuple):
     `prediccion_serie` es, en las manchas, lo que la red predice para cada mes
     del tramo de prueba, en la escala normalizada con que entrena, y `None` en
     los demás problemas. Va aquí por lo mismo que la profundidad: su vista dibuja
-    todas las redes (D160). No depende de la muestra."""
+    todas las redes (D160). No depende de la muestra.
+
+    `generado` es, en el texto, lo que la red escribe detrás de la ventana de la
+    muestra elegida (`generacion.generar`), como {"indices": tupla, "prob_primero":
+    número}, y `None` en los demás problemas. Va aquí por lo mismo: su vista
+    dibuja todas las redes (D166). Depende de la muestra, como la profundidad."""
     indice:      int
     etiqueta:    str
     sonda:       Optional[dict]
     error:       Optional[str]
     profundidad: Optional[dict] = None
     prediccion_serie: Optional[tuple] = None
+    generado:    Optional[dict] = None
 
 
 class ResultadoDetalle(NamedTuple):
@@ -216,7 +224,9 @@ class ResultadoDetalle(NamedTuple):
     su celda tenga —entrada y olvido en la LSTM, reinicio y actualización en la
     GRU, ninguna en la RNN simple—, las dos como diccionarios de tuplas de
     tuplas. `prediccion` es lo que la red predice para esa muestra, para la
-    línea que la caracteriza en pantalla.
+    línea que la caracteriza en pantalla; en el texto no existe, y lo que esa
+    línea dice es `mas_probable`, el carácter que la red da por más probable
+    detrás de la ventana con su probabilidad, como (índice, probabilidad).
 
     `espectro` y `espectro_cero` son los eigenvalores de su matriz recurrente y
     su mayor valor singular con los pesos de esta época y con los de la época
@@ -232,6 +242,7 @@ class ResultadoDetalle(NamedTuple):
     estado:        Optional[dict] = None
     compuertas:    Optional[dict] = None
     prediccion:    Optional[float] = None
+    mas_probable:  Optional[tuple] = None
     espectro:      Optional[dict] = None
     espectro_cero: Optional[dict] = None
     error:         Optional[str] = None
@@ -374,7 +385,8 @@ def calcular_paquete(peticion: PeticionVisual) -> PaqueteVisual:
                 profundidad=(profundidad.calcular(red, peticion.entrada,
                                                   peticion.muestra)
                              if peticion.problema == "parentesis" else None),
-                prediccion_serie=_predecir_la_serie(red, peticion)))
+                prediccion_serie=_predecir_la_serie(red, peticion),
+                generado=_generar_texto(red, peticion)))
         except Exception as e:
             print(f"[visual] época {peticion.epoca}, red {entrada.etiqueta}: "
                   f"sin sonda por error — {e!r}")
@@ -407,6 +419,18 @@ def _predecir_la_serie(red, peticion: PeticionVisual):
         return tuple(red(peticion.serie_entrada).tolist())
 
 
+def _generar_texto(red, peticion: PeticionVisual):
+    """Lo que la red escribe detrás de la ventana de la muestra elegida, en el
+    texto, o `None` en los demás problemas. La longitud, la temperatura y la
+    semilla son las de `config` y las mismas en todas las épocas (D166)."""
+    if peticion.problema != "texto":
+        return None
+    return generacion.generar(red, peticion.entrada[peticion.muestra],
+                              config.LARGO_GENERADO,
+                              config.SEMILLA_GENERADO,
+                              config.TEMPERATURA_GENERADO)
+
+
 def _marcas_de_la_muestra(problema: str, muestra) -> tuple:
     """Qué posiciones de la muestra llevan el triángulo debajo de las vistas.
 
@@ -417,9 +441,8 @@ def _marcas_de_la_muestra(problema: str, muestra) -> tuple:
     no lleva marca (D153), y eso es información y no un hueco: la ausencia del
     triángulo dice que la cadena está bien formada.
 
-    En las manchas ninguna: la ventana no tiene un mes que sea el que hay que
-    recordar. El texto entrará con su panel; hasta entonces tampoco señala
-    ninguna."""
+    En las manchas y en el texto ninguna: la ventana no tiene un mes ni un
+    carácter que sea el que hay que recordar."""
     if problema == "suma":
         return tuple(memoria.marcas_de(muestra))
     if problema == "parentesis":
@@ -452,7 +475,10 @@ def _calcular_detalle(peticion: PeticionVisual, muestra):
             epoca=entrada.epoca,
             estado=_a_numeros(inspeccion.estados_por_paso(red, muestra)),
             compuertas=_a_numeros(inspeccion.compuertas_de(red, muestra)),
-            prediccion=inspeccion.prediccion(red, muestra),
+            prediccion=(inspeccion.prediccion(red, muestra)
+                        if peticion.problema != "texto" else None),
+            mas_probable=(inspeccion.mas_probable(red, muestra)
+                          if peticion.problema == "texto" else None),
             espectro=espectro.espectro_de_la_red(red),
             espectro_cero=espectro_cero)
     except Exception as e:

@@ -28,6 +28,7 @@ vigente.
 """
 
 import argparse
+import math
 import queue
 import random
 import statistics
@@ -45,6 +46,7 @@ import memoria
 import modelos
 import ngramas
 import sonda
+import visual
 import visualizador
 
 
@@ -108,10 +110,16 @@ class EstadoMotor:
         self.desviacion_manchas = 1.0
         self.atajo_manchas = None
 
-        # Lo propio del texto, que el criterio de "aprendió" necesita: el atajo
-        # de 3 caracteres de la T cargada, en bits por carácter. `None` en los
-        # demás problemas.
+        # Lo propio del texto. El atajo de 3 caracteres de la T cargada, en bits
+        # por carácter, que es el criterio de "aprendió" (D164), y el de 1
+        # carácter, que es la línea base; los dos son las rectas del panel de
+        # curvas (D167). El vocabulario, para devolver los índices a caracteres,
+        # y el tramo de prueba entero como índices, para la continuación real
+        # del libro detrás de cada ventana. Vacío en los demás problemas.
         self.atajo_texto = None
+        self.atajo_texto_uno = None
+        self.vocabulario = ()
+        self.prueba_texto = ()
 
         # Las cifras de cada época de cada red, como una lista por red en el
         # orden del enjambre. Las escribe el drenaje de la cola con lo que llega
@@ -324,17 +332,26 @@ def _cargar_lo_de_las_manchas() -> None:
 
 
 def _cargar_lo_del_texto() -> None:
-    """Fija el umbral de "aprendió" del texto, o lo vacía en los demás
-    problemas: el atajo de 3 caracteres de la T cargada, que calcula
-    `ngramas.atajo_de_tres` con el mismo código que mide
-    `experimentos/atajo_texto.py`. Se calcula aquí, en el hilo del bucle de
-    dibujo y antes de que arranque el de entrenamiento, como lo de las manchas.
-    La primera vez cuesta unos 0.8 s por elegir los alfas; después, 0.04 s,
-    porque los alfas y las cuentas son del tramo de entrenamiento y no de T."""
+    """Copia al motor lo que el texto necesita de sus datos, o lo vacía en los
+    demás problemas.
+
+    El umbral de "aprendió" es el atajo de 3 caracteres de la T cargada, y la
+    línea base el de 1 carácter; los dos los calcula `ngramas.atajos` con el
+    mismo código que mide `experimentos/atajo_texto.py`. Se calcula aquí, en el
+    hilo del bucle de dibujo y antes de que arranque el de entrenamiento, como
+    lo de las manchas. La primera vez cuesta unos 0.8 s por elegir los alfas;
+    después, 0.04 s, porque los alfas y las cuentas son del tramo de
+    entrenamiento y no de T."""
     if motor.problema != "texto":
-        motor.atajo_texto = None
+        motor.atajo_texto = motor.atajo_texto_uno = None
+        motor.vocabulario = motor.prueba_texto = ()
         return
-    motor.atajo_texto = ngramas.atajo_de_tres(motor.enjambre.datos_problema)
+    d = motor.enjambre.datos_problema
+    atajos = ngramas.atajos(d, len(d.vocabulario), (1, 3))
+    motor.atajo_texto_uno = float(atajos[1]["bits"])
+    motor.atajo_texto = float(atajos[3]["bits"])
+    motor.vocabulario = tuple(d.vocabulario)
+    motor.prueba_texto = tuple(d.corpus_prueba.cpu().tolist())
 
 
 def a_manchas(valor: float) -> float:
@@ -368,8 +385,9 @@ def _referencias_del_problema() -> tuple:
     (D158). La persistencia es la misma en las cuatro W; el atajo no, y por eso
     su rótulo dice de qué W es.
 
-    El texto entra con su panel, en su etapa; de momento devuelve solo su línea
-    base, que es la que el enjambre ya calcula."""
+    En el texto son también dos, en bits por carácter (D167): el atajo de 1
+    carácter, que es la línea base de la especificación, y el de 3 caracteres
+    de la T cargada, que es el umbral de "aprendió" (D164)."""
     if motor.problema == "suma":
         return ((motor.enjambre.linea_base_perdida,
                  config.TEXTO_LINEA_BASE_SUMA),
@@ -385,6 +403,9 @@ def _referencias_del_problema() -> tuple:
                  config.TEXTO_LINEA_PERSISTENCIA),
                 (motor.atajo_manchas,
                  config.TEXTO_LINEA_ATAJO.format(ventana=motor.perilla)))
+    if motor.problema == "texto":
+        return ((motor.atajo_texto_uno, config.TEXTO_LINEA_FRECUENCIA),
+                (motor.atajo_texto, config.TEXTO_LINEA_APRENDIO_TEXTO))
     return ((motor.enjambre.linea_base_perdida, ""),)
 
 
@@ -427,7 +448,8 @@ def _muestra_inicial(entrada, objetivo) -> int:
     En los dos problemas, la muestra cero si ninguna cumple la regla. En las
     manchas también la cero, que predice 1986-09, el primer mes de la prueba:
     ninguna ventana tiene un mes que sea el que hay que recordar, así que no hay
-    una muestra que enseñe más que otra. El texto entrará con su panel."""
+    una muestra que enseñe más que otra, y en el texto, por lo mismo con los
+    caracteres."""
     if motor.problema == "parentesis":
         if entrada is None:
             return 0
@@ -1145,7 +1167,8 @@ def texto_base() -> str:
                 else config.UNIDADES_BASE)
     activacion = ("f" if motor.modulo == config.MODULO_ACTIVACION
                   else modelos.ACTIVACION_TANH)
-    salida = config.DIM_SALIDA.get(motor.problema, 1)
+    salida = (len(motor.vocabulario) if motor.problema == "texto"
+              else config.DIM_SALIDA.get(motor.problema, 1))
     valores = ", ".join(v.compacto for v in gen.valores(motor.modulo))
     # El separador es el corto y no el de tres espacios a cada lado de las
     # demás líneas del programa: con ése la línea medía 637 píxeles y no cabía
@@ -1304,6 +1327,8 @@ def partes_de_la_muestra() -> list:
         return _partes_de_la_muestra_parentesis(paquete)
     if motor.problema == "manchas":
         return _partes_de_la_muestra_manchas(paquete)
+    if motor.problema == "texto":
+        return _partes_de_la_muestra_texto(paquete)
     partes = [f"muestra {paquete.muestra}"]
     if paquete.marcas:
         partes.append("marcas en " + " y ".join(str(m + 1)
@@ -1360,6 +1385,103 @@ def _partes_de_la_muestra_manchas(paquete) -> list:
         partes.append(f"{detalle.etiqueta} predice "
                       f"{a_manchas(detalle.prediccion):.1f}")
     return partes
+
+
+def _partes_de_la_muestra_texto(paquete) -> list:
+    """Las partes de esa línea en el texto: los últimos caracteres de la
+    ventana, el carácter que sigue de verdad en el libro y el que la red
+    seleccionada da por más probable, con su probabilidad. Sin triángulos: la
+    ventana no tiene ningún carácter que sea el que hay que recordar.
+
+    Un carácter suelto se escribe con su nombre si es un espacio, que en
+    pantalla no se ve; los demás, con la sustitución de los que la fuente no
+    dibuja (`config.SUSTITUCIONES_TEXTO`)."""
+    partes = [f"muestra {paquete.muestra}"]
+    ventana = ventana_del_texto(paquete.muestra)
+    if ventana:
+        cola = ventana[-config.CARACTERES_VENTANA_MUESTRA:]
+        partes.append(("..." if len(ventana) > len(cola) else "")
+                      + visual.texto_para_pantalla(cola))
+        partes.append(f"sigue {_caracter_suelto(continuacion_del_libro(paquete.muestra)[:1])}")
+    detalle = paquete.detalle
+    if detalle is not None and detalle.mas_probable is not None:
+        indice, prob = detalle.mas_probable
+        partes.append(f"{detalle.etiqueta} espera "
+                      f"{_caracter_suelto(motor.vocabulario[indice])} "
+                      f"con {prob:.2f}")
+    return partes
+
+
+def _caracter_suelto(caracter: str) -> str:
+    """Un carácter para escribirlo solo en la línea de la muestra."""
+    if caracter == " ":
+        return config.NOMBRE_ESPACIO
+    return visual.texto_para_pantalla(caracter)
+
+
+def ventana_del_texto(muestra: int) -> str:
+    """Los T caracteres de la ventana de una muestra del lote de sonda, como
+    texto, o "" fuera del texto. Las ventanas de prueba son consecutivas y sin
+    traslape, de T + 1 caracteres cada una (`datos.cargar_texto`), así que la
+    ventana i empieza en el carácter i·(T + 1) del tramo de prueba."""
+    if motor.problema != "texto" or not motor.prueba_texto:
+        return ""
+    pasos = motor.perilla_cargada
+    inicio = muestra * (pasos + 1)
+    return "".join(motor.vocabulario[i]
+                   for i in motor.prueba_texto[inicio:inicio + pasos])
+
+
+def continuacion_del_libro(muestra: int) -> str:
+    """Cómo sigue de verdad el libro detrás de la ventana de una muestra: los
+    `config.LARGO_GENERADO` caracteres que vienen después en el tramo de prueba,
+    el primero de los cuales es el objetivo del último paso de la ventana. Pasan
+    por encima de la ventana siguiente, que es la continuación del texto y no
+    otra muestra."""
+    if motor.problema != "texto" or not motor.prueba_texto:
+        return ""
+    pasos = motor.perilla_cargada
+    inicio = muestra * (pasos + 1) + pasos
+    return "".join(motor.vocabulario[i] for i in motor.prueba_texto[
+        inicio:inicio + config.LARGO_GENERADO])
+
+
+def generado_vigente():
+    """Lo que la vista del texto generado dibuja, o `None`: `(época, el libro,
+    textos)`, con el texto que escribió cada red en el orden del enjambre, o
+    `None` donde no hay ninguno.
+
+    Sale del paquete vigente, como la profundidad, porque depende de la
+    muestra: una fila de otra época puede ser de otra ventana. De una red que
+    divergió no hay entrada en el paquete (D12) y su sitio queda en `None`."""
+    paquete = motor.paquete
+    if paquete is None or motor.problema != "texto":
+        return None
+    if paquete.muestra != motor.muestra:
+        return None
+    textos = [None] * len(motor.etiquetas)
+    for resultado in paquete.sondas:
+        if (resultado.generado is not None
+                and 0 <= resultado.indice < len(textos)):
+            textos[resultado.indice] = "".join(
+                motor.vocabulario[i] for i in resultado.generado["indices"])
+    return paquete.epoca, continuacion_del_libro(paquete.muestra), textos
+
+
+def curvas_del_texto() -> tuple:
+    """Las dos curvas de cada red en el panel de curvas del texto, como
+    (prueba, entrenamiento): por red, una lista de (época, bits por carácter).
+
+    La de prueba es la métrica que el motor anota, que en el texto ya va en
+    bits; la de entrenamiento la anota en nats, porque es la entropía cruzada
+    que el optimizador minimiza, y aquí se pasa a bits para que las dos se lean
+    en la misma escala. La época sale del registro y no de su posición en la
+    lista: una red que divergió tiene la lista más corta."""
+    prueba = [[(c["epoca"], c["metrica_prueba"]) for c in serie]
+              for serie in motor.series]
+    entrenamiento = [[(c["epoca"], c["perdida_entrenamiento"] / math.log(2.0))
+                      for c in serie] for serie in motor.series]
+    return prueba, entrenamiento
 
 
 def detalle_vigente():

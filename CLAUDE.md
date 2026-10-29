@@ -41,6 +41,7 @@ visual.py         funciones puras de dibujo (paletas, geometría); sin torch ni 
 visualizador.py   hilo visual: redes desde la copia de pesos; paquete visual
 memoria.py        la matriz de memoria: qué entrada sigue presente en cada estado
 inspeccion.py     el estado y las compuertas de una muestra, paso a paso
+generacion.py     el texto que escribe una red del texto detrás de una ventana
 profundidad.py    la sonda lineal de la profundidad de los paréntesis y su R²
 espectro.py       eigenvalores y mayor valor singular de la matriz recurrente
 datos.py          los cuatro problemas como tensores, con sus líneas base
@@ -81,8 +82,9 @@ recursos/         el logo; su archivo lo hace Claude en la web
   4 y la línea de la mejor red— lo dice `app.metrica_de`, y la dirección con que
   se comparan dos, `app.mejora` (D154).
 - La sonda se calcula de todas las redes en cada época, y con ella la sonda
-  lineal de la profundidad en los paréntesis (D152) y la predicción del tramo
-  de prueba en las manchas (D160); el estado, las compuertas,
+  lineal de la profundidad en los paréntesis (D152), la predicción del tramo
+  de prueba en las manchas (D160) y el texto que escribe cada red en el texto,
+  en `generacion.py` (D166); el estado, las compuertas,
   la predicción y el espectro, solo de la seleccionada, y viajan aparte en el
   mismo paquete (D58, D98). Solo la matriz de memoria se pide a mano y en
   reposo (D53).
@@ -236,25 +238,27 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: el texto está fijado (D162 a D165): 60 épocas, tasa 1e-3, 64
-  unidades, T = 25, 50 y 100, y "aprendió" al bajar del atajo de 3 caracteres de
-  su T, que calcula `ngramas.py` (el mismo código que mide
-  `experimentos/atajo_texto.py`) y que `app._aprendio_en_esta_epoca` lee de
-  `motor.atajo_texto`. Lo comprueba `experimentos/verificar_texto.py`. El texto
-  todavía no está en `config.PROBLEMAS_DISPONIBLES`. Último commit: el de esta
-  fijación, en la punta de `main`.
-- Lo siguiente: la interfaz del texto.
-- Abierto: los atajos de 1 a 5 caracteres dan 4.40, 3.32, 2.77 a 2.79, 2.34 a
-  2.39 y 2.16 a 2.22 bits por carácter, y la pérdida de prueba de las redes sigue
-  bajando de la época 60 a la 100, así que 60 épocas no es meseta aquí (D165). De
-  135 corridas, solo las 15 de la red de 16 unidades no bajan del atajo de 3
-  caracteres, y la de 128 unidades baja de la de 64 unos 0.19 a 0.23 bits con
-  intervalos que no se enciman, medido por Claude Code con `epocas_texto.txt`.
-  Con `experimentos/contexto_texto.py` la pérdida por posición se aplana desde
-  k = 25 y, con T = 100, la RNN simple y la GRU quedan en k = 1 a 0.29 y 0.23
-  bits del atajo de 2 caracteres, hallazgo que no se ha explicado. Calcular el
-  umbral al cargar un T cuesta 0.8 s la primera vez y 0.04 s después, medido por
-  `verificar_texto.py`.
+- Dónde estamos: el texto está en la interfaz (D166, D167): el panel de curvas
+  en bits por carácter con la de entrenamiento punteada y las rectas del atajo
+  de 1 y de 3 caracteres, el mapa rotulado con la pérdida del último carácter,
+  la vista del texto generado por todas las redes con la continuación del libro,
+  y la línea de la muestra con el carácter más probable. Lo comprueba
+  `experimentos/verificar_texto.py`. Último commit: el de esta etapa, en la
+  punta de `main`.
+- Lo siguiente: que Miguel mire el texto en pantalla en los cuatro módulos.
+- Abierto: la raya del diálogo se escribe con dos guiones y el salto de línea
+  con ¶ (`config.SUSTITUCIONES_TEXTO`); la semilla del sorteo es una constante,
+  la misma en todas las redes, así que con pesos parecidos las redes escriben
+  textos parecidos. Con cuatro redes en la ventana mínima cada muestra tiene
+  16.8 píxeles, un renglón de los dos que piden 120 caracteres, medido por
+  Claude Code. El paquete de una época del texto cuesta 0.26 s en la CPU con
+  cuatro redes y T = 100, y el hilo visual se pone al día 0.3 s después de
+  terminar, medido por Claude Code. Los atajos de 1 a 5 caracteres dan 4.40,
+  3.32, 2.77 a 2.79, 2.34 a 2.39 y 2.16 a 2.22 bits por carácter, y la pérdida
+  de prueba sigue bajando de la época 60 a la 100 (D165). Con
+  `experimentos/contexto_texto.py`, con T = 100 la RNN simple y la GRU quedan en
+  k = 1 a 0.29 y 0.23 bits del atajo de 2 caracteres, hallazgo que no se ha
+  explicado.
   En las manchas "aprendió" separa poco, porque casi todas las redes
   bajan del atajo entre las épocas 1 y 14 y la diferencia está en cuánto bajan:
   con W = 132 y la semilla 42, 0.221 la RNN simple, 0.165 la GRU y 0.154 la

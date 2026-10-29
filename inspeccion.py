@@ -50,11 +50,13 @@ def estados_por_paso(red: modelos.RedRecurrente,
     lo que hay que ver.
 
     `entrada` es la secuencia de una muestra, (T, canales), tal como la red la
-    recibe; la incrustación del texto se aplica aquí dentro, igual que en el
-    entrenamiento."""
-    if entrada.dim() != 2:
-        raise ValueError(f"la entrada es la de una muestra, (T, canales); "
-                         f"llegó {tuple(entrada.shape)}")
+    recibe, o (T,) de índices en el texto; la incrustación del texto se aplica
+    aquí dentro, igual que en el entrenamiento."""
+    esperadas = 1 if red.incrustacion is not None else 2
+    if entrada.dim() != esperadas:
+        raise ValueError(f"la entrada es la de una muestra, (T, canales), o "
+                         f"(T,) de índices en el texto; llegó "
+                         f"{tuple(entrada.shape)}")
     mapas = estados_del_lote(red, entrada.unsqueeze(0))
     return {clave: (valor[0] if valor is not None else None)
             for clave, valor in mapas.items()}
@@ -73,10 +75,13 @@ def estados_del_lote(red: modelos.RedRecurrente,
     misma función con un lote de una muestra, para que la fórmula de la LSTM no
     esté escrita dos veces.
 
-    `entrada` es (muestras, T, canales), tal como la red la recibe."""
-    if entrada.dim() != 3:
+    `entrada` es (muestras, T, canales), tal como la red la recibe, o
+    (muestras, T) de índices en el texto."""
+    esperadas = 2 if red.incrustacion is not None else 3
+    if entrada.dim() != esperadas:
         raise ValueError(f"la entrada es la de un lote, (muestras, T, "
-                         f"canales); llegó {tuple(entrada.shape)}")
+                         f"canales), o (muestras, T) de índices en el texto; "
+                         f"llegó {tuple(entrada.shape)}")
     with torch.no_grad():
         x = red.entrada_recurrente(entrada)
         muestras, pasos = x.shape[0], x.shape[1]
@@ -214,8 +219,8 @@ def prediccion(red: modelos.RedRecurrente, entrada: torch.Tensor) -> float:
 
     Vale para los problemas de una sola salida al final de la secuencia, que son
     la suma, los paréntesis y las manchas. En el texto la salida es un valor por
-    símbolo del vocabulario y en cada paso, así que esto no sirve y habrá que
-    decidir qué se dice allí."""
+    símbolo del vocabulario y en cada paso, y lo que se dice allí es
+    `mas_probable`."""
     with torch.no_grad():
         salida = red(entrada.unsqueeze(0))
     if salida.numel() != 1:
@@ -224,3 +229,19 @@ def prediccion(red: modelos.RedRecurrente, entrada: torch.Tensor) -> float:
             f"{salida.numel()} valores, así que este problema necesita otra "
             f"forma de decirlo")
     return float(salida.reshape(-1)[0])
+
+
+def mas_probable(red: modelos.RedRecurrente, entrada: torch.Tensor) -> tuple:
+    """En el texto, el carácter que la red da por más probable detrás de la
+    ventana y su probabilidad, como (índice del vocabulario, probabilidad). Es
+    lo que dice la línea de la muestra junto al carácter que de verdad sigue."""
+    with torch.no_grad():
+        salida = red(entrada.unsqueeze(0))
+    if salida.dim() != 3:
+        raise ValueError(
+            f"el carácter más probable sale de una red del texto, con una "
+            f"salida por paso y por símbolo; la red devolvió la forma "
+            f"{tuple(salida.shape)}")
+    prob = torch.softmax(salida[0, -1].double(), dim=-1)
+    indice = int(torch.argmax(prob))
+    return indice, float(prob[indice])
