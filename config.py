@@ -35,8 +35,10 @@ N_PRUEBA_SINTETICOS = 2_000   # suma y paréntesis
 # ── Perillas: longitud de la dependencia, por problema ───────────────────────
 # Suma y texto: T, pasos de la secuencia. Paréntesis: L, longitud de la cadena.
 # Manchas: W, meses de contexto que ve la red. Son los valores del control que
-# propone la especificación (§4); los del texto siguen provisionales. Los de las
-# manchas quedan fijos en los de §5.3 (D157).
+# propone la especificación (§4). Los de las manchas quedan fijos en los de §5.3
+# (D157) y los del texto en 25, 50 y 100 (D163): las redes usan los últimos 10 a
+# 25 caracteres (`experimentos/contexto_texto.py`), así que alargar T no crea una
+# dependencia que la RNN simple no alcance.
 #
 # Los de los paréntesis se quedan en los tres de D4, ya medidos: con L=20
 # aprenden las doce redes y la caída del acierto al pasar a cadenas del doble de
@@ -66,7 +68,8 @@ PERILLAS = {
 #
 # Reemplaza a los tamaños de D6, donde la LSTM llevaba 32 unidades en la suma,
 # los paréntesis y las manchas y 36 en el texto para que el conteo de
-# parámetros de las dos casi coincidiera.
+# parámetros de las dos casi coincidiera. El texto conserva las 64 unidades y no
+# pasa a una arquitectura documentada (D162).
 UNIDADES_BASE = 64
 
 # Dimensión de la entrada de la capa recurrente. En la suma y los paréntesis
@@ -166,12 +169,14 @@ TASA_ADAM = 1e-3
 #
 # Las de las manchas son también las mismas sesenta: de 60 a 100 épocas la mejor
 # medida apenas baja y ninguna red diverge (`experimentos/epocas_manchas.py`).
-# Las del texto siguen ⚠️ PROVISIONALES hasta que se mida el problema.
+# Las del texto también son sesenta, por decisión (D162) y no porque la pérdida
+# llegue a meseta: de 60 a 100 épocas sigue bajando
+# (`experimentos/epocas_texto.py`).
 EPOCAS = {
     "suma":       60,
     "parentesis": 60,
     "manchas":    60,
-    "texto":      30,
+    "texto":      60,
 }
 
 # Divergencia (spec §7). Una red es divergente si su pérdida no es finita, si

@@ -1,31 +1,21 @@
 """atajo_texto.py — arnés de medición para TalleRNN
 
-Los atajos del texto: modelos de 1, 2 y 3 caracteres, es decir, la frecuencia de
-cada carácter, la del par y la del trío, contra los que se dirá cuándo una red
-"aprendió" el texto. En la suma, los paréntesis y las manchas el umbral quedó
+Los atajos del texto: modelos de 1, 2, 3, 4 y 5 caracteres, es decir, la
+frecuencia de cada carácter, la del par, la del trío, la de cuatro y la de
+cinco. En la suma, los paréntesis y las manchas el umbral de "aprendió" quedó
 siempre por encima de lo que logra un atajo (D60, D143, D158); en el texto los
 atajos naturales son estos. El de un carácter es la línea base de §5 de la
 especificación.
 
-Qué mide. Cada modelo estima p(siguiente | los n - 1 caracteres anteriores) con
-las cuentas del tramo de entrenamiento y un suavizado de sumar alfa a cada
-cuenta; se evalúa en las mismas posiciones y con el mismo contexto que ve la red,
-es decir, en los T caracteres que cada ventana de prueba predice, usando solo
-los de su propia ventana (`datos.DatosTexto.entrada_prueba`). Así el atajo y la
-red se comparan en bits por carácter sobre lo mismo. En los primeros pasos de la
-ventana no hay n - 1 caracteres de contexto, y ahí se usa el modelo de menor
-orden que sí cabe, con su propio alfa: la red tampoco tiene más.
+El cálculo vive en `ngramas.py`, que es el mismo código con que el programa
+fija el umbral de "aprendió" del texto (el atajo de 3 caracteres); este arnés lo
+mide para cada T y lo comprueba por otra ruta.
 
-El alfa de cada orden se elige sin mirar la prueba: se ajusta con el primer 90 %
-del tramo de entrenamiento y se evalúa en el 10 % final, para cada alfa de
-`ALFAS`, y se queda el que da menos bits; con ese alfa se reajusta con el
-tramo de entrenamiento entero. Con alfa uno, que es el que usa la línea base de
-`datos.py`, el trío se come casi todo su peso en cuentas que no ha visto.
-
-Comprobación, por dos rutas independientes. La primera cuenta con matrices
-densas de numpy. La segunda recorre el corpus con diccionarios de Python, sin
-numpy ni el índice de contexto, y evalúa la prueba ventana a ventana. Coinciden
-a 1e-9 bits, y el control negativo es la segunda ruta con el alfa multiplicado
+Comprobación, por dos rutas independientes. La primera es `ngramas.py`,
+con tablas dispersas de numpy. La segunda
+recorre el corpus con diccionarios de Python, sin numpy ni el índice de
+contexto, y evalúa la prueba ventana a ventana con `math.fsum`. Coinciden a
+1e-12 bits, y el control negativo es la segunda ruta con el alfa multiplicado
 por diez, que tiene que quedar fuera de esa tolerancia. Además, el modelo de un
 carácter con alfa uno sobre todo el tramo de prueba tiene que dar la línea base
 de `datos.py`, que es otra ruta hacia el mismo número.
@@ -49,116 +39,48 @@ sys.path.insert(0, str(_AQUI.parent))
 
 import config
 import datos
+import ngramas
 
 RUTA_RESULTADOS = _AQUI / "resultados"
 RUTA_TABLAS = RUTA_RESULTADOS / "atajo_texto.txt"
 
+# ORDENES son los tres atajos con que `epocas_texto.py` compara las redes;
+# ORDENES_TODOS añade los de 4 y 5, que `contexto_texto.py` usa para ver cuánto
+# contexto aprovecha la red. Se separan para que las tablas de las épocas no
+# cambien de columnas.
 ORDENES = (1, 2, 3)
-ALFAS = tuple(10.0 ** k for k in range(-4, 2)) + (0.05, 0.5)
-FRACCION_VALIDACION = 0.10
-TOLERANCIA_RUTAS = 1e-9
+ORDENES_TODOS = (1, 2, 3, 4, 5)
+TOLERANCIA_RUTAS = 1e-12
 TOLERANCIA_BASE = 1e-6
-
-
-# ── Primera ruta: matrices densas ────────────────────────────────────────────
-
-def _cuentas(flujo: np.ndarray, orden: int, tamanio: int) -> np.ndarray:
-    """Las cuentas de un modelo de `orden` caracteres: una fila por contexto de
-    orden - 1 caracteres (un solo contexto vacío en el orden 1) y una columna por
-    carácter siguiente."""
-    contexto = np.zeros(len(flujo) - orden + 1, dtype=np.int64)
-    for k in range(orden - 1):
-        contexto = contexto * tamanio + flujo[k: len(flujo) - orden + 1 + k]
-    siguiente = flujo[orden - 1:]
-    plano = contexto * tamanio + siguiente
-    cuentas = np.bincount(plano, minlength=tamanio ** (orden - 1) * tamanio)
-    return cuentas.reshape(tamanio ** (orden - 1), tamanio).astype(np.float64)
-
-
-def _log2_prob(cuentas: np.ndarray, alfa: float) -> np.ndarray:
-    """log2 de p(siguiente | contexto) para todas las celdas de la tabla."""
-    tamanio = cuentas.shape[1]
-    total = cuentas.sum(axis=1, keepdims=True)
-    return np.log2((cuentas + alfa) / (total + alfa * tamanio))
-
-
-def _bits_en_flujo(tabla: np.ndarray, flujo: np.ndarray, orden: int,
-                   tamanio: int, desde: int) -> float:
-    """Bits por carácter de un modelo sobre las posiciones `desde` en adelante de
-    un flujo continuo, con el contexto que da el propio flujo."""
-    posiciones = np.arange(max(desde, orden - 1), len(flujo))
-    contexto = np.zeros(len(posiciones), dtype=np.int64)
-    for k in range(orden - 1, 0, -1):
-        contexto = contexto * tamanio + flujo[posiciones - k]
-    return float(-tabla[contexto, flujo[posiciones]].mean())
-
-
-def elegir_alfa(entrenamiento: np.ndarray, orden: int, tamanio: int) -> float:
-    """El alfa de un orden, por validación en la parte final del tramo de
-    entrenamiento y nunca en la prueba."""
-    corte = int(len(entrenamiento) * (1.0 - FRACCION_VALIDACION))
-    cuentas = _cuentas(entrenamiento[:corte], orden, tamanio)
-    mejor, elegido = None, None
-    for alfa in ALFAS:
-        bits = _bits_en_flujo(_log2_prob(cuentas, alfa), entrenamiento, orden,
-                              tamanio, corte)
-        if mejor is None or bits < mejor:
-            mejor, elegido = bits, alfa
-    return elegido
-
-
-def atajos(d, tamanio: int) -> dict:
-    """Los tres atajos medidos sobre la prueba de un `DatosTexto`: {orden:
-    {"bits": ..., "alfa": ...}}. En los pasos de una ventana donde no cabe el
-    contexto de un orden se usa el de menor orden que cabe, que es el
-    modelo de ese orden con su propio alfa."""
-    entrenamiento = d.corpus_entrenamiento.cpu().numpy().astype(np.int64)
-    ventanas = np.concatenate(
-        (d.entrada_prueba.cpu().numpy()[:, :1],
-         d.objetivo_prueba.cpu().numpy()), axis=1).astype(np.int64)
-    n_pasos = ventanas.shape[1] - 1
-
-    tablas, alfas = {}, {}
-    for orden in ORDENES:
-        alfas[orden] = elegir_alfa(entrenamiento, orden, tamanio)
-        tablas[orden] = _log2_prob(_cuentas(entrenamiento, orden, tamanio),
-                                   alfas[orden])
-
-    resultado = {}
-    for orden in ORDENES:
-        total = 0.0
-        for paso in range(n_pasos):
-            # El objetivo del paso es ventanas[:, paso + 1] y su contexto,
-            # ventanas[:, : paso + 1]: cabe un modelo de a lo sumo paso + 2.
-            efectivo = min(orden, paso + 2)
-            contexto = np.zeros(len(ventanas), dtype=np.int64)
-            for k in range(efectivo - 1, 0, -1):
-                contexto = contexto * tamanio + ventanas[:, paso + 1 - k]
-            total += -tablas[efectivo][contexto, ventanas[:, paso + 1]].sum()
-        resultado[orden] = {"bits": total / ventanas[:, 1:].size,
-                            "alfa": alfas[orden]}
-    return resultado
 
 
 # ── Segunda ruta: diccionarios de Python ─────────────────────────────────────
 
-def bits_aparte(d, tamanio: int, orden: int, alfa: float) -> float:
-    """El modelo de un orden con un alfa dado, calculado por otra ruta:
-    diccionarios de Python que cuentan el tramo de entrenamiento carácter a
-    carácter y una evaluación ventana a ventana de la prueba. Para el orden 3 el
-    segundo paso de cada ventana usa el modelo de orden 2 con ese mismo alfa, y
-    el primero el de orden 1; la comparación con `atajos` es por tanto a igual
-    alfa en los tres órdenes."""
+def contar_aparte(d, orden_maximo: int) -> tuple:
+    """Las cuentas de los modelos de 1 a `orden_maximo` caracteres por otra ruta:
+    diccionarios de Python que recorren el tramo de entrenamiento carácter a
+    carácter. Dependen solo del entrenamiento, que es el mismo para todo T."""
     entrenamiento = d.corpus_entrenamiento.cpu().tolist()
-    cuentas = {m: Counter() for m in range(1, orden + 1)}
-    contextos = {m: Counter() for m in range(1, orden + 1)}
+    cuentas = {m: Counter() for m in range(1, orden_maximo + 1)}
+    contextos = {m: Counter() for m in range(1, orden_maximo + 1)}
     for i in range(len(entrenamiento)):
-        for m in range(1, orden + 1):
+        for m in range(1, orden_maximo + 1):
             if i - (m - 1) < 0:
                 continue
             previo = tuple(entrenamiento[i - m + 1: i])
             cuentas[m][(previo, entrenamiento[i])] += 1
             contextos[m][previo] += 1
+    return cuentas, contextos
+
+
+def bits_aparte(d, conteos: tuple, tamanio: int, orden: int,
+                alfa: float) -> float:
+    """El modelo de un orden con un alfa dado, evaluado por otra ruta: ventana a
+    ventana de la prueba, con las cuentas de `contar_aparte` y las sumas con
+    `math.fsum`. En los pasos donde no cabe el contexto usa el modelo de menor
+    orden con ese mismo alfa, así que la comparación con `ngramas.bits_de_ventanas` es
+    a igual alfa en todos los órdenes."""
+    cuentas, contextos = conteos
 
     def prob(m, previo, siguiente):
         return ((cuentas[m][(previo, siguiente)] + alfa)
@@ -166,15 +88,14 @@ def bits_aparte(d, tamanio: int, orden: int, alfa: float) -> float:
 
     entrada = d.entrada_prueba.cpu().tolist()
     objetivo = d.objetivo_prueba.cpu().tolist()
-    suma, cuantos = 0.0, 0
+    terminos = []
     for fila_e, fila_o in zip(entrada, objetivo):
         ventana = [fila_e[0]] + fila_o
         for paso in range(len(fila_o)):
             m = min(orden, paso + 2)
             previo = tuple(ventana[paso + 1 - (m - 1): paso + 1])
-            suma += -math.log2(prob(m, previo, ventana[paso + 1]))
-            cuantos += 1
-    return suma / cuantos
+            terminos.append(-math.log2(prob(m, previo, ventana[paso + 1])))
+    return math.fsum(terminos) / len(terminos)
 
 
 def linea_base_aparte(d, tamanio: int) -> float:
@@ -187,33 +108,25 @@ def linea_base_aparte(d, tamanio: int) -> float:
     return sum(-math.log2((cuentas[c] + 1.0) / total) for c in prueba) / len(prueba)
 
 
-def comprobar(d, tamanio: int, medidos: dict, lineas: list) -> None:
+def comprobar(d, tamanio: int, medidos: dict, conteos: tuple,
+              lineas: list) -> None:
     lineas.append("")
-    lineas.append("COMPROBACIÓN POR OTRA RUTA (T = %d) — numpy denso contra "
+    lineas.append("COMPROBACIÓN POR OTRA RUTA (T = %d) — numpy disperso contra "
                   "diccionarios de Python, a igual alfa" % d.pasos)
-    for orden in ORDENES:
+    entrenamiento = d.corpus_entrenamiento.cpu().numpy().astype(np.int64)
+    ventanas = ngramas.ventanas_de_prueba(d)
+    modelos = {m: ngramas.Modelo(entrenamiento, m, tamanio) for m in medidos}
+    for orden in medidos:
         alfa = medidos[orden]["alfa"]
-        # La ruta de numpy con el mismo alfa en los tres órdenes: se rehace
+        # La ruta de numpy con el mismo alfa en todos los órdenes: se rehace
         # forzando el alfa, porque `atajos` elige uno por orden.
-        entrenamiento = d.corpus_entrenamiento.cpu().numpy().astype(np.int64)
-        ventanas = np.concatenate(
-            (d.entrada_prueba.cpu().numpy()[:, :1],
-             d.objetivo_prueba.cpu().numpy()), axis=1).astype(np.int64)
-        tablas = {m: _log2_prob(_cuentas(entrenamiento, m, tamanio), alfa)
-                  for m in range(1, orden + 1)}
-        total = 0.0
-        for paso in range(ventanas.shape[1] - 1):
-            efectivo = min(orden, paso + 2)
-            contexto = np.zeros(len(ventanas), dtype=np.int64)
-            for k in range(efectivo - 1, 0, -1):
-                contexto = contexto * tamanio + ventanas[:, paso + 1 - k]
-            total += -tablas[efectivo][contexto, ventanas[:, paso + 1]].sum()
-        uno = total / ventanas[:, 1:].size
-        otro = bits_aparte(d, tamanio, orden, alfa)
-        control = bits_aparte(d, tamanio, orden, alfa * 10.0)
+        uno = ngramas.bits_deventanas_de_prueba(modelos, {m: alfa for m in modelos}, ventanas,
+                               orden, tamanio)
+        otro = bits_aparte(d, conteos, tamanio, orden, alfa)
+        control = bits_aparte(d, conteos, tamanio, orden, alfa * 10.0)
         if abs(uno - otro) > TOLERANCIA_RUTAS:
-            raise RuntimeError(f"el orden {orden} no coincide: {uno:.9f} "
-                               f"contra {otro:.9f}")
+            raise RuntimeError(f"el orden {orden} no coincide: {uno:.15f} "
+                               f"contra {otro:.15f}")
         if abs(control - otro) <= TOLERANCIA_RUTAS:
             raise RuntimeError(f"el control negativo del orden {orden} cae "
                                f"dentro de la tolerancia")
@@ -228,36 +141,39 @@ def comprobar(d, tamanio: int, medidos: dict, lineas: list) -> None:
                   f"{aparte:.6f} rehecha con Counter (alfa 1, toda la prueba)")
 
 
-def calcular() -> dict:
+def calcular(ordenes=ORDENES) -> dict:
     """Los atajos de cada T de `config.PERILLAS["texto"]`: {T: {orden: {...}}}."""
     salida = {}
     for pasos in config.PERILLAS["texto"]:
         d = datos.cargar_texto(0, pasos)
-        salida[pasos] = atajos(d, len(d.vocabulario))
+        salida[pasos] = ngramas.atajos(d, len(d.vocabulario), ordenes)
     return salida
 
 
 def tabla(medidos: dict, lineas: list) -> None:
+    ordenes = list(next(iter(medidos.values())))
     lineas.append("")
     lineas.append("ATAJOS DE N-GRAMAS — bits por carácter en la prueba, en las "
                   "mismas posiciones que ve la red")
     lineas.append("  alfa = el suavizado elegido en el último "
-                  f"{FRACCION_VALIDACION:.0%} del entrenamiento")
-    lineas.append("  T      1 carácter (alfa)    2 caracteres (alfa)   "
-                  "3 caracteres (alfa)")
+                  f"{ngramas.FRACCION_VALIDACION:.0%} del entrenamiento")
+    encabezado = "   ".join(f"{o} car. (alfa)".ljust(18) for o in ordenes)
+    lineas.append(f"  T      {encabezado}")
     for pasos, por_orden in medidos.items():
         celdas = "   ".join(f"{por_orden[o]['bits']:>8.4f} ({por_orden[o]['alfa']:g})"
-                            .ljust(18) for o in ORDENES)
+                            .ljust(18) for o in ordenes)
         lineas.append(f"  {pasos:<5d}  {celdas}")
 
 
 def main() -> int:
     lineas = ["atajo_texto"]
-    medidos = calcular()
+    medidos = calcular(ORDENES_TODOS)
     tabla(medidos, lineas)
+    d0 = datos.cargar_texto(0, config.PERILLAS["texto"][0])
+    conteos = contar_aparte(d0, max(ORDENES_TODOS))
     for pasos in config.PERILLAS["texto"]:
         d = datos.cargar_texto(0, pasos)
-        comprobar(d, len(d.vocabulario), medidos[pasos], lineas)
+        comprobar(d, len(d.vocabulario), medidos[pasos], conteos, lineas)
     texto = "\n".join(lineas) + "\n"
     print(texto)
     RUTA_RESULTADOS.mkdir(parents=True, exist_ok=True)

@@ -2,25 +2,31 @@ atajo_texto
 
 ATAJOS DE N-GRAMAS — bits por carácter en la prueba, en las mismas posiciones que ve la red
   alfa = el suavizado elegido en el último 10% del entrenamiento
-  T      1 carácter (alfa)    2 caracteres (alfa)   3 caracteres (alfa)
-  25       4.4009 (0.0001)      3.3221 (0.05)        2.7878 (0.05)   
-  50       4.4021 (0.0001)      3.3231 (0.05)        2.7783 (0.05)   
-  100      4.4016 (0.0001)      3.3222 (0.05)        2.7715 (0.05)   
+  T      1 car. (alfa)        2 car. (alfa)        3 car. (alfa)        4 car. (alfa)        5 car. (alfa)     
+  25       4.4009 (0.0001)      3.3221 (0.05)        2.7878 (0.05)        2.3865 (0.01)        2.2167 (0.01)   
+  50       4.4021 (0.0001)      3.3231 (0.05)        2.7783 (0.05)        2.3597 (0.01)        2.1793 (0.01)   
+  100      4.4016 (0.0001)      3.3222 (0.05)        2.7715 (0.05)        2.3439 (0.01)        2.1560 (0.01)   
 
-COMPROBACIÓN POR OTRA RUTA (T = 25) — numpy denso contra diccionarios de Python, a igual alfa
-  1 caracteres, alfa 0.0001: 4.400917 contra 4.400917 (diferencia 2.2e-12); control con alfa x10: 4.4009
-  2 caracteres, alfa 0.05: 3.322093 contra 3.322093 (diferencia 4.2e-13); control con alfa x10: 3.3233
-  3 caracteres, alfa 0.05: 2.787778 contra 2.787778 (diferencia 3.3e-13); control con alfa x10: 2.8055
+COMPROBACIÓN POR OTRA RUTA (T = 25) — numpy disperso contra diccionarios de Python, a igual alfa
+  1 caracteres, alfa 0.0001: 4.400917 contra 4.400917 (diferencia 0.0e+00); control con alfa x10: 4.4009
+  2 caracteres, alfa 0.05: 3.322093 contra 3.322093 (diferencia 1.8e-15); control con alfa x10: 3.3233
+  3 caracteres, alfa 0.05: 2.787778 contra 2.787778 (diferencia 8.9e-16); control con alfa x10: 2.8055
+  4 caracteres, alfa 0.01: 2.386611 contra 2.386611 (diferencia 0.0e+00); control con alfa x10: 2.4009
+  5 caracteres, alfa 0.01: 2.216756 contra 2.216756 (diferencia 4.4e-16); control con alfa x10: 2.2717
   línea base de datos.py 4.401301 contra 4.401301 rehecha con Counter (alfa 1, toda la prueba)
 
-COMPROBACIÓN POR OTRA RUTA (T = 50) — numpy denso contra diccionarios de Python, a igual alfa
-  1 caracteres, alfa 0.0001: 4.402130 contra 4.402130 (diferencia 2.3e-12); control con alfa x10: 4.4021
-  2 caracteres, alfa 0.05: 3.323072 contra 3.323072 (diferencia 4.0e-13); control con alfa x10: 3.3243
-  3 caracteres, alfa 0.05: 2.778330 contra 2.778330 (diferencia 3.4e-13); control con alfa x10: 2.7964
+COMPROBACIÓN POR OTRA RUTA (T = 50) — numpy disperso contra diccionarios de Python, a igual alfa
+  1 caracteres, alfa 0.0001: 4.402130 contra 4.402130 (diferencia 8.9e-16); control con alfa x10: 4.4021
+  2 caracteres, alfa 0.05: 3.323072 contra 3.323072 (diferencia 4.4e-16); control con alfa x10: 3.3243
+  3 caracteres, alfa 0.05: 2.778330 contra 2.778330 (diferencia 8.9e-16); control con alfa x10: 2.7964
+  4 caracteres, alfa 0.01: 2.359687 contra 2.359687 (diferencia 0.0e+00); control con alfa x10: 2.3748
+  5 caracteres, alfa 0.01: 2.179289 contra 2.179289 (diferencia 4.4e-16); control con alfa x10: 2.2384
   línea base de datos.py 4.401301 contra 4.401301 rehecha con Counter (alfa 1, toda la prueba)
 
-COMPROBACIÓN POR OTRA RUTA (T = 100) — numpy denso contra diccionarios de Python, a igual alfa
-  1 caracteres, alfa 0.0001: 4.401585 contra 4.401585 (diferencia 2.4e-12); control con alfa x10: 4.4016
-  2 caracteres, alfa 0.05: 3.322232 contra 3.322232 (diferencia 4.2e-13); control con alfa x10: 3.3234
-  3 caracteres, alfa 0.05: 2.771478 contra 2.771478 (diferencia 3.4e-13); control con alfa x10: 2.7898
+COMPROBACIÓN POR OTRA RUTA (T = 100) — numpy disperso contra diccionarios de Python, a igual alfa
+  1 caracteres, alfa 0.0001: 4.401585 contra 4.401585 (diferencia 1.8e-15); control con alfa x10: 4.4016
+  2 caracteres, alfa 0.05: 3.322232 contra 3.322232 (diferencia 1.3e-15); control con alfa x10: 3.3234
+  3 caracteres, alfa 0.05: 2.771478 contra 2.771478 (diferencia 1.8e-15); control con alfa x10: 2.7898
+  4 caracteres, alfa 0.01: 2.343880 contra 2.343880 (diferencia 8.9e-16); control con alfa x10: 2.3592
+  5 caracteres, alfa 0.01: 2.156039 contra 2.156039 (diferencia 8.9e-16); control con alfa x10: 2.2171
   línea base de datos.py 4.401301 contra 4.401301 rehecha con Counter (alfa 1, toda la prueba)

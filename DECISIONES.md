@@ -1134,3 +1134,17 @@ poda.
   profundidad (D152), y se calcula en el paquete de cada época.
 - **D161** — La vista de la predicción nombra en su pie la fuente de los datos,
   el WDC-SILSO, Royal Observatory of Belgium.
+- **D162** — El texto entrena 60 épocas con la tasa 1e-3 de todo el programa y
+  conserva las 64 unidades de la base (spec §3.1): no pasa a arquitectura
+  documentada. Con 60 épocas la pérdida sigue bajando hasta la 100, y se acepta.
+- **D163** — Los valores de T del texto son 25, 50 y 100. Las redes usan los
+  últimos 10 a 25 caracteres (`experimentos/contexto_texto.py`), así que alargar
+  T no crea una dependencia que la RNN simple no alcance: el texto es el caso en
+  que el desvanecimiento no importa.
+- **D164** — En el texto una red aprendió al bajar del atajo de 3 caracteres de
+  su T, en bits por carácter de la pérdida de prueba; la recaída es la regla de
+  D155. Análogo de D60 y D158. Separa poco: solo no aprende la de 16 unidades.
+  El umbral lo calcula `ngramas.py`, el mismo código que mide `atajo_texto.py`.
+- **D165** — Con 60 épocas la GRU queda por debajo de la RNN simple en los tres T
+  y la LSTM no se separa de ella con T = 25 y 50; con 100 épocas sí se separa. Se
+  aceptan 60 épocas sabiéndolo.

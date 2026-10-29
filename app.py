@@ -43,6 +43,7 @@ import espectro
 import estados
 import memoria
 import modelos
+import ngramas
 import sonda
 import visualizador
 
@@ -106,6 +107,11 @@ class EstadoMotor:
         self.media_manchas = 0.0
         self.desviacion_manchas = 1.0
         self.atajo_manchas = None
+
+        # Lo propio del texto, que el criterio de "aprendió" necesita: el atajo
+        # de 3 caracteres de la T cargada, en bits por carácter. `None` en los
+        # demás problemas.
+        self.atajo_texto = None
 
         # Las cifras de cada época de cada red, como una lista por red en el
         # orden del enjambre. Las escribe el drenaje de la cola con lo que llega
@@ -251,6 +257,7 @@ def cargar_enjambre(entre_fases=None) -> None:
     motor.lote_sonda = (entrada.to(visualizador.DISPOSITIVO_VISUAL),
                         objetivo.to(visualizador.DISPOSITIVO_VISUAL))
     _cargar_lo_de_las_manchas()
+    _cargar_lo_del_texto()
     redes = motor.enjambre.redes
     motor.series = [[] for _ in redes]
     motor.tiempos = [[] for _ in redes]
@@ -314,6 +321,20 @@ def _cargar_lo_de_las_manchas() -> None:
                              d.objetivo_prueba.cpu().tolist())
     motor.fechas_serie = tuple(d.fechas_objetivo_prueba)
     motor.atajo_manchas = d.atajo_lineal
+
+
+def _cargar_lo_del_texto() -> None:
+    """Fija el umbral de "aprendió" del texto, o lo vacía en los demás
+    problemas: el atajo de 3 caracteres de la T cargada, que calcula
+    `ngramas.atajo_de_tres` con el mismo código que mide
+    `experimentos/atajo_texto.py`. Se calcula aquí, en el hilo del bucle de
+    dibujo y antes de que arranque el de entrenamiento, como lo de las manchas.
+    La primera vez cuesta unos 0.8 s por elegir los alfas; después, 0.04 s,
+    porque los alfas y las cuentas son del tramo de entrenamiento y no de T."""
+    if motor.problema != "texto":
+        motor.atajo_texto = None
+        return
+    motor.atajo_texto = ngramas.atajo_de_tres(motor.enjambre.datos_problema)
 
 
 def a_manchas(valor: float) -> float:
@@ -1473,15 +1494,16 @@ def _aprendio_en_esta_epoca(cifras: dict) -> bool:
     corresponde, y por eso el criterio no puede ser uno solo: en la suma es la
     pérdida de prueba, que baja, y en los paréntesis es el acierto de prueba,
     que sube. En las manchas es la medida de D5, que baja, contra el atajo
-    lineal con ridge de su W (D158). El texto todavía no tiene criterio medido,
-    así que de él no se dice que ninguna red aprendió; cuando su etapa lo mida,
-    su umbral entra aquí y en `config`."""
+    lineal con ridge de su W (D158). En el texto es la pérdida de prueba en bits
+    por carácter contra el atajo de 3 caracteres de su T (D164)."""
     if motor.problema == "suma":
         return cifras["perdida_prueba"] < config.UMBRAL_APRENDE
     if motor.problema == "parentesis":
         return cifras["metrica_prueba"] >= config.UMBRAL_APRENDE_PARENTESIS
     if motor.problema == "manchas":
         return cifras["metrica_prueba"] < motor.atajo_manchas
+    if motor.problema == "texto":
+        return cifras["metrica_prueba"] < motor.atajo_texto
     return False
 
 
@@ -1503,7 +1525,7 @@ def metrica_de(fila: dict):
     persistencia y con el atajo (D158) y no la pérdida a secas.
 
     Devuelve `None` cuando esa red todavía no tiene ninguna época."""
-    if motor.problema in ("parentesis", "manchas"):
+    if motor.problema in ("parentesis", "manchas", "texto"):
         return fila["metrica"]
     return fila["perdida"]
 
@@ -1522,7 +1544,7 @@ def resumen_redes() -> list:
     lo que tarda una de sus épocas.
 
     Qué quiere decir que aprendió, y por qué no es "superó la línea base". En
-    los tres problemas que hoy tienen criterio, el umbral queda del lado difícil
+    los problemas que tienen criterio, el umbral queda del lado difícil
     de lo que logra el atajo del problema, y no en la línea base. En la suma las
     redes cruzan 1/6 en las primeras épocas al llegar a la meseta de 1/6 -
     1/(3T), que es sumar sin seleccionar: esa época no dice nada, y la que dice
@@ -1531,7 +1553,9 @@ def resumen_redes() -> list:
     base es el 50 % de acierto, el atajo de la profundidad media de la cadena
     llega al 68.8 %, y el umbral es el 90 % (D143). En las manchas la línea
     base es la persistencia a 12 meses, a la que todas las redes ganan entre las
-    épocas 1 y 3, y el umbral es el atajo lineal con ridge de su W (D158).
+    épocas 1 y 3, y el umbral es el atajo lineal con ridge de su W (D158). En el
+    texto la línea base es el atajo de 1 carácter y el umbral el de 3 caracteres
+    de su T (D164).
 
     `aprendio` en `None` no quiere decir que no aprendió: quiere decir que
     todavía no, y mientras queden épocas puede dejar de ser verdad. Para que

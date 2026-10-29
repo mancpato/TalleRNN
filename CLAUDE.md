@@ -44,6 +44,7 @@ inspeccion.py     el estado y las compuertas de una muestra, paso a paso
 profundidad.py    la sonda lineal de la profundidad de los paréntesis y su R²
 espectro.py       eigenvalores y mayor valor singular de la matriz recurrente
 datos.py          los cuatro problemas como tensores, con sus líneas base
+ngramas.py        atajos de n-gramas del texto; el de 3 caracteres es el umbral de "aprendió"
 modelos.py        RNN simple, GRU, LSTM, salida, incrustación, conteo
 enjambre.py       tablas de los módulos, reglas de las casillas, generación
 entrenamiento.py  bucle del enjambre, divergencia, norma del gradiente, copias
@@ -67,6 +68,9 @@ recursos/         el logo; su archivo lo hace Claude en la web
   estado y las compuertas en `inspeccion.py`, el de los eigenvalores y el mayor
   valor singular en `espectro.py`, y el de la sonda lineal de la profundidad en
   `profundidad.py` (D149); el arnés de `experimentos/` los importa (D52).
+- Los atajos de n-gramas del texto, y con ellos el umbral de "aprendió", se
+  calculan en `ngramas.py` y solo ahí; `experimentos/atajo_texto.py` lo importa
+  y lo comprueba por otra ruta (D164).
 - Las tablas de los módulos y las reglas de las casillas viven en
   `enjambre.py`, no en la interfaz.
 - Qué posiciones de la muestra llevan el triángulo de debajo de las vistas lo
@@ -232,21 +236,25 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: el texto tiene medidas sus épocas y sus atajos de n-gramas
-  (`experimentos/epocas_texto.py` y `atajo_texto.py`, con sus tablas en
-  `experimentos/resultados/epocas_texto.txt` y `atajo_texto.txt`): cuatro
-  módulos, T = 25, 50 y 100, cinco semillas y 100 épocas en la GPU, sin tocar el
-  motor. Último commit: el de esta medición, en la punta de `main`.
-- Lo siguiente: que Miguel decida con esas tablas las épocas, la tasa, los
-  valores de T, si 64 unidades bastan y el criterio de "aprendió" del texto;
-  después, su interfaz.
-- Abierto: en el texto los atajos de 1, 2 y 3 caracteres dan 4.40, 3.32 y 2.77 a
-  2.79 bits por carácter; la pérdida de prueba de las redes sigue bajando de la época
-  60 a la 100 (la RNN simple de 64 unidades con T = 25, de 2.571 a 2.518) y la
-  mejor época es casi siempre la última, así que 60 épocas no es meseta aquí. De
+- Dónde estamos: el texto está fijado (D162 a D165): 60 épocas, tasa 1e-3, 64
+  unidades, T = 25, 50 y 100, y "aprendió" al bajar del atajo de 3 caracteres de
+  su T, que calcula `ngramas.py` (el mismo código que mide
+  `experimentos/atajo_texto.py`) y que `app._aprendio_en_esta_epoca` lee de
+  `motor.atajo_texto`. Lo comprueba `experimentos/verificar_texto.py`. El texto
+  todavía no está en `config.PROBLEMAS_DISPONIBLES`. Último commit: el de esta
+  fijación, en la punta de `main`.
+- Lo siguiente: la interfaz del texto.
+- Abierto: los atajos de 1 a 5 caracteres dan 4.40, 3.32, 2.77 a 2.79, 2.34 a
+  2.39 y 2.16 a 2.22 bits por carácter, y la pérdida de prueba de las redes sigue
+  bajando de la época 60 a la 100, así que 60 épocas no es meseta aquí (D165). De
   135 corridas, solo las 15 de la red de 16 unidades no bajan del atajo de 3
   caracteres, y la de 128 unidades baja de la de 64 unos 0.19 a 0.23 bits con
   intervalos que no se enciman, medido por Claude Code con `epocas_texto.txt`.
+  Con `experimentos/contexto_texto.py` la pérdida por posición se aplana desde
+  k = 25 y, con T = 100, la RNN simple y la GRU quedan en k = 1 a 0.29 y 0.23
+  bits del atajo de 2 caracteres, hallazgo que no se ha explicado. Calcular el
+  umbral al cargar un T cuesta 0.8 s la primera vez y 0.04 s después, medido por
+  `verificar_texto.py`.
   En las manchas "aprendió" separa poco, porque casi todas las redes
   bajan del atajo entre las épocas 1 y 14 y la diferencia está en cuánto bajan:
   con W = 132 y la semilla 42, 0.221 la RNN simple, 0.165 la GRU y 0.154 la
