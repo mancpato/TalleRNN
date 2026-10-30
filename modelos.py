@@ -73,12 +73,22 @@ class RedRecurrente(nn.Module):
     `todos_los_pasos` decide dónde se aplica la capa de salida: en el último
     paso de la secuencia para la suma, los paréntesis y las manchas, donde la
     pérdida se calcula al final; en todos los pasos para el texto, donde cada
-    ventana aporta tantas predicciones como caracteres tiene (spec §7)."""
+    ventana aporta tantas predicciones como caracteres tiene (spec §7).
+
+    `capas` es el número de capas recurrentes apiladas, y solo la RNN simple
+    admite más de una (spec §4.5). Con varias, `nn.RNN` nombra los pesos de las
+    de encima con el sufijo `_l1`, `_l2`, y `enjambre.py` se apoya en eso para
+    saber qué piezas son de capas superiores (D131). Las capas van dentro de un
+    solo `nn.RNN` y no como capas sueltas, para que la capa recurrente siga
+    siendo una sola operación del entrenamiento. La sonda, la matriz de memoria
+    y el espectro llaman a la primera capa paso a paso y todavía no saben de las
+    de encima: una red de varias capas se entrena, pero el hilo visual no la
+    reconstruye (`sonda.reconstruir`)."""
 
     def __init__(self, tipo: str, dim_entrada: int, unidades: int,
                  dim_salida: int, todos_los_pasos: bool = False,
                  tamanio_vocabulario: int = 0,
-                 activacion: str = ACTIVACION_TANH):
+                 activacion: str = ACTIVACION_TANH, capas: int = 1):
         super().__init__()
         if tipo not in TIPOS:
             raise ValueError(
@@ -94,6 +104,13 @@ class RedRecurrente(nn.Module):
         # admiten elegirlas. Pedir una ReLU con una celda de compuertas sería
         # pedir algo que el programa no puede hacer, así que se dice en lugar de
         # construir callando una red que no es la que se pidió.
+        if capas < 1:
+            raise ValueError(f"la red necesita al menos una capa recurrente; "
+                             f"se pidió {capas}")
+        if tipo != TIPO_RNN and capas != 1:
+            raise ValueError(
+                f"solo la RNN simple se apila en varias capas; se pidieron "
+                f"{capas} con una celda de tipo {tipo!r}")
         if tipo != TIPO_RNN and activacion != ACTIVACION_TANH:
             raise ValueError(
                 f"solo la RNN simple elige activación; se pidió "
@@ -101,6 +118,7 @@ class RedRecurrente(nn.Module):
 
         self.tipo = tipo
         self.unidades = unidades
+        self.capas = capas
         self.activacion = activacion
         self.todos_los_pasos = todos_los_pasos
 
@@ -117,7 +135,8 @@ class RedRecurrente(nn.Module):
         elif tipo == TIPO_GRU:
             self.recurrente = nn.GRU(dim_entrada, unidades, batch_first=True)
         else:
-            self.recurrente = nn.RNN(dim_entrada, unidades, batch_first=True,
+            self.recurrente = nn.RNN(dim_entrada, unidades, num_layers=capas,
+                                     batch_first=True,
                                      nonlinearity=activacion)
         self.salida = nn.Linear(unidades, dim_salida)
 
@@ -152,7 +171,8 @@ class RedRecurrente(nn.Module):
 
 def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0,
               unidades: int = None,
-              activacion: str = ACTIVACION_TANH) -> RedRecurrente:
+              activacion: str = ACTIVACION_TANH,
+              capas: int = 1) -> RedRecurrente:
     """Arma la red de un problema con los tamaños de `config`.
 
     El tamaño del vocabulario se pasa desde fuera y no vive en `config`: lo fija
@@ -164,7 +184,8 @@ def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0,
     unidades es precisamente lo que varía de una red a otra (spec §4.2), y quien
     lo sabe es la tabla de ese módulo en `enjambre.py`. Lo mismo con
     `activacion`, que es la de la base en todos los módulos menos en el de
-    Activación (spec §4.4)."""
+    Activación (spec §4.4). `capas` sin dar es una, la de la base, y solo el
+    módulo Capas (spec §4.5) la cambia."""
     if problema not in config.PERILLAS:
         raise ValueError(f"problema desconocido: {problema!r}")
 
@@ -180,7 +201,7 @@ def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0,
                 f"{tamanio_vocabulario}")
         return RedRecurrente(tipo, config.DIM_INCRUSTACION, unidades,
                              tamanio_vocabulario, todos_los_pasos,
-                             tamanio_vocabulario, activacion)
+                             tamanio_vocabulario, activacion, capas)
 
     if tamanio_vocabulario:
         raise ValueError(
@@ -188,7 +209,7 @@ def construir(problema: str, tipo: str, tamanio_vocabulario: int = 0,
             f"tamaño de vocabulario")
     return RedRecurrente(tipo, config.DIM_ENTRADA[problema], unidades,
                          config.DIM_SALIDA[problema], todos_los_pasos,
-                         activacion=activacion)
+                         activacion=activacion, capas=capas)
 
 
 def contar_parametros(modelo: nn.Module) -> int:
@@ -209,5 +230,6 @@ def tamanio_del_paso(red: "RedRecurrente") -> int:
     con la LSTM de 64: las dos pasan 128 (spec §4.2).
 
     La GRU tiene un solo estado, aunque por dentro use tres compuertas: lo que
-    cruza de un paso al siguiente es h."""
-    return red.unidades * (2 if red.tipo == TIPO_LSTM else 1)
+    cruza de un paso al siguiente es h. Y cada capa de una red apilada pasa el
+    suyo, así que con varias capas se multiplica por ellas."""
+    return red.unidades * red.capas * (2 if red.tipo == TIPO_LSTM else 1)

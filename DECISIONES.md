@@ -1162,3 +1162,16 @@ poda.
   base de la especificación) y el de 3 caracteres (umbral de D164), en bits por
   carácter; el de 5 caracteres no entra. La pérdida de entrenamiento va
   punteada en el color de cada red, también en bits.
+
+## Etapa F — el módulo Capas
+
+- **D168** — En el módulo Capas la primera capa recurrente se copia de la base y
+  las capas superiores nacen de la semilla, sembrada otra vez antes de construir
+  (D97). La regla de copiar lo que coincide en forma (D131) admite piezas de
+  capas superiores (`_l1`, `_l2`) que la base no trae, y solo esas: cualquier
+  otra pieza que falte en la base sigue siendo un error. Solo la RNN simple se
+  apila.
+- **D169** — La vista del texto generado no lleva renglones de referencia
+  (frecuencia de cada carácter, atajo de 3 caracteres). Las limitaciones de la
+  red se leen en sus propias muestras, y mejorarlas es el tema de las
+  herramientas de la suite que siguen (atención).

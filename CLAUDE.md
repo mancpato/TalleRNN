@@ -238,13 +238,15 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: el hito E está cerrado. El texto corre en los cuatro módulos
-  (D162 a D167) y el `README.md` lo explica; su costo con T = 100 lo mide el
-  punto 9 de `experimentos/costo_enjambre.py` y el peor caso, el módulo Celda en
-  la CPU, proyecta 12.9 minutos a 60 épocas contra los 28.6 del límite (D81).
-  Último commit: el del cierre del hito E, en la punta de `main`.
-- Lo siguiente: que Miguel mire el texto en pantalla en los cuatro módulos y
-  diga cuál es la etapa siguiente.
+- Dónde estamos: el hito E está cerrado y la etapa F empezó con la medición de
+  las capas (D168): `modelos.py` construye la RNN simple con 1, 2 o 3 capas, la
+  regla de copiar de la base (D131) admite las piezas de capas superiores, y
+  `experimentos/capas.py` midió los siete casos con cinco semillas, cuyas cifras
+  están en `experimentos/resultados/capas.txt`. Último commit: el de esa
+  medición, en la punta de `main`.
+- Lo siguiente: que Miguel decida, con la tabla de `capas.txt`, si el módulo
+  Capas tiene lección y vale extender la sonda, la matriz de memoria y el
+  espectro a varias capas; que mire el texto en pantalla en los cuatro módulos.
 - Abierto: la raya del diálogo se escribe con dos guiones y el salto de línea
   con ¶ (`config.SUSTITUCIONES_TEXTO`); la semilla del sorteo es una constante,
   la misma en todas las redes, así que con pesos parecidos las redes escriben

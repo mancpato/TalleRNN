@@ -40,6 +40,8 @@ Este módulo no entrena, no dibuja y no conoce la interfaz. El bucle de las
 
 from dataclasses import dataclass
 
+import re
+
 import torch
 from torch import nn
 
@@ -74,7 +76,8 @@ class Valor:
     cambia el módulo Inicialización (spec §4.3). `activacion` es la de la capa
     recurrente, y solo la cambia el módulo Activación (spec §4.4); las celdas de
     compuertas no eligen la suya, así que en sus filas es siempre la de la
-    base."""
+    base. `capas` es cuántas capas recurrentes apiladas lleva la RNN simple, y
+    solo la cambia el módulo Capas (spec §4.5)."""
     clave:    str
     etiqueta: str
     compacto: str
@@ -83,6 +86,7 @@ class Valor:
     unidades: int
     inicializacion: str = "omision"
     activacion:     str = modelos.ACTIVACION_TANH
+    capas:          int = 1
 
 
 # ── Con qué empieza la matriz recurrente ─────────────────────────────────────
@@ -302,12 +306,29 @@ def construir_red(problema: str, modulo: str, variante: int, semilla: int,
     así que es la base bit a bit: en Unidades eso hace que la red de 64 sea la
     misma red que la RNN simple del módulo Celda, y en Inicialización y en
     Activación, que la de "por omisión" y la de tanh lo sean también."""
-    valor = valores(modulo)[variante]
+    return construir_red_de_valor(
+        problema, valores(modulo)[variante], es_la_base(modulo, variante),
+        semilla, pesos_base, tamanio_vocabulario)
+
+
+def construir_red_de_valor(problema: str, valor: Valor, es_base: bool,
+                           semilla: int, pesos_base: dict,
+                           tamanio_vocabulario: int = 0) -> modelos.RedRecurrente:
+    """Lo que `construir_red` hace para el valor de una tabla, para un `Valor`
+    cualquiera. Existe porque los arneses de medición construyen redes de valores
+    que ningún módulo del programa tiene todavía, como las de varias capas, y
+    quieren hacerlo por el mismo camino que el enjambre y no por una copia suya.
+
+    Las capas de encima de la primera nacen de la semilla, sembrada otra vez
+    antes de construir (D97): la primera capa de una red de varias capas sale
+    igual que la de la base porque `nn.RNN` sortea sus pesos capa por capa y la
+    primera se sortea antes que las demás, y además se copia de la base, que es
+    lo que garantiza la igualdad aunque ese orden cambiara."""
     torch.manual_seed(semilla)
     red = modelos.construir(problema, valor.tipo, tamanio_vocabulario,
                             unidades=valor.unidades,
-                            activacion=valor.activacion)
-    if es_la_base(modulo, variante):
+                            activacion=valor.activacion, capas=valor.capas)
+    if es_base:
         # Entero y en modo estricto: si la red de este valor no tuviera
         # exactamente las piezas de la base, aquí se sabría en lugar de salir
         # una red a medio copiar que nadie distingue de la base.
@@ -316,6 +337,18 @@ def construir_red(problema: str, modulo: str, variante: int, semilla: int,
         _cargar_lo_que_no_cambia(red, pesos_base)
     _iniciar_matriz_recurrente(red, valor.inicializacion, semilla)
     return red
+
+
+# Las piezas de las capas recurrentes de encima de la primera, que es como
+# `nn.RNN` nombra los pesos de una red apilada: `recurrente.weight_ih_l1`,
+# `recurrente.bias_hh_l2`. Solo esas pueden faltar en la base (D131).
+_PIEZA_DE_CAPA_SUPERIOR = re.compile(
+    r"^recurrente\.(weight|bias)_(ih|hh)_l[1-9][0-9]*$")
+
+
+def _es_de_capa_superior(nombre: str) -> bool:
+    """Si la pieza es de una capa recurrente de encima de la primera."""
+    return _PIEZA_DE_CAPA_SUPERIOR.match(nombre) is not None
 
 
 def _cargar_lo_que_no_cambia(red: modelos.RedRecurrente,
@@ -344,14 +377,19 @@ def _cargar_lo_que_no_cambia(red: modelos.RedRecurrente,
     Una pieza de la base que no exista en la red se ignora y una de la red que
     no exista en la base es un error: lo primero es el caso normal de un módulo
     que cambia la forma de una capa, y lo segundo quiere decir que la base no es
-    la red que se cree."""
+    la red que se cree. La única excepción son las piezas de las capas
+    recurrentes de encima de la primera, que la base de una capa no puede traer:
+    en el módulo Capas la primera capa se copia de la base y las demás nacen de
+    la semilla. Cualquier otra pieza faltante sigue siendo un error."""
     destino = red.state_dict()
-    faltan = [nombre for nombre in destino if nombre not in pesos_base]
+    faltan = [nombre for nombre in destino
+              if nombre not in pesos_base and not _es_de_capa_superior(nombre)]
     if faltan:
         raise RuntimeError(
             f"la base no trae piezas que esta red tiene: faltan {faltan}")
     recortado = {nombre: pesos_base[nombre] for nombre, tensor in destino.items()
-                 if pesos_base[nombre].shape == tensor.shape}
+                 if nombre in pesos_base
+                 and pesos_base[nombre].shape == tensor.shape}
     red.load_state_dict(recortado, strict=False)
 
 
