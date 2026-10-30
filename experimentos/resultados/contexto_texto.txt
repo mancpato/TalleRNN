@@ -1,0 +1,45 @@
+contexto_texto — cuda, 60 épocas
+  T=25 semilla 0: 40 s
+  T=25 semilla 1: 78 s
+  T=25 semilla 42: 115 s
+  T=25 semilla 556: 153 s
+  T=25 semilla 6226: 191 s
+  T=100 semilla 0: 230 s
+  T=100 semilla 1: 269 s
+  T=100 semilla 42: 308 s
+  T=100 semilla 556: 347 s
+  T=100 semilla 6226: 386 s
+
+PÉRDIDA DE PRUEBA POR POSICIÓN — T = 25, módulo Celda, 60 épocas, mediana de 5 semillas (bits por carácter; k = caracteres leídos)
+                          k=1      k=2      k=3      k=4      k=5      k=10     k=25     promedio
+  RNN simple, sin entrenar6.521    6.520    6.527    6.528    6.536    6.526    6.530    6.528
+  RNN simple, entrenada   3.409    3.006    2.731    2.559    2.529    2.450    2.505    2.569
+  GRU, sin entrenar       6.544    6.533    6.532    6.526    6.523    6.521    6.519    6.523
+  GRU, entrenada          3.393    2.970    2.673    2.470    2.424    2.333    2.388    2.464
+  LSTM, sin entrenar      6.526    6.527    6.530    6.528    6.528    6.530    6.529    6.530
+  LSTM, entrenada         3.372    2.966    2.716    2.550    2.527    2.458    2.495    2.568
+  atajos de n-gramas (promedio de la ventana, no por posición): 1 car. 4.401, 2 car. 3.322, 3 car. 2.788, 4 car. 2.387, 5 car. 2.217
+
+PÉRDIDA DE PRUEBA POR POSICIÓN — T = 100, módulo Celda, 60 épocas, mediana de 5 semillas (bits por carácter; k = caracteres leídos)
+                          k=1      k=2      k=3      k=4      k=5      k=10     k=25     k=50     k=75     k=100    promedio
+  RNN simple, sin entrenar6.519    6.520    6.528    6.535    6.522    6.529    6.525    6.529    6.528    6.530    6.529
+  RNN simple, entrenada   3.614    3.156    2.830    2.572    2.483    2.402    2.386    2.385    2.417    2.393    2.451
+  GRU, sin entrenar       6.537    6.533    6.523    6.525    6.528    6.526    6.531    6.521    6.519    6.520    6.522
+  GRU, entrenada          3.556    3.125    2.808    2.491    2.401    2.274    2.245    2.243    2.295    2.259    2.326
+  LSTM, sin entrenar      6.521    6.523    6.533    6.533    6.526    6.527    6.529    6.524    6.529    6.529    6.530
+  LSTM, entrenada         3.449    3.044    2.763    2.517    2.444    2.368    2.353    2.347    2.389    2.365    2.416
+  atajos de n-gramas (promedio de la ventana, no por posición): 1 car. 4.402, 2 car. 3.322, 3 car. 2.771, 4 car. 2.344, 5 car. 2.156
+
+COMPROBACIONES
+  ✓ a) promedio por posición contra el del motor: diferencia máxima 1.4e-07 en 30 redes (criterio 0.0001)
+  ✓    control: el promedio sin la primera posición queda a 1.0e-02 como mínimo
+  ✓ b) sin entrenar, mediana por posición contra log2(92) = 6.524: desvío máximo 0.021 (criterio 0.15); el peor individual, 0.158
+  ✓    control: entrenada, k = 1 queda a 2.910 de ese nivel
+  · c) T=25, RNN simple: k = 1 entrenada 3.409 contra el atajo de 2 caracteres 3.322 (diferencia 0.087, criterio 0.15); control, sin entrenar 6.521
+  · c) T=25, GRU: k = 1 entrenada 3.393 contra el atajo de 2 caracteres 3.322 (diferencia 0.071, criterio 0.15); control, sin entrenar 6.544
+  · c) T=25, LSTM: k = 1 entrenada 3.372 contra el atajo de 2 caracteres 3.322 (diferencia 0.050, criterio 0.15); control, sin entrenar 6.526
+  ? c) T=100, RNN simple: k = 1 entrenada 3.614 contra el atajo de 2 caracteres 3.322 (diferencia 0.292, criterio 0.15); control, sin entrenar 6.519
+  ? c) T=100, GRU: k = 1 entrenada 3.556 contra el atajo de 2 caracteres 3.322 (diferencia 0.234, criterio 0.15); control, sin entrenar 6.537
+  · c) T=100, LSTM: k = 1 entrenada 3.449 contra el atajo de 2 caracteres 3.322 (diferencia 0.127, criterio 0.15); control, sin entrenar 6.521
+
+tiempo total: 6.5 min

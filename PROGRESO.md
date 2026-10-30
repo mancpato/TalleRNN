@@ -2,6 +2,32 @@
 
 Una entrada por hito.
 
+### Hito E — El texto en los cuatro módulos — 2026-10-30
+
+- Qué quedó: el texto corre en los cuatro módulos con T = 25, 50 y 100 y 60
+  épocas. El panel de curvas da la pérdida de prueba en bits por carácter, con
+  la de entrenamiento punteada y las rectas de la frecuencia de cada carácter y
+  del atajo de 3 caracteres; "aprendió" es bajar de ese atajo; el mapa es el
+  gradiente de la pérdida del último carácter; una vista propia enseña el texto
+  que escribe cada red junto a la continuación del libro, y la línea de la
+  muestra da el carácter más probable. El `README.md` explica el texto y sus
+  experimentos.
+- Línea base: los catorce `verificar_*.py` pasan, el nuevo `verificar_texto.py`
+  con un control negativo por pregunta; la suma, los paréntesis y las manchas
+  salen igual en reposo, píxel a píxel, en siete casos.
+- Medido por: Claude Code, en el escritorio de Miguel con GPU y con `--cpu`. El
+  punto 9 de `experimentos/costo_enjambre.py` mide el enjambre de cada módulo
+  con T = 100 y la base de una red sola en la misma corrida: el peor caso es el
+  módulo Celda en la CPU, 12.91 s por época y 12.9 minutos proyectados a 60
+  épocas contra los 28.6 del límite (D81); en la GPU ningún módulo pasa de 1.0
+  minutos.
+- Abierto: todas las redes generan con la misma semilla, así que con pesos
+  parecidos escriben textos parecidos; en la ventana mínima con cuatro redes
+  cada muestra del texto generado tiene un renglón de los dos que piden 120
+  caracteres. Con T = 100 la RNN simple y la GRU quedan en la primera posición
+  a 0.29 y 0.23 bits del atajo de 2 caracteres, sin explicar.
+- Decisiones: D162 a D167.
+
 ### Hito D — Las manchas solares en los cuatro módulos — 2026-10-28
 
 - Qué quedó: las manchas corren en los cuatro módulos con W = 12, 36, 66 y 132
@@ -23,48 +49,3 @@ Una entrada por hito.
   bajan. En la ventana mínima la vista de la predicción queda en unos cuarenta
   píxeles de alto y su leyenda pierde los nombres de las redes con cuatro redes.
 - Decisiones: D157 a D161.
-
-### Hito C — Los paréntesis en los cuatro módulos — 2026-10-27
-
-- Qué quedó: los paréntesis corren en los cuatro módulos y se ven enteros. El
-  panel de curvas lleva sus tres gráficas, la tabla del resumen da el acierto y
-  el acierto con cadenas del doble de largo, la línea de la muestra dice si la
-  cadena está balanceada y dónde cae su primera violación, y una quinta vista
-  enseña la profundidad que cada red lee en su estado con su R². En el cierre se
-  arreglaron cuatro cosas del recorrido de Miguel: el triángulo de debajo de la
-  matriz de memoria salía con la regla de la suma, que en los paréntesis marca
-  cada paréntesis que cierra, y ahora las cuatro vistas con eje de pasos
-  preguntan por la misma función; el título del mapa nombra el estado que se
-  dibuja y no el que el selector pide, que en un enjambre sin LSTM no son el
-  mismo; las tres cifras que describen una red —la casilla, la tabla y la mejor
-  red— son el acierto en los paréntesis, y con él se elige la mejor; una red que
-  aprendió y vuelve a bajar del umbral lo dice con la marca de la recaída; el
-  problema abre en la primera cadena no balanceada; y la tabla deja un hueco
-  entre columnas por construcción, con la guarda mirando también los valores.
-- Línea base: los doce arneses de `experimentos/verificar_*.py` pasan enteros,
-  sin ✗ conocidos y sin mutaciones. `verificar_profundidad.py` cubre la
-  profundidad, la primera violación y el R² de la sonda lineal, con la
-  profundidad barajada entre cadenas como control; `verificar_resumen.py` es
-  nuevo y cubre la recaída, cuál es la mejor red, la muestra con que abre el
-  problema, las marcas que viajan en el paquete de la matriz y los huecos de la
-  tabla, cada una con su control negativo. Lo de pantalla se miró abriendo el
-  programa en la ventana mínima con cuatro redes, en la GPU y con `--cpu`.
-- Medido por: Claude Code, en PC-Norzagaray con Linux y una RTX 3060, en GPU y
-  con `--cpu`. El punto 7 de `experimentos/costo_enjambre.py` mide el enjambre
-  de cada módulo con L = 80 y la base de una red sola en la misma corrida: el
-  peor caso es el módulo Celda en la CPU, 10.16 s por época, que proyecta 10.2
-  minutos a 60 épocas contra el límite de 28.6 (D81); en la GPU ningún módulo
-  pasa de 0.9 minutos. `experimentos/epocas_parentesis.py` entrenó los cuatro
-  módulos 100 épocas con L = 20, 40 y 80 y cinco semillas, sesenta corridas de
-  enjambre en 52.0 minutos. Lo de pantalla lo recorrió Miguel en los tres
-  valores de L.
-- Abierto: nadie ha decidido todavía qué se enseña en clase con los R² de la
-  sonda de profundidad. Con L = 80 la lección del módulo Inicialización sale al
-  revés que en la suma y la red de 16 unidades aprende donde las de 64 y 128 no.
-  La corrida completa de 60 épocas con la ventana abierta está vista con los
-  módulos Celda e Inicialización, no con los otros dos. De antes siguen el mapa
-  del gradiente de la LSTM, que cambia poco entre el estado oculto y la celda;
-  el logo, que no cabe en la ventana de arranque; los mapas de cinco píxeles de
-  alto en la ventana mínima con cuatro redes; y la RNN de dos capas, que el hilo
-  visual no admite.
-- Decisiones: D142 a D156.

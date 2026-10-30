@@ -238,14 +238,13 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: el texto está en la interfaz (D166, D167): el panel de curvas
-  en bits por carácter con la de entrenamiento punteada y las rectas del atajo
-  de 1 y de 3 caracteres, el mapa rotulado con la pérdida del último carácter,
-  la vista del texto generado por todas las redes con la continuación del libro,
-  y la línea de la muestra con el carácter más probable. Lo comprueba
-  `experimentos/verificar_texto.py`. Último commit: el de esta etapa, en la
-  punta de `main`.
-- Lo siguiente: que Miguel mire el texto en pantalla en los cuatro módulos.
+- Dónde estamos: el hito E está cerrado. El texto corre en los cuatro módulos
+  (D162 a D167) y el `README.md` lo explica; su costo con T = 100 lo mide el
+  punto 9 de `experimentos/costo_enjambre.py` y el peor caso, el módulo Celda en
+  la CPU, proyecta 12.9 minutos a 60 épocas contra los 28.6 del límite (D81).
+  Último commit: el del cierre del hito E, en la punta de `main`.
+- Lo siguiente: que Miguel mire el texto en pantalla en los cuatro módulos y
+  diga cuál es la etapa siguiente.
 - Abierto: la raya del diálogo se escribe con dos guiones y el salto de línea
   con ¶ (`config.SUSTITUCIONES_TEXTO`); la semilla del sorteo es una constante,
   la misma en todas las redes, así que con pesos parecidos las redes escriben

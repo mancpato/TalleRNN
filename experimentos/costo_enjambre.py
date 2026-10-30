@@ -17,9 +17,12 @@ piden por separado:
   6. una corrida completa del peor caso, la RNN tanh de 128 unidades con T=200
      en la CPU, cronometrando cada una de sus sesenta épocas;
   7. los paréntesis con su perilla más larga, módulo a módulo y en los dos
-     dispositivos, que es lo que §9.4 pide revisar en la etapa de ese problema.
+     dispositivos, que es lo que §9.4 pide revisar en la etapa de ese problema;
+  8. lo mismo para las manchas;
+  9. lo mismo para el texto.
 
-Los puntos 1 a 6 miden la suma; el 7 mide los paréntesis.
+Los puntos 1 a 6 miden la suma; el 7 mide los paréntesis, el 8 las manchas y el
+9 el texto.
 
 No es un arnés de verificación: no tiene criterio de aprobado y lo que se
 decida con las tablas lo decide Miguel.
@@ -123,6 +126,7 @@ EPOCAS_MEDIDAS = 5        # medianas sobre cinco, tras una de calentamiento
 # entera por módulo y por dispositivo serían catorce corridas de sesenta.
 EPOCAS_ENJAMBRE_PARENTESIS = 10
 EPOCAS_ENJAMBRE_MANCHAS = 10
+EPOCAS_ENJAMBRE_TEXTO = 10
 
 
 # ── Lo crudo, que sobrevive a una interrupción ──────────────────────────────
@@ -469,10 +473,34 @@ def punto8(crudo: dict) -> None:
                   f"{r['atraso']} épocas | al día en {r['al_dia']:.1f} s")
 
 
+def punto9(crudo: dict) -> None:
+    """El costo del TEXTO con la perilla más larga, T = 100, módulo a módulo:
+    lo mismo que el punto 7 para los paréntesis. El texto calcula en cada paso
+    una salida de tantos símbolos como tiene el vocabulario, y su paquete visual
+    escribe además el texto generado de todas las redes (D166), así que su
+    época puede costar más que la de los otros problemas (§9.4)."""
+    perilla = max(config.PERILLAS["texto"])
+    epocas = EPOCAS_ENJAMBRE_TEXTO
+    dispositivos = ([config.DISPOSITIVO_GPU] if torch.cuda.is_available()
+                    else []) + [config.DISPOSITIVO_CPU]
+    for dispositivo in dispositivos:
+        for modulo in config.MODULOS:
+            clave = f"9|{dispositivo}|{modulo}"
+            if clave in crudo:
+                continue
+            crudo[clave] = _un_enjambre_de_modulo(dispositivo, modulo, perilla,
+                                                  epocas, "texto")
+            guardar(crudo)
+            r = crudo[clave]
+            print(f"  {clave}: {r['n_redes']} redes · {r['por_epoca']:.2f} "
+                  f"s/época | una red sola {r['una_red']:.2f} | atraso "
+                  f"{r['atraso']} épocas | al día en {r['al_dia']:.1f} s")
+
+
 def _un_enjambre_de_modulo(dispositivo: str, modulo: str, perilla: int,
                            epocas: int, problema: str = "parentesis") -> dict:
-    """Una corrida corta del enjambre de un módulo de los paréntesis o de las
-    manchas, con su base medida justo antes y en la misma corrida (D101)."""
+    """Una corrida corta del enjambre de un módulo de los paréntesis, de las
+    manchas o del texto, con su base medida justo antes y en la misma corrida (D101)."""
     base = _base_de_la_red_base(problema, perilla, dispositivo, epocas)
     enj = entrenamiento.crear_enjambre(problema, perilla, modulo, SEMILLA,
                                        epocas=epocas, dispositivo=dispositivo)
@@ -1283,6 +1311,11 @@ def tabla_manchas(crudo: dict) -> None:
     _tabla_por_modulo(crudo, "8|", "manchas", "MANCHAS", "W")
 
 
+def tabla_texto(crudo: dict) -> None:
+    """La tabla del punto 9: lo mismo para el texto."""
+    _tabla_por_modulo(crudo, "9|", "texto", "TEXTO", "T")
+
+
 def _tabla_por_modulo(crudo: dict, prefijo: str, problema: str, nombre: str,
                       simbolo: str) -> None:
     filas = [(k, v) for k, v in crudo.items() if k.startswith(prefijo)]
@@ -1319,7 +1352,7 @@ def _tabla_por_modulo(crudo: dict, prefijo: str, problema: str, nombre: str,
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--punto", type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8))
+    p.add_argument("--punto", type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9))
     p.add_argument("--solo-tablas", action="store_true")
     # Se lee al importar el módulo, no aquí; está declarado para que el
     # analizador no lo rechace y para que `--help` lo liste.
@@ -1331,7 +1364,7 @@ def main() -> None:
     if not args.solo_tablas:
         for numero, funcion in ((1, punto1), (2, punto2), (3, punto3),
                                 (4, punto4), (5, punto5), (6, punto6),
-                                (7, punto7), (8, punto8)):
+                                (7, punto7), (8, punto8), (9, punto9)):
             if args.punto in (None, numero):
                 print(f"\n── punto {numero} ──")
                 funcion(crudo)
@@ -1342,6 +1375,7 @@ def main() -> None:
     tabla_limite(crudo)
     tabla_parentesis(crudo)
     tabla_manchas(crudo)
+    tabla_texto(crudo)
     visualizador.detener_hilo(5)
 
 

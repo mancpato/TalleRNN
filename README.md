@@ -17,7 +17,7 @@ Sin GPU:
 python main.py --cpu
 ```
 
-Requiere Python 3.11, PyTorch 2.5.1 y Dear PyGui 2.3.1. En la GPU caben hasta ocho redes en el enjambre; en la CPU, hasta cuatro. En la CPU, las corridas con secuencias largas tardan: tres redes con T=200 en la suma tardan unos 20 minutos en una PC de escritorio.
+Requiere Python 3.11, PyTorch 2.5.1 y Dear PyGui 2.3.1. En la GPU caben hasta ocho redes en el enjambre; en la CPU, hasta cuatro. En la CPU, las corridas con secuencias largas tardan: tres redes con T=200 en la suma tardan unos 20 minutos en una PC de escritorio, y las tres redes del módulo Celda en el texto con T=100, unos 13 minutos; en la GPU, menos de uno.
 
 ## La red base y los módulos
 
@@ -44,7 +44,7 @@ Cada problema tiene una **perilla** que alarga la dependencia que la red debe re
 
 **Manchas solares.** La red ve W meses de la serie mensual de manchas solares y predice el valor 12 meses después. Perilla: W = 12, 36, 66 y 132 (el ciclo solar dura unos 132 meses). La medida es el error cuadrático dividido entre la varianza de la serie anterior a septiembre de 1986, cuando empieza el tramo de prueba. Referencias: la persistencia (predecir que en un año habrá lo mismo que hoy, 0.479) y una regresión lineal sobre la misma ventana (de 0.255 a 0.334 según W). *Aprendió*: bajar del atajo lineal.
 
-**Texto.** La red lee T caracteres del Quijote y predice el siguiente. Este problema está en preparación.
+**Texto.** La red lee T caracteres del Quijote y, en cada paso, predice el carácter que sigue. Perilla: T = 25, 50 y 100. El vocabulario tiene 92 símbolos (letras mayúsculas y minúsculas, con y sin acento, dígitos, signos de puntuación, el espacio y el salto de línea). La medida es la pérdida de prueba en **bits por carácter**: cuántas preguntas de sí o no harían falta, en promedio, para adivinar el carácter siguiente. Adivinar al azar entre 92 símbolos cuesta log₂ 92 ≈ 6.52 bits. Referencias: predecir con la **frecuencia de cada carácter**, sin mirar nada de lo anterior (4.40 bits), y el **atajo de 3 caracteres**, que predice cada carácter con los dos anteriores contando en el texto de entrenamiento qué suele venir después de cada par (de 2.77 a 2.79 bits según T). *Aprendió*: bajar de ese atajo. En las curvas, la línea punteada del color de cada red es su pérdida de entrenamiento, también en bits por carácter; si se separa mucho por debajo de la de prueba, la red se está aprendiendo el texto de entrenamiento y no el idioma. El mapa del panel 1 es el gradiente de la pérdida del **último carácter** de la ventana, el único que depende de los T caracteres leídos.
 
 ## Cómo leer la pantalla
 
@@ -61,6 +61,7 @@ Cada problema tiene una **perilla** que alarga la dependencia que la red debe re
   - **Compuertas,** en la GRU y la LSTM.
   - **Espectro de la matriz recurrente,** al nacer y ahora.
   - **La vista propia del problema:** la profundidad que lee cada red en los paréntesis, o la predicción contra la serie real en las manchas.
+  - **Texto generado,** en el texto. Esta vista no es de la red seleccionada sino de todas. En cada época, cada red lee la ventana de la muestra elegida y escribe los 120 caracteres que siguen, sorteando cada uno con las probabilidades que ella misma da. Arriba va lo que de verdad sigue en el libro, rotulado "el libro". El salto de línea se escribe ¶ y la raya del diálogo, --. En la línea de la muestra se ven los últimos caracteres de la ventana, el que sigue y el que la red seleccionada da como más probable, con su probabilidad.
 
   Los triángulos rojos marcan los pasos que la red debe recordar.
 
@@ -107,6 +108,17 @@ Una corrida es una sola semilla, y una semilla prueba poco. Repite cada experime
 1. **Celda.** Con W=12 las tres redes quedan juntas (alrededor de 0.27). Con W=66 y W=132 la GRU y la LSTM bajan a 0.15-0.16 y la RNN simple se queda en 0.19-0.20, y la diferencia es mayor que lo que varía entre semillas. La ventaja de las compuertas aparece cuando la ventana cubre buena parte del ciclo.
 2. **Todas aprenden.** Todas las redes le ganan a la persistencia y a la regresión lineal en pocas épocas; aquí lo que importa es hasta dónde baja cada una. Mira la vista de la predicción.
 3. **Los otros módulos.** El número de unidades casi no cambia nada. La identidad se acerca a las redes con compuerta. La ReLU y la tanh quedan parecidas, y nadie diverge.
+
+### Texto
+
+Las cifras son de 60 épocas. "Termina en X bits" es la mediana de la mejor pérdida de prueba de las cinco semillas.
+
+1. **Celda.** Las tres aprenden con los tres valores de T. La GRU termina más abajo que la RNN simple con los tres (con T=100, 2.33 contra 2.45 bits), y la diferencia es mayor que lo que varía entre semillas. La LSTM se separa de la RNN simple solo con T=100 (2.42 contra 2.45); con T=25 y T=50 sus resultados se enciman.
+2. **La perilla.** Con T=100, la pérdida de cada posición de la ventana dice cuánto mejora la predicción a medida que la red lee más caracteres. La de la RNN simple baja de 3.61 bits tras leer un carácter a 2.48 tras leer cinco y a 2.40 tras leer diez, y de la posición 25 en adelante se queda entre 2.39 y 2.42; la de la GRU, de 3.56 a 2.40 y 2.27, y después entre 2.24 y 2.30. Así lo leemos, sin haberlo medido directamente: la red aprovecha solo los últimos caracteres. Y por eso, también como lectura, en el texto el desvanecimiento del gradiente no le cuesta a la RNN simple: lo que necesita para predecir está a pocos pasos, y hasta ahí la señal de error todavía llega.
+3. **Unidades.** La de 16 unidades no aprende en ninguna semilla con ningún T: se queda entre 2.94 y 3.01 bits, arriba del atajo. La de 128 termina de 0.19 a 0.23 bits más abajo que la de 64, y aprende antes (en la época 8 a 11, contra la 13 a 19). Es al revés que en la suma, donde con T=50 aprendían más seguido las redes chicas.
+4. **Inicialización y Activación.** Las diferencias son pequeñas: la ortogonal queda a menos de 0.01 bits de la de por omisión, la identidad de 0.01 a 0.02 bits arriba, y la ReLU de 0.02 a 0.06 bits arriba de la tanh, más cuanto más largo es T. Ninguna red diverge, en ningún módulo ni con ningún T.
+5. **El texto generado.** Cada red sortea cada carácter con las probabilidades que da, sin favorecer al más probable (temperatura 1). Todas las redes usan el mismo sorteo, así que dos redes que dan probabilidades parecidas empiezan escribiendo lo mismo y se separan en el primer carácter donde sus probabilidades difieren lo bastante. Compara el texto de una red que no aprendió con el de una que sí, y los dos con "el libro".
+6. **Lo que falta.** Ninguna red baja del atajo de 5 caracteres, que predice cada carácter con los cuatro anteriores: con T=100 ese atajo da 2.16 bits, y la mejor red, la de 128 unidades, se queda en 2.23.
 
 ## Datos y atribución
 
