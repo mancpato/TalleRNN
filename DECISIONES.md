@@ -1175,3 +1175,11 @@ poda.
   (frecuencia de cada carácter, atajo de 3 caracteres). Las limitaciones de la
   red se leen en sus propias muestras, y mejorarlas es el tema de las
   herramientas de la suite que siguen (atención).
+- **D170** — El módulo Capas no entra en TalleRNN. Con las dependencias largas
+  (suma T = 100, paréntesis L = 80) ninguna semilla aprende con 1, 2 ni 3 capas,
+  que es la lección del módulo Unidades; lo que las capas mejoran (suma T = 50,
+  texto) es capacidad y no alcance de la señal de error
+  (`experimentos/resultados/capas.txt`). El código de varias capas de
+  `modelos.py` y `enjambre.py` se queda.
+- **D171** — El README lleva la tabla de `capas.txt` como un experimento medido
+  sin interfaz.

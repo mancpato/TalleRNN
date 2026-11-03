@@ -120,6 +120,25 @@ Las cifras son de 60 épocas. "Termina en X bits" es la mediana de la mejor pér
 5. **El texto generado.** Cada red sortea cada carácter con las probabilidades que da, sin favorecer al más probable (temperatura 1). Todas las redes usan el mismo sorteo, así que dos redes que dan probabilidades parecidas empiezan escribiendo lo mismo y se separan en el primer carácter donde sus probabilidades difieren lo bastante. Compara el texto de una red que no aprendió con el de una que sí, y los dos con "el libro".
 6. **Lo que falta.** Ninguna red baja del atajo de 5 caracteres, que predice cada carácter con los cuatro anteriores: con T=100 ese atajo da 2.16 bits, y la mejor red, la de 128 unidades, se queda en 2.23.
 
+### Capas, medido sin interfaz
+
+Este experimento no tiene módulo en el programa; se midió con `experimentos/capas.py` y su tabla completa está en `experimentos/resultados/capas.txt`. Se comparó la RNN simple con tanh y 64 unidades de 1, 2 y 3 capas apiladas (cada capa recibe la salida de la anterior), con cinco semillas y 60 épocas, medido en la GPU. La primera capa nace como la de la red base y las de encima, de la semilla. Cada celda dice de cuántas semillas de cinco aprende la red y, entre paréntesis, su mejor medida (mediana de las semillas):
+
+| Caso (unidad de la medida) | 1 capa | 2 capas | 3 capas |
+|---|---|---|---|
+| Suma, T=50 (pérdida; menos es mejor) | 1 de 5 (0.0996) | 2 de 5 (0.0908) | 4 de 5 (0.0035) |
+| Suma, T=100 (pérdida) | 0 de 5 (0.1656) | 0 de 5 (0.1572) | 0 de 5 (0.1528) |
+| Paréntesis, L=40 (acierto; más es mejor) | 5 de 5 (0.999) | 5 de 5 (0.999) | 5 de 5 (0.999) |
+| Paréntesis, L=80 (acierto) | 0 de 5 (0.7555) | 0 de 5 (0.7195) | 0 de 5 (0.7130) |
+| Manchas, W=66 (error; menos es mejor) | 5 de 5 (0.1914) | 5 de 5 (0.1820) | 5 de 5 (0.1797) |
+| Manchas, W=132 (error) | 5 de 5 (0.2031) | 5 de 5 (0.2064) | 5 de 5 (0.1931) |
+| Texto, T=100 (bits por carácter; menos es mejor) | 5 de 5 (2.4533) | 5 de 5 (2.2780) | 5 de 5 (2.2121) |
+
+1. **Con las dependencias largas, apilar no salva.** En la suma con T=100 y en los paréntesis con L=80 no aprende ninguna semilla con 1, 2 ni 3 capas. La red de 3 capas pasa 192 números de un paso al siguiente (64 por capa), más que los 128 de la LSTM de 64 unidades, y aun así no aprende. Ninguna red diverge en ningún caso.
+2. **Donde las capas sí ayudan.** En el texto con T=100 la pérdida baja de 2.45 a 2.28 y a 2.21 bits, y en la suma con T=50 aprenden 1, 2 y 4 semillas de cinco; esta última diferencia sale de solo cinco semillas, y hay que repetirla con el Dado antes de fiarse de ella. En las manchas y en los paréntesis con L=40 aprenden todas con cualquier número de capas, y las diferencias de la tabla son pequeñas.
+3. **Lectura.** Lo que las capas mejoran, la suma con T=50 y el texto, parece capacidad de la red y no alcance de la señal de error: donde el problema depende de un paso lejano, tener más capas no hace llegar la señal. Esto es una lectura de la tabla, no una medición directa. Las capas, además, traen más parámetros (4 417 con 1 capa y 21 057 con 3 en la suma), así que la tabla no separa el efecto de apilar del de tener más parámetros.
+4. **Por qué no es un módulo.** Con las dependencias largas ninguna semilla aprende con ninguna cantidad de capas, que es la lección que ya da el módulo Unidades.
+
 ## Datos y atribución
 
 - La serie de manchas solares es del WDC-SILSO, Royal Observatory of Belgium, Bruselas, publicada bajo la licencia CC BY-NC 4.0.
