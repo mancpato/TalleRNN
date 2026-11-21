@@ -1404,7 +1404,9 @@ def _curva_punteada(area, puntos, rango_x: int, suelo: float, techo: float,
                     color, parent) -> None:
     """Una curva punteada, recortada contra la banda visible como `_curva`. Es
     la pérdida de entrenamiento del texto, que va en el color de su red y no se
-    selecciona con el ratón: lo que se selecciona es la de prueba."""
+    selecciona con el ratón: lo que se selecciona es la de prueba. La usa
+    también la señal de error para la curva de la época cero de la red
+    seleccionada (D172)."""
     for tramo in visual.recortar_por_banda(puntos, suelo, techo):
         pixeles = [visual.punto_a_pixel(e, v, area, rango_x, suelo, techo)
                    for e, v in tramo]
@@ -1741,7 +1743,8 @@ def _numero_de_la_epoca(area_perdida, parent) -> None:
 
 # ── El panel 1, arriba: los mapas y la señal de error ────────────────────────
 # Un mapa de calor por red, uno encima de otro con el eje de los pasos alineado,
-# y debajo una gráfica con g_t de la época actual de todas (spec §6.2, §6.3).
+# y debajo una gráfica con g_t de la época actual de todas (spec §6.2, §6.3) y,
+# discontinua, la de la época cero de la seleccionada (D172).
 #
 # El panel 1 tiene dos listas de dibujo, ésta y la de las vistas de la red
 # seleccionada, con la fila de controles de las vistas entre las dos. Las dos
@@ -1922,7 +1925,19 @@ def _medir_panel1(redes: int):
     if ancho <= 0 or total <= 0:
         return None
 
-    alto_mapas = int(total * config.PROP_MAPAS_Y_SENAL)
+    # El renglón de la cadena de los paréntesis (D173) está entre las dos listas
+    # y su alto lo pierden las vistas, no los mapas: la proporción se aplica al
+    # total que habría sin él. Se mide como lo demás, desde dónde empieza hasta
+    # dónde empieza la lista de las vistas; oculto, en los demás problemas, no
+    # cuenta y el reparto es el de siempre.
+    alto_cadena = 0
+    if dpg.does_item_exist(TAG_GRUPO_CADENA) \
+            and dpg.is_item_shown(TAG_GRUPO_CADENA):
+        estado_cadena = dpg.get_item_state(TAG_TEXTO_CADENA)
+        if "rect_min" in estado_cadena:
+            alto_cadena = max(0, int(abajo["rect_min"][1]
+                                     - estado_cadena["rect_min"][1]))
+    alto_mapas = int((total + alto_cadena) * config.PROP_MAPAS_Y_SENAL)
     alto_vistas = total - alto_mapas
     if alto_vistas < config.ALTO_MINIMO_VISTAS:
         alto_vistas = min(config.ALTO_MINIMO_VISTAS, total)
@@ -2224,14 +2239,24 @@ def _dibujar_mapas(areas, area_gt) -> None:
     puntos = [[(t + 0.5, visual.a_escala_log_sin_piso(v))
                for t, v in enumerate(fila)] if fila else []
               for fila in series]
+    # La curva discontinua de la época cero de la red seleccionada (D172), con
+    # los mismos puntos que la de la época actual: centro de la columna y
+    # logaritmo sin piso, así que el cero exacto y lo que baja del piso la
+    # parten igual que a las otras.
+    fila_cero = _fila_de_la_epoca_cero(filas_por_red, epoca)
+    puntos_cero = ([(t + 0.5, visual.a_escala_log_sin_piso(v))
+                    for t, v in enumerate(fila_cero)] if fila_cero else [])
     # El piso del eje es el del color del mapa (D43), así que la curva y el mapa
     # dicen lo mismo en la misma escala. El rango se calcula sobre lo que queda
     # dentro y no sobre todo: con los valores de fuera, el margen del techo
     # salía proporcional a un recorrido que no se dibuja y dejaba vacía la parte
     # de arriba de la gráfica.
+    # La curva de la época cero entra en el rango como una curva más: si no,
+    # su tramo de arriba —en la época cero la señal es la mayor cerca del final
+    # de la secuencia— se saldría por el techo.
     visibles = [[(paso, valor) for paso, valor in serie
                  if valor >= config.PISO_MAPA_GRADIENTE]
-                for serie in puntos]
+                for serie in puntos + [puntos_cero]]
     suelo, techo = visual.rango_vertical(
         visibles, suelo_minimo=config.PISO_MAPA_GRADIENTE)
     _marco(area_gt, pasos, suelo, techo,
@@ -2241,6 +2266,15 @@ def _dibujar_mapas(areas, area_gt) -> None:
     for indice, p in enumerate(puntos):
         _curva(area_gt, p, pasos, suelo, techo, orq.motor.colores[indice], dl,
                grosor=_grosor_de(indice))
+    # Después de las de la época actual, para que la curva gruesa de la
+    # seleccionada no la tape donde las dos pasan juntas. Se recorta contra la
+    # banda como las demás, así que donde g_t baja del piso se interrumpe en el
+    # cruce y no corre por el piso: el hueco dice que ahí la señal queda fuera
+    # de la escala visible, no que valga cero. Las tiras siguen siendo solo de
+    # la época actual.
+    if puntos_cero:
+        _curva_punteada(area_gt, puntos_cero, pasos, suelo, techo,
+                        orq.motor.colores[orq.motor.seleccionada], dl)
     _tiras_bajo_el_piso(area_gt, puntos, pasos, dl)
     _eje_de_los_pasos(area_gt, pasos, visual.alto_de_las_tiras(len(areas)), dl)
 
@@ -2292,6 +2326,21 @@ def _dibujar_mapas(areas, area_gt) -> None:
         _texto(area_gt.x0, y_banda + numero * alto_linea, linea,
                config.COLOR_ATENUADO, dl)
     visibles_leyenda = entradas[:config.FILAS_FACTOR_PANEL1]
+    # El renglón de la curva de la época cero va detrás de los de la época
+    # actual, con un trazo discontinuo como el de su curva, y con el factor por
+    # paso ajustado sobre esa misma fila: el número que se compara con los de
+    # encima es el de la red recién inicializada. Su renglón está reservado en
+    # `visual.filas_de_texto_de_los_mapas`.
+    ajuste_cero = visual.factor_por_paso(fila_cero) if fila_cero else None
+    if ajuste_cero is not None:
+        seleccionada = orq.motor.seleccionada
+        factor, inicio, fin = ajuste_cero
+        color = orq.motor.colores[seleccionada]
+        visibles_leyenda.append((config.TEXTO_FACTOR_PASO_EPOCA.format(
+            red=_nombre_de_la_red(seleccionada, mezcla, breve=True),
+            epoca=0, factor=factor, inicio=inicio, fin=fin),
+            config.COLOR_DIVERGENTE if seleccionada in orq.motor.divergencias
+            else color, True, color))
     for numero, entrada in enumerate(visibles_leyenda):
         _banda_leyenda(area_gt.x0 + ancho_titulo,
                        y_banda + numero * alto_linea, [entrada], dl)
@@ -2302,6 +2351,26 @@ def _dibujar_mapas(areas, area_gt) -> None:
                - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
                (area_gt.y0 + area_gt.y1) / 2 - alto_linea / 2, texto,
                config.COLOR_ATENUADO, dl)
+
+
+def _fila_de_la_epoca_cero(filas_por_red, epoca: int):
+    """La fila de la época cero de la red seleccionada, la que dibuja la curva
+    discontinua de la señal de error, o None si no toca dibujarla (D172).
+
+    Es la fila guardada en el historial de la sonda y no una recalculada: lo que
+    la curva enseña es cómo llegaba la señal con los pesos de antes de
+    entrenar, y esos pesos ya no existen. Solo la de la seleccionada, porque
+    con una curva más por red la gráfica tendría el doble de curvas en el mismo
+    alto, que en la ventana mínima son veinte píxeles (D109).
+
+    No hay curva antes de la época 1: en la época cero la fila de la época cero
+    es la actual y la curva discontinua iría debajo de la continua."""
+    seleccionada = orq.motor.seleccionada
+    if epoca < 1 or seleccionada is None \
+            or not 0 <= seleccionada < len(filas_por_red):
+        return None
+    filas = filas_por_red[seleccionada]
+    return filas[0] if filas else None
 
 
 def _sondas_de_la_epoca(filas_por_red):
@@ -2532,6 +2601,8 @@ def _leyenda_color(area, parent) -> None:
 TAG_DIBUJO_VISTAS = "dibujo_vistas"
 TAG_BOTON_MATRIZ = "btn_matriz"
 TAG_SELECTOR_MUESTRA = "selector_muestra"
+TAG_GRUPO_CADENA = "grupo_cadena"
+TAG_TEXTO_CADENA = "txt_cadena"
 TAG_SELECTOR_VISTA = "selector_vista"
 TAG_TEXTO_MUESTRA = "txt_muestra"
 # Dos texturas bastan: la matriz y el estado dibujan una sola cosa, las
@@ -2546,6 +2617,18 @@ _vista = config.VISTA_MATRIZ
 # renglones. Lo fija `al_redimensionar`, que es quien conoce el tamaño de la
 # ventana, y nace en cero porque esa función corre al construirla.
 _ancho_texto_muestra = 0
+# La cadena de paréntesis que se dibuja en la fila de debajo de las vistas con
+# eje de pasos, o None cuando no se dibuja: fuera de los paréntesis, o con
+# columnas más estrechas que un carácter (D173). La fija `sincronizar_vistas`
+# antes de repartir las áreas, porque de ella depende el alto que la vista
+# cede, y la leen las funciones que dibujan debajo del área.
+_simbolos = None
+
+
+def _bajada_de_simbolos() -> int:
+    """Lo que baja todo lo que va debajo del área de una vista con eje de pasos
+    cuando se dibuja la fila de los paréntesis."""
+    return config.ALTO_FILA_SIMBOLOS if _simbolos else 0
 
 
 def _cb_boton_matriz(sender, app_data) -> None:
@@ -2625,8 +2708,35 @@ def construir_vistas() -> None:
             # El ajuste de Dear PyGui cortaba por donde le tocaba el píxel y
             # partía el número de la predicción en dos.
             dpg.add_text("", tag=TAG_TEXTO_MUESTRA, color=config.COLOR_TEXTO)
+        # La cadena de los paréntesis, en un renglón propio (D173). El grupo
+        # entero se oculta en los demás problemas: oculto no ocupa sitio, y el
+        # espaciador solo, visible, ocuparía un renglón vacío.
+        with dpg.group(horizontal=True, tag=TAG_GRUPO_CADENA, show=False):
+            dpg.add_spacer(width=8)
+            dpg.add_text("", tag=TAG_TEXTO_CADENA, color=config.COLOR_TEXTO)
     dpg.add_drawlist(width=1, height=1, tag=TAG_DIBUJO_VISTAS,
                      parent=config.TAG_PANEL1)
+
+
+def _areas_de_la_vista(ancho: int, alto: int, bajada: int) -> tuple:
+    """Las áreas de la vista que se mira con `bajada` píxeles reservados debajo
+    para la fila de los paréntesis: dos apiladas en la de compuertas y una en
+    las demás. Lanza RuntimeError si no caben.
+
+    La de compuertas de una red sin compuertas solo escribe que no las tiene, y
+    si las dos áreas no caben le basta una, con None en el lugar de la segunda:
+    en la ventana mínima, con las cuatro RNN simples de Unidades, las dos
+    quedaban en alto negativo y la vista se quedaba vacía con un aviso en la
+    consola (D108)."""
+    if _vista == config.VISTA_COMPUERTAS:
+        try:
+            return visual.dos_areas_apiladas(ancho, alto, bajada)
+        except RuntimeError:
+            detalle = orq.detalle_vigente()
+            if detalle is not None and detalle.compuertas:
+                raise
+            return (visual.area_de_vista(ancho, alto, bajada), None)
+    return (visual.area_de_vista(ancho, alto, bajada),)
 
 
 def _clave_de_las_vistas():
@@ -2662,7 +2772,7 @@ def sincronizar_vistas() -> None:
     sin ellas, la de compuertas desaparecía de la lista y el selector saltaba
     solo a la matriz de memoria: el alumno cambiaba de red para comparar lo
     mismo y se encontraba mirando otra cosa."""
-    global _clave_vistas, _medida_vistas, _vista
+    global _clave_vistas, _medida_vistas, _vista, _simbolos
 
     if not dpg.does_item_exist(TAG_DIBUJO_VISTAS):
         return
@@ -2699,6 +2809,18 @@ def sincronizar_vistas() -> None:
                   orq.partes_de_la_muestra(), config.SEPARADOR_PARTES,
                   _ancho_texto_muestra, config.ANCHO_CHAR_ROTULO)),
               lambda v: dpg.set_value(TAG_TEXTO_MUESTRA, v))
+    # La cadena entera en su renglón, siempre en los paréntesis. Si no cabe en
+    # el ancho se parte aquí y no con el ajuste de Dear PyGui, que cortaría por
+    # el píxel: el rótulo en un renglón y la cadena entera en el siguiente, así
+    # que nunca se corta dentro de la cadena.
+    cadena = orq.cadena_de_la_muestra()
+    _escribir("show/cadena", cadena is not None,
+              lambda v: dpg.configure_item(TAG_GRUPO_CADENA, show=v))
+    _escribir("txt_cadena",
+              "\n".join(visual.partir_en_renglones(
+                  [config.TEXTO_CADENA, cadena], " ", _ancho_texto_muestra,
+                  config.ANCHO_CHAR_ROTULO)) if cadena else "",
+              lambda v: dpg.set_value(TAG_TEXTO_CADENA, v))
 
     medida = _medir_panel1(len(orq.motor.etiquetas))
     clave = _clave_de_las_vistas()
@@ -2707,6 +2829,16 @@ def sincronizar_vistas() -> None:
     ancho, _, alto = medida
     if (ancho, alto) == _medida_vistas and clave == _clave_vistas:
         return
+
+    # La fila de los paréntesis debajo de las vistas con eje de pasos, si cada
+    # columna mide al menos un carácter (D173). Se decide antes de repartir las
+    # áreas, porque su alto lo cede la vista.
+    pasos = orq.motor.perilla_cargada
+    _simbolos = (cadena if cadena and len(cadena) == pasos
+                 and visual.cabe_fila_de_simbolos(
+                     ancho - config.MARGEN_IZQ_PANEL1
+                     - config.MARGEN_DER_PANEL1, pasos,
+                     config.ANCHO_CHAR_ROTULO) else None)
 
     _medida_vistas = (ancho, alto)
     _clave_vistas = clave
@@ -2720,14 +2852,23 @@ def sincronizar_vistas() -> None:
         _dibujar_vista_espectro(ancho, alto)
         return
 
+    # Si con la fila la vista no cabe, la fila cede y la vista se dibuja con el
+    # alto que queda: una vista corta que se dibuja es mejor que una vacía con
+    # un aviso en la consola (D108), y la cadena sigue escrita entera en su
+    # renglón. Pasa en la ventana mínima, donde los mapas ya están en su mínimo
+    # y lo que falta lo pierden las vistas (D173).
     try:
-        if _vista == config.VISTA_COMPUERTAS:
-            areas = visual.dos_areas_apiladas(ancho, alto)
-        else:
-            areas = (visual.area_de_vista(ancho, alto),)
+        areas = _areas_de_la_vista(ancho, alto, _bajada_de_simbolos())
     except RuntimeError as e:
-        print(f"[vistas] no se puede dibujar: {e}")
-        return
+        if not _simbolos:
+            print(f"[vistas] no se puede dibujar: {e}")
+            return
+        _simbolos = None
+        try:
+            areas = _areas_de_la_vista(ancho, alto, 0)
+        except RuntimeError as e:
+            print(f"[vistas] no se puede dibujar: {e}")
+            return
     if _vista == config.VISTA_MATRIZ:
         _dibujar_vista_matriz(areas[0], ancho)
     elif _vista == config.VISTA_ESTADO:
@@ -2752,15 +2893,32 @@ def _eje_de_pasos(area, pasos: int, marcas, parent) -> None:
 
     El triángulo de una marca en el primer paso o en el último se sale un poco
     del área, y se deja: ahí hay margen y no hay nada que tapar, mientras
-    moverlo hacia dentro lo pondría bajo una columna que no es la suya."""
+    moverlo hacia dentro lo pondría bajo una columna que no es la suya.
+
+    En los paréntesis, cuando la columna mide al menos un carácter, entre el
+    área y el triángulo va la fila con la cadena de la muestra, un símbolo
+    centrado en la columna de su paso (D173). El de la primera violación va en
+    el color de su triángulo y sale de las mismas marcas, así que el símbolo de
+    color y el triángulo no pueden caer en pasos distintos; una cadena
+    balanceada no trae marcas y no lleva ninguno de color. Liga la curva de la
+    profundidad leída con los símbolos que la producen."""
     if pasos < 1:
         return
     lado = (area.x1 - area.x0) / pasos
+    bajada = 0
+    if _simbolos and len(_simbolos) == pasos:
+        bajada = _bajada_de_simbolos()
+        for paso, simbolo in enumerate(_simbolos):
+            _texto(area.x0 + (paso + 0.5) * lado
+                   - config.ANCHO_CHAR_ROTULO / 2, area.y1 + 2, simbolo,
+                   config.COLOR_DIVERGENTE if paso in marcas
+                   else config.COLOR_TEXTO, parent)
+    y1 = area.y1 + bajada
     for marca in marcas:
         x = area.x0 + (marca + 0.5) * lado
         alto = config.LADO_MARCA_FUERA
-        dpg.draw_triangle((x, area.y1 + 1), (x - alto, area.y1 + 1 + alto),
-                          (x + alto, area.y1 + 1 + alto),
+        dpg.draw_triangle((x, y1 + 1), (x - alto, y1 + 1 + alto),
+                          (x + alto, y1 + 1 + alto),
                           color=config.COLOR_DIVERGENTE,
                           fill=config.COLOR_DIVERGENTE, parent=parent)
     for paso in visual.marcas_que_caben(pasos, area.x1 - area.x0,
@@ -2768,7 +2926,7 @@ def _eje_de_pasos(area, pasos: int, marcas, parent) -> None:
         texto = str(paso)
         x = area.x0 + (paso - 0.5) * lado
         _texto(x - len(texto) * config.ANCHO_CHAR_ROTULO / 2,
-               area.y1 + config.SEPARACION_ETIQUETA_EJE + 6, texto,
+               y1 + config.SEPARACION_ETIQUETA_EJE + 6, texto,
                config.COLOR_ATENUADO, parent)
 
 
@@ -2789,7 +2947,8 @@ def _nombres_de_los_ejes(area, texto: str, parent) -> None:
     margen era de veinte píxeles y no daba ni para las marcas del eje: esta
     línea se dibujaba por debajo del borde de la lista y, como el panel no tiene
     barra de desplazamiento, se recortaba sin aviso."""
-    _texto(area.x0, area.y1 + config.SEPARACION_ETIQUETA_EJE + 6
+    _texto(area.x0, area.y1 + _bajada_de_simbolos()
+           + config.SEPARACION_ETIQUETA_EJE + 6
            + config.ALTO_LINEA_ROTULO, texto, config.COLOR_ATENUADO, parent)
 
 
@@ -3020,7 +3179,8 @@ def _dibujar_vista_compuertas(area_a, area_b, ancho: int) -> None:
         _texto(area_a.x0, area_a.y0 - alto_linea - 1, texto,
                config.COLOR_ATENUADO, dl)
         for area in (area_a, area_b):
-            _marco_vista(area, dl)
+            if area is not None:
+                _marco_vista(area, dl)
         return
 
     _texto(area_a.x0, area_a.y0 - 2 * alto_linea - 2,
@@ -3215,8 +3375,8 @@ def _dibujar_vista_profundidad(area, ancho: int) -> None:
     _nombres_de_los_ejes(area, config.TEXTO_EJES_PROFUNDIDAD, dl)
     _texto(area.x1 - len(config.TEXTO_ROTULO_EPOCA_VISTA.format(epoca=epoca))
            * config.ANCHO_CHAR_ROTULO,
-           area.y1 + config.SEPARACION_ETIQUETA_EJE + 6
-           + config.ALTO_LINEA_ROTULO,
+           area.y1 + _bajada_de_simbolos() + config.SEPARACION_ETIQUETA_EJE
+           + 6 + config.ALTO_LINEA_ROTULO,
            config.TEXTO_ROTULO_EPOCA_VISTA.format(epoca=epoca),
            config.COLOR_ATENUADO, dl)
 

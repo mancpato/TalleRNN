@@ -210,7 +210,7 @@ def caso_senal_de_error() -> tuple:
 
 # ── El informe ──────────────────────────────────────────────────────────────
 
-def main() -> None:
+def main() -> int:
     bien = True
 
     print("=" * 78)
@@ -286,7 +286,10 @@ def main() -> None:
     print("\n" + "=" * 78)
     print("TODO PASA" if bien else "ALGO NO PASA")
     print("=" * 78)
+    # El veredicto va también en el código de salida: un arnés que falla con
+    # cero se lee como éxito en cualquier guion que lo corra.
+    return 0 if bien else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

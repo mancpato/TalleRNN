@@ -759,8 +759,14 @@ def filas_de_texto_de_los_mapas(redes: int) -> int:
 
     La banda mide lo que pida la más alta de las dos cosas, y nunca menos de los
     dos renglones del título. Antes el título gastaba una fila propia encima de
-    los factores, así que la banda medía siempre una más."""
-    return max(2, min(redes, config.FILAS_FACTOR_PANEL1))
+    los factores, así que la banda medía siempre una más.
+
+    Detrás de los factores de la época actual va uno más, el de la curva
+    discontinua de la época cero de la red seleccionada (D172), y su renglón se
+    reserva siempre, también antes de la época 1, cuando todavía no se dibuja:
+    reservarlo solo cuando aparece movería los mapas al terminar la primera
+    época y otra vez al recargar el enjambre."""
+    return max(2, min(redes, config.FILAS_FACTOR_PANEL1) + 1)
 
 
 def alto_de_las_tiras(redes: int) -> int:
@@ -1240,7 +1246,7 @@ def mapa_valores_a_rgba(filas, minimo: float, maximo: float, ancho: int,
     return celdas[renglones[:, None], columnas[None, :]]
 
 
-def area_de_vista(ancho: int, alto: int) -> AreaGrafica:
+def area_de_vista(ancho: int, alto: int, abajo: int = 0) -> AreaGrafica:
     """El área de una vista que dibuja una sola cosa: la matriz de memoria de la
     red seleccionada, o su estado.
 
@@ -1252,10 +1258,13 @@ def area_de_vista(ancho: int, alto: int) -> AreaGrafica:
     deja de poder elegirse: con T=200 y la ventana en su tamaño mínimo la matriz
     sale cuatro veces más ancha que alta.
 
+    `abajo` es el alto que se reserva además debajo del área, el de la fila de
+    los paréntesis de la muestra cuando se dibuja (D173): lo pierde la vista.
+
     Lanza RuntimeError si no cabe, como la geometría de los mapas: un área de
     alto cero o negativo no da ningún error al dibujar."""
     lado_x = ancho - config.MARGEN_IZQ_PANEL1 - config.MARGEN_DER_PANEL1
-    lado_y = alto - config.MARGEN_SUP_VISTAS - config.MARGEN_INF_VISTAS
+    lado_y = alto - config.MARGEN_SUP_VISTAS - config.MARGEN_INF_VISTAS - abajo
     if lado_x <= 0 or lado_y <= 0:
         raise RuntimeError(
             f"la vista no cabe en una lista de {ancho}×{alto} px: quedaría de "
@@ -1265,7 +1274,18 @@ def area_de_vista(ancho: int, alto: int) -> AreaGrafica:
                        config.MARGEN_SUP_VISTAS + lado_y)
 
 
-def dos_areas_apiladas(ancho: int, alto: int) -> tuple:
+def cabe_fila_de_simbolos(ancho_area: float, pasos: int,
+                          ancho_char: float) -> bool:
+    """¿Se dibuja la fila de los paréntesis de la muestra debajo de una vista?
+    Solo si la columna de cada paso mide al menos un carácter de la fuente
+    (D173): con columnas más estrechas los símbolos se encimarían y una fila de
+    paréntesis encimados no se puede leer ni contar."""
+    if pasos < 1:
+        return False
+    return ancho_area / pasos >= ancho_char
+
+
+def dos_areas_apiladas(ancho: int, alto: int, abajo: int = 0) -> tuple:
     """Las dos áreas de la vista de las compuertas: las dos que la celda de la
     red seleccionada tiene, una encima de la otra y del mismo tamaño.
 
@@ -1277,11 +1297,12 @@ def dos_areas_apiladas(ancho: int, alto: int) -> tuple:
     por la que los mapas van uno encima de otro (D39).
 
     En el hueco entre las dos va el nombre de la de abajo, igual que entre dos
-    mapas. Lanza RuntimeError si no caben."""
+    mapas. `abajo` es el alto de más que se reserva debajo de la de abajo, como
+    en `area_de_vista`. Lanza RuntimeError si no caben."""
     lado_x = ancho - config.MARGEN_IZQ_PANEL1 - config.MARGEN_DER_PANEL1
     disponible_alto = (alto - config.MARGEN_SUP_VISTAS
                        - config.MARGEN_INF_VISTAS
-                       - config.SEPARACION_COMPUERTAS)
+                       - config.SEPARACION_COMPUERTAS - abajo)
     lado_y = disponible_alto // 2
     if lado_x <= 0 or lado_y <= 0:
         raise RuntimeError(

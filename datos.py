@@ -455,6 +455,24 @@ def profundidad_parentesis(entrada: torch.Tensor) -> torch.Tensor:
     return movimientos.cumsum(dim=-1)
 
 
+def cadena_parentesis(entrada: torch.Tensor) -> str:
+    """La cadena de una muestra de los paréntesis escrita con sus símbolos, "("
+    y ")", un carácter por paso.
+
+    Decodifica la entrada con la misma regla que `profundidad_parentesis`: abre
+    donde el primer canal vale uno (D99). Es lo que la interfaz escribe debajo
+    de las vistas y en el renglón de la cadena (D173); con la regla escrita en
+    dos sitios, el símbolo que se dibuja y la profundidad que se dibuja encima
+    podrían contar cadenas distintas.
+
+    `entrada` es la secuencia de una sola muestra, (T, 2)."""
+    if entrada.dim() != 2 or entrada.shape[-1] != 2:
+        raise ValueError(f"la entrada es la de una muestra, (T, 2); llegó "
+                         f"{tuple(entrada.shape)}")
+    return "".join("(" if abre else ")"
+                   for abre in (entrada[:, 0] > 0.5).tolist())
+
+
 def primera_violacion(entrada: torch.Tensor):
     """En qué paso cae la primera violación de una cadena, o `None` si está
     balanceada.

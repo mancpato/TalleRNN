@@ -801,7 +801,8 @@ GROSOR_MARCO_MAPA = 1.0
 # y en dos renglones, así que la banda mide lo que pidan los factores y nunca
 # menos de los dos renglones del título. Con tres redes eso es una fila menos
 # que antes, y en la ventana mínima una fila son catorce píxeles que se van a
-# los mapas.
+# los mapas. Detrás de estas filas va siempre una más, la del factor de la época
+# cero de la red seleccionada (D172), que no cuenta en este tope.
 FILAS_FACTOR_PANEL1 = 4
 
 # Los márgenes de la izquierda y de la derecha son del panel entero y no de cada
@@ -931,7 +932,9 @@ TEXTO_LEYENDA_CERO = "cero exacto"
 # La época no se dice, porque es la misma para todas las redes y ya está en el
 # número grande del panel de curvas. La dice solo la red cuya época no es la
 # actual, que es la que divergió y se quedó en su última época válida (D78): ahí
-# el número es distinto del de las demás y hay que saberlo.
+# el número es distinto del de las demás y hay que saberlo. La misma plantilla,
+# con la época 0, escribe el renglón de la curva discontinua de la época cero de
+# la red seleccionada (D172).
 TEXTO_FACTOR_PASO = ("{red} · ×{factor:.2f} por paso hacia atrás "
                      "(t={inicio} a {fin})")
 TEXTO_FACTOR_PASO_EPOCA = ("{red} · época {epoca} · ×{factor:.2f} por paso "
@@ -963,6 +966,11 @@ MARGEN_SUP_VISTAS = 34      # el título y la leyenda de la escala; el nombre
 # el panel no tiene barra de desplazamiento, se recortaba sin aviso. Eso es lo
 # que Miguel no encontraba en pantalla.
 MARGEN_INF_VISTAS = 42
+# La fila de los paréntesis de la muestra debajo de las vistas con eje de pasos,
+# un renglón de rótulo de alto, y el renglón con la cadena entera debajo de la
+# línea de la muestra (D173).
+ALTO_FILA_SIMBOLOS = 14
+TEXTO_CADENA = "cadena:"
 # Entre las dos compuertas, que van una encima de la otra: basta la fila donde
 # va el nombre de la de abajo, como entre dos mapas de gradiente.
 SEPARACION_COMPUERTAS = 16

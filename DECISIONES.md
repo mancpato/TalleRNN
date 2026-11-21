@@ -1183,3 +1183,22 @@ poda.
   `modelos.py` y `enjambre.py` se queda.
 - **D171** — El README lleva la tabla de `capas.txt` como un experimento medido
   sin interfaz.
+
+## Etapa G — mejoras
+
+- **D172** — La curva de la época cero en la señal de error es solo de la red
+  seleccionada, discontinua, en su color, desde la época 1; sale de la fila
+  guardada de la época cero, sin recalcular; se interrumpe bajo el piso, sin
+  tiras; su renglón de la leyenda lleva el factor por paso medido en esa fila.
+  El renglón se reserva siempre, también antes de la época 1, para que los mapas
+  no se muevan al terminar la primera época; el alto sale de los mapas.
+- **D173** — En los paréntesis, la cadena de la muestra se dibuja alineada con
+  los pasos bajo las vistas con eje de pasos cuando cada columna mide al menos
+  un carácter, con la primera violación en el color de su triángulo; y se
+  escribe siempre entera en un renglón bajo la línea de la muestra, partida
+  antes si no cabe. La fila va entre el área y el triángulo, que baja con ella;
+  si no cabe, el renglón lleva el rótulo y la cadena entera va en el siguiente.
+  Precisión: la fila se omite en una vista cuando con ella esa vista no cabe, y
+  la vista se dibuja con el alto que queda (D108); el renglón "cadena:" está
+  siempre. La vista de compuertas de una red sin compuertas, si no le caben las
+  dos áreas, escribe su aviso en una sola.

@@ -247,14 +247,14 @@ def bateria() -> dict:
     }
 
 
-def main() -> None:
+def main() -> int:
     import json
     propia = bateria()
     if not REDONDEO:
         # Esta corrida es el control negativo que lanzó la otra: devuelve lo
         # medido por la salida estándar y no imprime informe.
         print("JSON " + json.dumps(propia))
-        return
+        return 0
 
     hecho = subprocess.run(
         [sys.executable, str(Path(__file__).resolve()), "--sin-redondeo"],
@@ -266,10 +266,10 @@ def main() -> None:
             f"el control negativo no devolvió nada. Su salida de error fue:\n"
             f"{hecho.stderr[-2000:]}")
     control = json.loads(linea[5:])
-    informe(propia, control)
+    return informe(propia, control)
 
 
-def informe(con: dict, sin: dict) -> None:
+def informe(con: dict, sin: dict) -> int:
     print("=" * 78)
     print("EL REDONDEO DE LOS SUBNORMALES DE FLOAT32")
     print("=" * 78)
@@ -351,7 +351,10 @@ def informe(con: dict, sin: dict) -> None:
     print("\n" + "=" * 78)
     print("TODO PASA" if bien else "ALGO NO PASA")
     print("=" * 78)
+    # El veredicto va también en el código de salida: un arnés que falla con
+    # cero se lee como éxito en cualquier guion que lo corra.
+    return 0 if bien else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

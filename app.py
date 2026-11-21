@@ -1341,6 +1341,22 @@ def partes_de_la_muestra() -> list:
     return partes
 
 
+def cadena_de_la_muestra():
+    """La cadena de paréntesis de la muestra que se está mirando, o None fuera
+    de los paréntesis o sin enjambre (D173).
+
+    La muestra es la del paquete vigente, que es la que dibujan las vistas y la
+    que dice la línea de la muestra, y por eso sus símbolos caen bajo los mismos
+    triángulos. Antes de que llegue el primer paquete es la que el motor tiene
+    elegida: el renglón de la cadena está siempre, y esa es la que el paquete
+    traerá."""
+    if motor.problema != "parentesis" or motor.lote_sonda is None:
+        return None
+    muestra = (motor.paquete.muestra if motor.paquete is not None
+               else motor.muestra)
+    return datos.cadena_parentesis(motor.lote_sonda[0][muestra])
+
+
 def _partes_de_la_muestra_parentesis(paquete) -> list:
     """Las partes de esa línea en los paréntesis.
 

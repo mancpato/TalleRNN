@@ -172,6 +172,11 @@ Verificadas en TalleRNN, con un arnés desechable:
   cortado por el borde de abajo; con 48 y dos de espaciador cabe entero. Lo que
   quepa dentro de una ventana hija se cuenta descontando ese relleno.
 
+- Dear PyGui: crear la ventana con un tamaño distinto del de arranque no
+  dispara el callback de redimensionado, y la interfaz se queda con la
+  geometría de `ANCHO_DEF`: un arnés que abra la ventana mínima y no llame a
+  `ui.al_redimensionar` mide el panel 1 a 756 píxeles en lugar de 648.
+
 - Dear PyGui: su fuente por omisión llega hasta el final del latín-1 y nada
   más. El punto medio y el signo de multiplicar se dibujan; la raya larga sale
   como una interrogación, que es lo que el panel de resumen enseñaba donde
@@ -238,12 +243,12 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: el hito E está cerrado y el módulo Capas quedó fuera de
-  TalleRNN (D170): su medición (`bba5e67`) vive en el README como experimento
-  sin interfaz (D171) y el código de varias capas de `modelos.py` y
-  `enjambre.py` se queda. Último commit: el de este cierre, en la punta de `main`.
-- Lo siguiente: la etapa G; que Miguel mire el texto en pantalla en los cuatro
-  módulos.
+- Dónde estamos: etapa G, con la curva discontinua de la época cero en la señal
+  de error (D172, `experimentos/curva_epoca_cero.py`) y la cadena de los
+  paréntesis bajo las vistas y en su renglón (D173,
+  `experimentos/cadena_parentesis.py`). Último commit: el de estas dos mejoras.
+- Lo siguiente: que Miguel mire las dos mejoras en pantalla y el texto en los
+  cuatro módulos.
 - Abierto: la raya del diálogo se escribe con dos guiones y el salto de línea
   con ¶ (`config.SUSTITUCIONES_TEXTO`); la semilla del sorteo es una constante,
   la misma en todas las redes, así que con pesos parecidos las redes escriben
@@ -291,8 +296,16 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   Con la ventana en su tamaño de arranque, 1 280 píxeles, el logo no cabe y no se
   ve; aparece a partir de unos 1 390, medido por Claude Code abriendo el programa
   a varios anchos. Lo que lo cambia es `config.ALTO_LOGO`. En la ventana mínima
-  los mapas del panel 1 quedan en doce píxeles de alto con las tres redes de
-  Celda y en cinco con cuatro redes, con 61 épocas dentro; el reparto se ajusta
+  los mapas del panel 1 quedan, en la suma, en siete píxeles de alto con las
+  tres redes de Celda y en cuatro —el mínimo— con las cuatro de Unidades, que
+  además deja las vistas en 110 de los 120 de su mínimo; en los paréntesis con
+  L=80, en cuatro con los dos módulos y las vistas en 101 y 81: la fila de
+  paréntesis se omite en las compuertas de Celda, que quedan en dos áreas de 6,
+  y en las cuatro vistas de Unidades, que quedan de 5 a 8 (D173). Al cambiar de
+  módulo en ese tamaño, un fotograma avisa en la consola que la vista no cabe en
+  una lista de 65 píxeles. Medido por Claude Code con el
+  renglón de la época cero y la cadena ya reservados (antes de D172 eran 12 y
+  5); el reparto se ajusta
   con `config.ALTO_FILA_INFERIOR` y `config.PROP_MAPAS_Y_SENAL`. El resalte del
   cursor es solo del panel de curvas (D118). Las corridas completas de 60 épocas
   con la ventana abierta vistas por Claude Code son las de los módulos Celda e
