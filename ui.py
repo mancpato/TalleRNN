@@ -313,11 +313,12 @@ def _texto_semilla(semilla: int) -> str:
 
 
 def construir_barra_global(ancho: int) -> None:
-    """La barra global, en dos renglones dentro del alto que ya tenía: arriba el
-    selector de problema, la perilla y la semilla con su dado, y a la derecha la
-    base en notación compacta; abajo, la línea que dice qué resuelve el problema
-    y, a la derecha, el dispositivo. Pegado al borde derecho y ocupando el alto
-    de los dos renglones, el logo (spec §8.2).
+    """La barra global, en tres renglones: arriba el selector de problema, la
+    perilla y la semilla con su dado, y a la derecha la base en notación
+    compacta; en medio, la línea que dice qué resuelve el problema y, a la
+    derecha, el dispositivo; abajo, la que dice si la perilla fuerza la
+    dependencia o solo pone contexto a la vista (D175). Pegado al borde derecho
+    y ocupando el alto de los dos primeros renglones, el logo (spec §8.2).
 
     Dónde va el logo y qué lo mueve de sitio. Estaba a la derecha de la fila de
     los botones de módulo, que es donde la especificación lo ponía; esa fila la
@@ -411,6 +412,15 @@ def construir_barra_global(ancho: int) -> None:
                                    - config.RELLENO_BARRA)
                     dpg.add_image(textura, tag="img_logo", width=_ancho_logo,
                                   height=config.ALTO_LOGO, show=False)
+        # El tercer renglón, debajo de los dos primeros y en una posición fija
+        # (D175): si la dependencia la fuerza la perilla o si solo pone
+        # contexto a la vista. Fuera del grupo de los dos primeros, para que su
+        # ancho no cuente en el sitio del logo, que va a su derecha y solo
+        # ocupa el alto de esos dos.
+        dpg.add_text(config.TEXTO_DEPENDENCIA.get(orq.motor.problema, ""),
+                     tag="txt_dependencia",
+                     pos=config.POS_RENGLON_DEPENDENCIA,
+                     color=config.COLOR_TEXTO)
 
 
 def _cargar_logo():
@@ -857,6 +867,9 @@ def _sincronizar_barra() -> None:
     _escribir("txt_que_problema",
               config.TEXTO_PROBLEMA.get(orq.motor.problema, ""),
               lambda v: dpg.set_value("txt_que_problema", v))
+    _escribir("txt_dependencia",
+              config.TEXTO_DEPENDENCIA.get(orq.motor.problema, ""),
+              lambda v: dpg.set_value("txt_dependencia", v))
     _escribir("txt_base", orq.texto_base(),
               lambda v: dpg.set_value("txt_base", v))
     _escribir("txt_dispositivo", orq.texto_dispositivo(),
@@ -1226,8 +1239,11 @@ def sincronizar_panel2() -> None:
     # alto depende de cuántas son, y de ahí en adelante el dibujo es el mismo.
     reparto = (visual.tres_areas if orq.motor.problema == "parentesis"
                else visual.dos_areas)
+    # Las rectas de la gráfica de arriba llevan un renglón cada una en la banda
+    # de encima; la suma lleva tres desde que dibuja su umbral (D176).
     try:
-        areas = reparto(ancho, alto, filas_leyenda)
+        areas = reparto(ancho, alto, filas_leyenda,
+                        len(orq.motor.referencias))
     except RuntimeError as e:
         # Sin áreas no hay curvas dibujadas, así que tampoco hay dónde hacer
         # clic ni qué resaltar.
@@ -1313,20 +1329,36 @@ def _marco(area, rango_x: int, suelo: float, techo: float, marcas_y,
 
 
 def _recta(area, valor: float, rango_x: int, suelo: float, techo: float,
-           color, parent) -> None:
+           color, parent, umbral: bool = False) -> None:
     """Una recta horizontal de referencia, punteada y a lo ancho del área, sin
     rótulo: su nombre va en la banda de leyendas de encima, porque dentro del
     área las curvas lo tapaban.
 
+    La del umbral de "aprendió" va con un patrón de puntos más grueso y las
+    demás con guiones, las dos en el gris de las rectas (D176): el umbral es un
+    criterio y no una línea base, y en la suma con T=10 las tres rectas caen a
+    pocos píxeles una de otra.
+
     Si el valor cae fuera de la banda visible no se dibuja: una línea pegada al
     borde se confundiría con el eje."""
-    if not (suelo <= valor <= techo):
+    if valor is None or not (suelo <= valor <= techo):
         return
+    largo, hueco, grosor = _patron_de_recta(umbral)
     _, y = visual.punto_a_pixel(0, valor, area, rango_x, suelo, techo)
     for inicio, fin in visual.trocear_en_guiones(
-            [(area.x0, y), (area.x1, y)], config.LARGO_GUION,
-            config.HUECO_GUION):
-        dpg.draw_line(inicio, fin, color=color, parent=parent)
+            [(area.x0, y), (area.x1, y)], largo, hueco):
+        dpg.draw_line(inicio, fin, color=color, thickness=grosor,
+                      parent=parent)
+
+
+def _patron_de_recta(umbral: bool) -> tuple:
+    """(largo del guion, hueco, grosor) de una recta de referencia: puntos
+    para el umbral de "aprendió" y guiones para las líneas base. Lo usan la
+    recta y su muestra en la leyenda, que tienen que verse iguales."""
+    if umbral:
+        return (config.LARGO_PUNTO_UMBRAL, config.HUECO_PUNTO_UMBRAL,
+                config.GROSOR_UMBRAL)
+    return config.LARGO_GUION, config.HUECO_GUION, 1.0
 
 
 def _marca_divergencia(area, epoca: int, rango_x: int, suelo: float,
@@ -1500,7 +1532,8 @@ def _banda_leyenda(x, y, entradas, parent) -> float:
     Cada entrada es (texto, color, punteado). El trazo se dibuja punteado cuando
     lo que representa es una recta de referencia y continuo cuando es la curva
     de una red, para que el trazo de la leyenda y lo que hay en la gráfica se
-    reconozcan entre sí."""
+    reconozcan entre sí. `punteado` puede ser además un patrón (largo, hueco,
+    grosor), que es como va la muestra del umbral de "aprendió" (D176)."""
     largo_trazo = LARGO_TRAZO_LEYENDA
     for entrada in entradas:
         texto, color, punteado = entrada[:3]
@@ -1510,7 +1543,13 @@ def _banda_leyenda(x, y, entradas, parent) -> float:
         # muestra de la leyenda tiene que ser reconocible en la gráfica.
         color_trazo = entrada[3] if len(entrada) > 3 else color
         medio = y + config.ALTO_LINEA_ROTULO / 2 - 1
-        if punteado:
+        if isinstance(punteado, tuple):
+            largo, hueco, grosor = punteado
+            for inicio, fin in visual.trocear_en_guiones(
+                    [(x, medio), (x + largo_trazo, medio)], largo, hueco):
+                dpg.draw_line(inicio, fin, color=color_trazo,
+                              thickness=grosor, parent=parent)
+        elif punteado:
             for inicio, fin in visual.trocear_en_guiones(
                     [(x, medio), (x + largo_trazo, medio)], 4.0, 3.0):
                 dpg.draw_line(inicio, fin, color=color_trazo, parent=parent)
@@ -1637,9 +1676,9 @@ def _grafica_lineal(area, series, rango_x: int, suelo: float, techo: float,
            lambda v: visual.etiqueta_eje_y(
                v, (techo - suelo) / config.DIVISIONES_REJILLA_PANEL2),
            parent)
-    for valor, _ in referencias:
+    for valor, _, umbral in referencias:
         _recta(area, valor, rango_x, suelo, techo,
-               config.COLOR_REFERENCIA, parent)
+               config.COLOR_REFERENCIA, parent, umbral=umbral)
     for indice in sorted(divergidas):
         epoca, _ = orq.motor.divergencias[indice]
         _marca_divergencia(area, epoca, rango_x, suelo, techo, parent)
@@ -1668,12 +1707,13 @@ def _grafica_lineal(area, series, rango_x: int, suelo: float, techo: float,
     # Una fila por recta y no las dos en la misma: juntas no caben en el ancho
     # del panel y la segunda se cortaba por la derecha, que es lo que Miguel
     # vio en pantalla ("sumar todo sin mirar las ma").
-    for numero, (valor, rotulo) in enumerate(referencias):
-        if not rotulo:
+    for numero, (valor, rotulo, umbral) in enumerate(referencias):
+        if not rotulo or valor is None:
             continue
         _banda_leyenda(area.x0, fila2 + numero * alto_linea,
                        [(f"{valor:.4f} {rotulo}", config.COLOR_REFERENCIA,
-                         True)], parent)
+                         _patron_de_recta(umbral) if umbral else True)],
+                       parent)
 
     if not any(series):
         texto = config.TEXTO_PANEL2_SIN_DATOS
@@ -2207,7 +2247,7 @@ def _dibujar_mapas(areas, area_gt) -> None:
                else config.TITULO_MAPAS_MEZCLA) if mezcla
               else (config.TITULO_MAPAS_TEXTO if texto
                     else config.TITULO_MAPAS).format(
-                  estado=config.ETIQUETAS_ESTADO[suyos[0]]))
+                  estado=suyos[0]))
     _texto(primera.x0, primera.y0 - 2 * alto_linea - 2, titulo,
            config.COLOR_ATENUADO, dl)
     _leyenda_color(primera, dl)
@@ -3009,7 +3049,7 @@ def _dibujar_vista_matriz(area, ancho: int) -> None:
 
     _texto(area.x0, area.y0 - 2 * alto_linea - 2,
            config.TITULO_VISTA_MATRIZ.format(
-               estado=config.ETIQUETAS_ESTADO[suyo]),
+               estado=suyo),
            config.COLOR_ATENUADO, dl)
     _leyenda_barra(ancho - config.MARGEN_DER_PANEL1, area.y0,
                    config.PISO_MATRIZ_MEMORIA, config.TECHO_MATRIZ_MEMORIA,
@@ -3133,7 +3173,7 @@ def _dibujar_vista_estado(area, ancho: int) -> None:
 
     _texto(area.x0, area.y0 - 2 * alto_linea - 2,
            config.TITULO_VISTA_ESTADO.format(
-               estado=config.ETIQUETAS_ESTADO[suyo]),
+               estado=suyo),
            config.COLOR_ATENUADO, dl)
     _leyenda_barra(ancho - config.MARGEN_DER_PANEL1, area.y0,
                    minimo, maximo, True, dl)
@@ -3366,7 +3406,7 @@ def _dibujar_vista_profundidad(area, ancho: int) -> None:
     suyos, mezcla = _estados_de_las_redes()
     titulo = (config.TITULO_VISTA_PROFUNDIDAD_MEZCLA if mezcla
               else config.TITULO_VISTA_PROFUNDIDAD.format(
-                  estado=config.ETIQUETAS_ESTADO[suyos[0]]))
+                  estado=suyos[0]))
     _texto(area.x0, area.y0 - 2 * alto_linea - 2, titulo,
            config.COLOR_ATENUADO, dl)
     _banda_leyenda(area.x0, area.y0 - alto_linea - 1,
@@ -3608,10 +3648,16 @@ def _dibujar_vista_espectro(ancho: int, alto: int) -> None:
     Con la GRU o la LSTM seleccionadas no hay nada que dibujar y se dice: sus
     pesos recurrentes son las compuertas apiladas y ninguna gobierna sola lo que
     la red conserva (D65). El selector sigue ofreciendo la vista, así que es el
-    texto el que tiene que explicar el hueco."""
+    texto el que tiene que explicar el hueco.
+
+    Encima de todo va el título con la pregunta que la vista responde (D174), y
+    lo demás empieza un renglón más abajo."""
     dl = TAG_DIBUJO_VISTAS
+    _texto(config.MARGEN_IZQ_ESPECTRO, config.MARGEN_SUP_ESPECTRO,
+           config.TITULO_VISTA_ESPECTRO, config.COLOR_ATENUADO, dl)
+    arriba = config.MARGEN_SUP_ESPECTRO + config.ALTO_TITULO_ESPECTRO
     if not orq.hay_vista_de_espectro():
-        _texto(config.MARGEN_IZQ_ESPECTRO, config.MARGEN_SUP_ESPECTRO,
+        _texto(config.MARGEN_IZQ_ESPECTRO, arriba,
                config.TEXTO_VISTA_SIN_MATRIZ_UNICA.format(
                    etiqueta=orq.etiqueta_seleccionada()),
                config.COLOR_ATENUADO, dl)
@@ -3619,7 +3665,7 @@ def _dibujar_vista_espectro(ancho: int, alto: int) -> None:
 
     fila = orq.espectro_para_dibujar()
     if fila is None or (fila["actual"] is None and fila["inicial"] is None):
-        _texto(config.MARGEN_IZQ_ESPECTRO, config.MARGEN_SUP_ESPECTRO,
+        _texto(config.MARGEN_IZQ_ESPECTRO, arriba,
                config.TEXTO_VISTA_SIN_ESPECTRO, config.COLOR_ATENUADO, dl)
         return
 
@@ -3628,11 +3674,10 @@ def _dibujar_vista_espectro(ancho: int, alto: int) -> None:
         area_cero, area_actual = visual.dos_planos_lado_a_lado(ancho, alto)
     except RuntimeError as e:
         print(f"[vistas] sin los dos planos: {e}")
-        _texto(config.MARGEN_IZQ_ESPECTRO, config.MARGEN_SUP_ESPECTRO,
+        _texto(config.MARGEN_IZQ_ESPECTRO, arriba,
                config.TEXTO_VISTA_SIN_SITIO, config.COLOR_ATENUADO, dl)
         _columna_del_espectro(fila, color, config.MARGEN_IZQ_ESPECTRO,
-                              config.MARGEN_SUP_ESPECTRO
-                              + config.ALTO_LINEA_ROTULO, dl)
+                              arriba + config.ALTO_LINEA_ROTULO, dl)
         return
 
     # El nombre de la red va en el plano de la izquierda y la época de los pesos

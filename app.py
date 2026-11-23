@@ -363,11 +363,12 @@ def a_manchas(valor: float) -> float:
 
 def _referencias_del_problema() -> tuple:
     """Las rectas horizontales de la gráfica de ARRIBA del panel de curvas, como
-    pares (valor, rótulo), para el problema y la perilla vigentes. La de arriba
+    ternas (valor, rótulo, es el umbral), para el problema y la perilla
+    vigentes. La de arriba
     es la que el problema mira primero: la pérdida de prueba en la suma, el
     acierto de prueba en los paréntesis.
 
-    En la suma son dos. La primera es la línea base de la especificación: el
+    En la suma son tres. La primera es la línea base de la especificación: el
     error de predecir siempre la media, 1/6, que no depende de T. La segunda es
     el error de una red que suma los números sin mirar las marcas, que sí
     depende de T y se recalcula al cambiar la perilla; es la meseta en la que se
@@ -387,26 +388,32 @@ def _referencias_del_problema() -> tuple:
 
     En el texto son también dos, en bits por carácter (D167): el atajo de 1
     carácter, que es la línea base de la especificación, y el de 3 caracteres
-    de la T cargada, que es el umbral de "aprendió" (D164)."""
+    de la T cargada, que es el umbral de "aprendió" (D164).
+
+    Cada recta es (valor, rótulo, es el umbral). La del umbral de "aprendió" va
+    en los cuatro problemas, la última, con su valor sacado de `umbral_aprende`,
+    que es lo mismo que mira el criterio, y con su propio trazo (D176). En la
+    suma es una tercera recta, en el 0.05 de D60."""
+    umbral = umbral_aprende()
     if motor.problema == "suma":
         return ((motor.enjambre.linea_base_perdida,
-                 config.TEXTO_LINEA_BASE_SUMA),
+                 config.TEXTO_LINEA_BASE_SUMA, False),
                 (datos.linea_base_suma_sin_marcas(motor.perilla),
-                 config.TEXTO_LINEA_SIN_MARCAS))
+                 config.TEXTO_LINEA_SIN_MARCAS, False),
+                (umbral, config.TEXTO_UMBRAL_APRENDE, True))
     if motor.problema == "parentesis":
         return ((config.LINEA_BASE_PARENTESIS_ACIERTO,
-                 config.TEXTO_LINEA_BASE_PARENTESIS),
-                (config.UMBRAL_APRENDE_PARENTESIS,
-                 config.TEXTO_UMBRAL_PARENTESIS))
+                 config.TEXTO_LINEA_BASE_PARENTESIS, False),
+                (umbral, config.TEXTO_UMBRAL_APRENDE, True))
     if motor.problema == "manchas":
         return ((motor.enjambre.linea_base_metrica,
-                 config.TEXTO_LINEA_PERSISTENCIA),
-                (motor.atajo_manchas,
-                 config.TEXTO_LINEA_ATAJO.format(ventana=motor.perilla)))
+                 config.TEXTO_LINEA_PERSISTENCIA, False),
+                (umbral, config.TEXTO_UMBRAL_MANCHAS.format(
+                    ventana=motor.perilla), True))
     if motor.problema == "texto":
-        return ((motor.atajo_texto_uno, config.TEXTO_LINEA_FRECUENCIA),
-                (motor.atajo_texto, config.TEXTO_LINEA_APRENDIO_TEXTO))
-    return ((motor.enjambre.linea_base_perdida, ""),)
+        return ((motor.atajo_texto_uno, config.TEXTO_LINEA_FRECUENCIA, False),
+                (umbral, config.TEXTO_UMBRAL_TEXTO, True))
+    return ((motor.enjambre.linea_base_perdida, "", False),)
 
 
 def _referencias_de_la_entropia() -> tuple:
@@ -419,7 +426,7 @@ def _referencias_de_la_entropia() -> tuple:
     menor que ln 2, y eso se discute en clase (spec §5.2)."""
     if motor.problema == "parentesis":
         return ((config.LINEA_BASE_PARENTESIS_ENTROPIA,
-                 config.TEXTO_LINEA_ENTROPIA_PARENTESIS),)
+                 config.TEXTO_LINEA_ENTROPIA_PARENTESIS, False),)
     return ()
 
 
@@ -1634,15 +1641,36 @@ def _aprendio_en_esta_epoca(cifras: dict) -> bool:
     que sube. En las manchas es la medida de D5, que baja, contra el atajo
     lineal con ridge de su W (D158). En el texto es la pérdida de prueba en bits
     por carácter contra el atajo de 3 caracteres de su T (D164)."""
+    umbral = umbral_aprende()
+    if umbral is None:
+        return False
     if motor.problema == "suma":
-        return cifras["perdida_prueba"] < config.UMBRAL_APRENDE
+        return cifras["perdida_prueba"] < umbral
     if motor.problema == "parentesis":
-        return cifras["metrica_prueba"] >= config.UMBRAL_APRENDE_PARENTESIS
+        return cifras["metrica_prueba"] >= umbral
+    return cifras["metrica_prueba"] < umbral
+
+
+def umbral_aprende():
+    """El valor del umbral de "aprendió" del problema que corre, o None si el
+    problema no tiene uno: 0.05 de pérdida de prueba en la suma (D60), el 90 %
+    de acierto en los paréntesis (D143), el atajo lineal con ridge de la W
+    cargada en las manchas (D158) y el atajo de 3 caracteres de la T cargada en
+    el texto, en bits por carácter (D164).
+
+    Lo usan el criterio, `_aprendio_en_esta_epoca`, y la recta del umbral del
+    panel de curvas, y por eso vive en una sola función: con el valor escrito en
+    dos sitios la recta podría decir un umbral y el resumen juzgar con otro
+    (D176)."""
+    if motor.problema == "suma":
+        return config.UMBRAL_APRENDE
+    if motor.problema == "parentesis":
+        return config.UMBRAL_APRENDE_PARENTESIS
     if motor.problema == "manchas":
-        return cifras["metrica_prueba"] < motor.atajo_manchas
+        return motor.atajo_manchas
     if motor.problema == "texto":
-        return cifras["metrica_prueba"] < motor.atajo_texto
-    return False
+        return motor.atajo_texto
+    return None
 
 
 def metrica_de(fila: dict):

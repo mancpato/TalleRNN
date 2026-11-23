@@ -33,7 +33,8 @@ class AreaGrafica(NamedTuple):
     y1: float
 
 
-def dos_areas(ancho: int, alto: int, filas_leyenda: int = 1) -> tuple:
+def dos_areas(ancho: int, alto: int, filas_leyenda: int = 1,
+              filas_rectas: int = 2) -> tuple:
     """Las dos gráficas del panel, la de la pérdida arriba y la del gradiente
     abajo, dentro de una lista de dibujo de `ancho` por `alto`.
 
@@ -59,7 +60,9 @@ def dos_areas(ancho: int, alto: int, filas_leyenda: int = 1) -> tuple:
     cuatro redes de nombre largo no caben en una. Cada fila de más le quita a la
     gráfica de arriba el alto de un renglón, y quien las cuenta es quien va a
     dibujarlas: aquí solo se descuenta el alto, para que el área y la banda digan
-    lo mismo."""
+    lo mismo. `filas_rectas` es cuántas rectas de referencia lleva la gráfica de
+    arriba, una por renglón: `MARGEN_SUP_PANEL2` cuenta dos, y cada una de más
+    le quita a la gráfica un renglón, como en la suma, que lleva tres (D176)."""
     if filas_leyenda < 1:
         raise ValueError(f"la leyenda de las redes ocupa al menos una fila; se "
                          f"pidieron {filas_leyenda}")
@@ -70,7 +73,8 @@ def dos_areas(ancho: int, alto: int, filas_leyenda: int = 1) -> tuple:
     x0 = config.MARGEN_IZQ_PANEL2
     x1 = ancho - config.MARGEN_DER_PANEL2
     arriba_y0 = (config.MARGEN_SUP_PANEL2
-                 + (filas_leyenda - 1) * config.ALTO_LINEA_ROTULO)
+                 + (filas_leyenda - 1) * config.ALTO_LINEA_ROTULO
+                 + max(filas_rectas - 2, 0) * config.ALTO_LINEA_ROTULO)
     arriba_y1 = alto_arriba - config.MARGEN_INF_PANEL2
     abajo_y0 = alto_arriba + separacion + config.MARGEN_SUP_GRAFICA_BAJA
     abajo_y1 = alto - config.MARGEN_INF_PANEL2
@@ -85,7 +89,8 @@ def dos_areas(ancho: int, alto: int, filas_leyenda: int = 1) -> tuple:
             AreaGrafica(x0, abajo_y0, x1, abajo_y1))
 
 
-def tres_areas(ancho: int, alto: int, filas_leyenda: int = 1) -> tuple:
+def tres_areas(ancho: int, alto: int, filas_leyenda: int = 1,
+               filas_rectas: int = 2) -> tuple:
     """Las tres gráficas del panel de curvas de los paréntesis, dentro de una
     lista de dibujo de `ancho` por `alto`: el acierto de prueba arriba, la
     entropía cruzada de prueba en medio y la norma del gradiente abajo (D150).
@@ -126,6 +131,7 @@ def tres_areas(ancho: int, alto: int, filas_leyenda: int = 1) -> tuple:
         fondo = (alto if numero == len(proporciones) - 1
                  else cima + int(alto_util * proporcion) + separacion)
         y0 = cima + (config.MARGEN_SUP_PANEL2
+                     + max(filas_rectas - 2, 0) * config.ALTO_LINEA_ROTULO
                      + (filas_leyenda - 1) * config.ALTO_LINEA_ROTULO
                      if numero == 0 else config.MARGEN_SUP_GRAFICA_BAJA)
         y1 = fondo - config.MARGEN_INF_PANEL2
@@ -1352,7 +1358,10 @@ def dos_planos_lado_a_lado(ancho: int, alto: int) -> tuple:
                         - config.SEPARACION_PLANOS
                         - config.SEPARACION_CIFRAS
                         - config.ANCHO_CIFRAS_ESPECTRO)
+    # El renglón del título va encima de los dos planos (D174), y su alto lo
+    # pierden ellos.
     disponible_alto = (alto - config.MARGEN_SUP_ESPECTRO
+                       - config.ALTO_TITULO_ESPECTRO
                        - config.MARGEN_INF_ESPECTRO)
     alto_cifras = config.FILAS_CIFRAS_ESPECTRO * config.ALTO_LINEA_ROTULO
     lado = min(disponible_ancho // 2, disponible_alto)
@@ -1363,7 +1372,7 @@ def dos_planos_lado_a_lado(ancho: int, alto: int) -> tuple:
             f"{config.LADO_MINIMO_PLANO}, y las cifras piden {alto_cifras} px "
             f"de alto de los {disponible_alto} que hay")
     x0 = config.MARGEN_IZQ_ESPECTRO
-    y0 = config.MARGEN_SUP_ESPECTRO
+    y0 = config.MARGEN_SUP_ESPECTRO + config.ALTO_TITULO_ESPECTRO
     return (AreaGrafica(x0, y0, x0 + lado, y0 + lado),
             AreaGrafica(x0 + lado + config.SEPARACION_PLANOS, y0,
                         x0 + 2 * lado + config.SEPARACION_PLANOS, y0 + lado))

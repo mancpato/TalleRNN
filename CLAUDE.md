@@ -243,12 +243,12 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: etapa G, con la curva discontinua de la época cero en la señal
-  de error (D172, `experimentos/curva_epoca_cero.py`) y la cadena de los
-  paréntesis bajo las vistas y en su renglón (D173,
-  `experimentos/cadena_parentesis.py`). Último commit: el de estas dos mejoras.
-- Lo siguiente: que Miguel mire las dos mejoras en pantalla y el texto en los
-  cuatro módulos.
+- Dónde estamos: etapa G, con las preguntas en los títulos del panel 1 (D174),
+  el tercer renglón de la barra global (D175) y el umbral de "aprendió" en los
+  cuatro problemas (D176, `experimentos/umbral_aprende.py`), sobre la época cero
+  (D172) y la cadena de los paréntesis (D173). Último commit: el de D174 a D176.
+- Lo siguiente: que Miguel mire en pantalla las tres mejoras de la etapa G y el
+  texto en los cuatro módulos.
 - Abierto: la raya del diálogo se escribe con dos guiones y el salto de línea
   con ¶ (`config.SUSTITUCIONES_TEXTO`); la semilla del sorteo es una constante,
   la misma en todas las redes, así que con pesos parecidos las redes escriben
@@ -296,16 +296,18 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   Con la ventana en su tamaño de arranque, 1 280 píxeles, el logo no cabe y no se
   ve; aparece a partir de unos 1 390, medido por Claude Code abriendo el programa
   a varios anchos. Lo que lo cambia es `config.ALTO_LOGO`. En la ventana mínima
-  los mapas del panel 1 quedan, en la suma, en siete píxeles de alto con las
-  tres redes de Celda y en cuatro —el mínimo— con las cuatro de Unidades, que
-  además deja las vistas en 110 de los 120 de su mínimo; en los paréntesis con
-  L=80, en cuatro con los dos módulos y las vistas en 101 y 81: la fila de
-  paréntesis se omite en las compuertas de Celda, que quedan en dos áreas de 6,
-  y en las cuatro vistas de Unidades, que quedan de 5 a 8 (D173). Al cambiar de
-  módulo en ese tamaño, un fotograma avisa en la consola que la vista no cabe en
-  una lista de 65 píxeles. Medido por Claude Code con el
-  renglón de la época cero y la cadena ya reservados (antes de D172 eran 12 y
-  5); el reparto se ajusta
+  los mapas del panel 1 quedan en cuatro píxeles de alto —el mínimo— y lo que
+  falta lo pierden las vistas: en la suma con Celda la lista de vistas queda en
+  113 de los 140 de su mínimo, y el espectro, sin planos (D108); en los
+  paréntesis con L=80 y Celda, en 87, y ahí las dos compuertas de la LSTM no
+  caben ni sin la fila de paréntesis: la vista queda vacía con un aviso en la
+  consola. En la misma ventana el título del texto generado queda pegado a su
+  rótulo "época N", y con épocas de dos cifras se le encima un carácter; para
+  el carácter de separación faltan 8 píxeles. Al cambiar de módulo en los
+  paréntesis, un fotograma avisa en la consola que la vista no cabe. Con
+  1 280×800 cada mapa de Celda mide 19 píxeles (24 antes de D174 a D176) y los
+  planos del espectro 118 de lado; aparecen a partir de unos 744 píxeles de
+  alto de ventana. Medido por Claude Code; el reparto se ajusta
   con `config.ALTO_FILA_INFERIOR` y `config.PROP_MAPAS_Y_SENAL`. El resalte del
   cursor es solo del panel de curvas (D118). Las corridas completas de 60 épocas
   con la ventana abierta vistas por Claude Code son las de los módulos Celda e

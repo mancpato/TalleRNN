@@ -742,7 +742,9 @@ poda.
   que unas vistas cortas siguen dibujando, que es lo que pide §8.1 de la
   especificación. Solo se llega ahí con cuatro redes, el selector en pantalla y
   la ventana en su tamaño mínimo, y ningún módulo de esta versión produce esa
-  combinación.
+  combinación. Precisión: el mínimo de la lista de vistas es 140 px y no 120,
+  para que el espectro dibuje sus planos en el tamaño de arranque, 1 280×800,
+  con el título del espectro y el tercer renglón de la barra (D174, D175).
 - **D109** — La gráfica de la señal de error no baja de 20 píxeles de alto, y
   cuando la proporción le daría menos lo que se encoge son los mapas. Veinte es
   el alto más pequeño al que `experimentos/verificar_ejes.py` comprueba que un
@@ -1202,3 +1204,19 @@ poda.
   la vista se dibuja con el alto que queda (D108); el renglón "cadena:" está
   siempre. La vista de compuertas de una red sin compuertas, si no le caben las
   dos áreas, escribe su aviso en una sola.
+- **D174** — Cada vista del panel 1 lleva en su título la pregunta que
+  responde; el nombre técnico va al README. La pregunta va al principio y detrás
+  van, separados con " · ", los datos que el título ya llevaba (el estado con su
+  letra, la red, la época, el largo y la temperatura). El espectro gana un
+  renglón de título encima de los planos; el rótulo "señal de error / en cada
+  paso" no cambia. Los textos finales de la matriz, el estado y las compuertas
+  son los cortos, que caben en la ventana mínima.
+- **D175** — La barra global lleva un tercer renglón que distingue la
+  dependencia forzada (suma, paréntesis) del contexto disponible (manchas,
+  texto). La barra crece 17 px, que salen de la fila de arriba de paneles; el
+  logo conserva los 48 px de los dos renglones de arriba.
+- **D176** — El umbral de "aprendió" se dibuja en los cuatro problemas con el
+  mismo trazo —el gris de las rectas, punteado— y el rótulo "umbral de
+  «aprendió»"; su valor sale de `app.umbral_aprende`, la misma función que usa
+  `_aprendio_en_esta_epoca`. En la suma es una tercera recta. Los rótulos de las
+  manchas y del texto son "atajo lineal, W=<W>" y "atajo de 3 símbolos".

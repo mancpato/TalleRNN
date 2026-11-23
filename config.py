@@ -272,7 +272,21 @@ TITULO_VENTANA = "TalleRNN"
 ANCHO_DEF, ALTO_DEF = 1280, 800
 ANCHO_MIN, ALTO_MIN = 1100, 720
 
-BARRA_H = 60            # alto de la barra global
+# El alto de la barra global: tres renglones. El tercero, que distingue la
+# dependencia que la perilla fuerza del contexto que solo pone a disposición
+# (D175), le sumó 17 píxeles —13 de texto y 4 de separación— a los 60 que tenía
+# con dos, y esos 17 salen de la fila de arriba de paneles: la de abajo tiene
+# su alto fijo (D114).
+ALTO_RENGLON_BARRA = 17
+BARRA_H = 60 + ALTO_RENGLON_BARRA
+# Dónde va ese tercer renglón dentro de la barra, en coordenadas de la barra:
+# debajo del segundo, que acaba en el píxel 42, con los 4 de separación entre
+# renglones; Dear PyGui dibuja el texto 3 píxeles por debajo de la posición que
+# se le da, así que el renglón ocupa del 46 al 59. Va en una posición fija y no en
+# el flujo de la barra, porque el grupo de los dos primeros renglones mide lo
+# que mide el logo cuando se ve y menos cuando se esconde, y el renglón saltaría
+# siete píxeles al angostar la ventana.
+POS_RENGLON_DEPENDENCIA = (16, 43)
 ALTO_MODULOS = 26       # alto de la fila de módulos y de los botones
 
 # El logo, en la esquina de arriba a la derecha de la barra global. Se carga
@@ -303,7 +317,9 @@ ALTO_MODULOS = 26       # alto de la fila de módulos y de los botones
 # sitio se lo quitaría a la notación compacta de la base, que sí se lee.
 MARGEN_LOGO_BARRA = 6
 RELLENO_BARRA = 4           # el que Dear PyGui mete dentro de la ventana hija
-ALTO_LOGO = BARRA_H - 2 * MARGEN_LOGO_BARRA
+# Fijo y no sacado de `BARRA_H`: la barra creció un renglón (D175) y el logo
+# conserva el alto de los dos de arriba.
+ALTO_LOGO = 48
 # Lo que se deja entre el logo y lo que va a su izquierda, que es la notación
 # compacta de la base en el primer renglón y el dispositivo en el segundo.
 SEPARACION_LOGO = 20
@@ -366,6 +382,21 @@ TEXTO_PROBLEMA = {
                 "número de manchas 12 meses después."),
     "texto": ("Texto: la red lee T caracteres del Quijote y predice el "
               "siguiente."),
+}
+
+# El tercer renglón de la barra global (D175): en la suma y los paréntesis la
+# perilla fuerza la dependencia; en las manchas y el texto solo fija el contexto
+# que la red tiene a la vista.
+TEXTO_DEPENDENCIA = {
+    "suma": ("Una marca cae en cada mitad: la red tiene que recordar al menos "
+             "T/2 pasos."),
+    "parentesis": ("La primera violación cae en la primera mitad: hay que "
+                   "recordarla al menos L/2 pasos."),
+    "manchas": ("W es el contexto disponible, no la memoria necesaria; la "
+                "matriz muestra cómo influyen los meses anteriores en el "
+                "estado."),
+    "texto": ("T es el contexto disponible, no la memoria necesaria; la matriz "
+              "muestra cómo influyen los caracteres anteriores en el estado."),
 }
 
 # Qué varía cada módulo, en una línea, a la derecha de los botones de módulo.
@@ -662,18 +693,26 @@ TEXTO_LINEA_SIN_MARCAS = "sumar todo sin mirar las marcas"
 # de la profundidad media de la cadena (D3). Sobre la entropía va una, ln 2, que
 # es la misma línea base dicha en las unidades que el entrenamiento minimiza.
 TEXTO_LINEA_BASE_PARENTESIS = "responder al azar"
-TEXTO_UMBRAL_PARENTESIS = "umbral de «aprendió»"
 TEXTO_LINEA_ENTROPIA_PARENTESIS = "ln 2, responder al azar"
 # Las rectas de las manchas, las dos sobre la medida de D5 (D159): la
 # persistencia, que es la línea base de la especificación, y el atajo lineal con
 # ridge de la W elegida, que es el criterio de "aprendió" (D158).
 TEXTO_LINEA_PERSISTENCIA = "persistencia a 12 meses"
-TEXTO_LINEA_ATAJO = "atajo lineal con ridge, W={ventana}"
 # Las rectas del texto, las dos en bits por carácter (D167): el atajo de 1
 # carácter, que es la línea base de la especificación, y el de 3 caracteres de
 # la T elegida, que es el umbral de "aprendió" (D164). El de 5 no entra.
 TEXTO_LINEA_FRECUENCIA = "frecuencia de cada carácter"
-TEXTO_LINEA_APRENDIO_TEXTO = "aprendió"
+# El umbral de "aprendió", en los cuatro problemas con el mismo rótulo y el
+# mismo trazo: el gris de las rectas con un patrón de puntos, distinto del
+# guion de las líneas base, y ningún color de red (D176). En las manchas y en
+# el texto el rótulo dice además de qué atajo sale el umbral. Su valor no está
+# aquí: lo da `app.umbral_aprende`, que es lo que mira el criterio.
+TEXTO_UMBRAL_APRENDE = "umbral de «aprendió»"
+TEXTO_UMBRAL_MANCHAS = "umbral de «aprendió»: atajo lineal, W={ventana}"
+TEXTO_UMBRAL_TEXTO = "umbral de «aprendió»: atajo de 3 símbolos"
+LARGO_PUNTO_UMBRAL = 2.0
+HUECO_PUNTO_UMBRAL = 3.0
+GROSOR_UMBRAL = 2.0
 TEXTO_DIVERGIO = "divergió"
 TITULO_GRAFICA_PERDIDA = "pérdida de prueba"
 # Los títulos de las dos gráficas propias de los paréntesis. La de arriba es el
@@ -755,7 +794,14 @@ PROP_MAPAS_Y_SENAL = 0.67
 # los mapas se quedan con el resto: es la regla de que si falta espacio lo que
 # se dibuja más pequeño son las vistas (spec §8.1), con el suelo de que las
 # cuatro dibujen algo entero.
-ALTO_MINIMO_VISTAS = 120
+#
+# Son 140 y no los 120 de antes (precisa D108): el renglón del título del
+# espectro y el tercer renglón de la barra global (D174, D175) dejaban la lista
+# en 129 píxeles en el tamaño de arranque, 1 280×800, y ahí la columna de cifras
+# ya no cabía junto a los planos, así que el espectro dibujaba solo las cifras.
+# En la ventana mínima manda el suelo de los mapas y el espectro se queda sin
+# planos (D108).
+ALTO_MINIMO_VISTAS = 140
 
 # ── El mapa de gradiente ────────────────────────────────────────────────────
 # Un mapa de calor por red, uno encima del otro con el eje de los pasos
@@ -897,20 +943,24 @@ ESTADO_CELDA = "c"
 ETIQUETAS_ESTADO = {ESTADO_OCULTO: "estado oculto h",
                     ESTADO_CELDA: "celda c"}
 
-# El título del mapa no dice "log10": lo que el color representa lo dice la
-# barra de la leyenda, con sus dos extremos en potencias de diez, y decirlo dos
-# veces chocaba en pantalla.
-TITULO_MAPAS = "gradiente de la pérdida respecto a {estado}"
-# El mismo título cuando no todas las redes dibujan el mismo estado, que pasa
-# con el selector en la celda y alguna red que no tiene celda: entonces el
-# estado no cabe en el título común y lo dice el rótulo de cada mapa.
-TITULO_MAPAS_MEZCLA = "gradiente de la pérdida respecto al estado de cada red"
-# En el texto la sonda usa solo la pérdida del último carácter, aunque el
-# entrenamiento usa la de todos, y la pantalla lo dice junto al mapa (spec §5.4).
-TITULO_MAPAS_TEXTO = ("gradiente de la pérdida del último carácter respecto "
-                      "a {estado}")
-TITULO_MAPAS_MEZCLA_TEXTO = ("gradiente de la pérdida del último carácter "
-                             "respecto al estado de cada red")
+# Cada vista del panel 1 lleva en su título la pregunta que responde, y detrás,
+# separados con " · ", los datos que el título ya llevaba: el estado con su
+# letra, la red, la época (D174). El nombre técnico de cada vista va al README.
+# Los mapas y la señal de error responden la misma pregunta; el rótulo de la
+# señal ("señal de error / en cada paso") se queda, porque nombra esa gráfica
+# junto a su leyenda.
+#
+# Cuando no todas las redes dibujan el mismo estado, que pasa con el selector en
+# la celda y alguna red sin celda, el estado no va en el título común y lo dice
+# el rótulo de cada mapa. En el texto la sonda usa solo la pérdida del último
+# carácter, aunque el entrenamiento usa la de todos, y la pregunta lo dice
+# (spec §5.4).
+TITULO_MAPAS = "¿Hasta qué paso llega la señal de error? · {estado}"
+TITULO_MAPAS_MEZCLA = "¿Hasta qué paso llega la señal de error?"
+TITULO_MAPAS_TEXTO = ("¿Hasta qué paso llega la señal de error del último "
+                      "carácter? · {estado}")
+TITULO_MAPAS_MEZCLA_TEXTO = ("¿Hasta qué paso llega la señal de error del "
+                             "último carácter?")
 # Cómo se rotula una red cuando hay que decir qué estado dibuja: en el rótulo de
 # su mapa y al principio de su renglón de la leyenda de la señal de error.
 TEXTO_RED_Y_ESTADO = "{etiqueta} · {estado}"
@@ -1007,7 +1057,8 @@ COLOR_SIN_MEDIR = (228, 230, 234, 255)
 # La época no va en el título sino con el nombre de cada red, por lo mismo que
 # en la gráfica de la señal de error: si la red seleccionada divergió, sus pesos
 # son los de su última época válida y no los de la época del enjambre.
-TITULO_VISTA_MATRIZ = "matriz de memoria · {estado}"
+TITULO_VISTA_MATRIZ = ("¿Cómo influye cada entrada en los estados "
+                       "posteriores? · {estado}")
 TEXTO_RED_Y_EPOCA = "{etiqueta} · época {epoca}"
 TEXTO_BOTON_MATRIZ = "Calcular la matriz"
 TEXTO_VISTA_SIN_MATRIZ = "pulsa «Calcular la matriz» con el enjambre detenido"
@@ -1102,8 +1153,9 @@ ETIQUETAS_COMPUERTA = {"entrada": "compuerta de entrada",
                        "reinicio": "compuerta de reinicio",
                        "actualizacion": "compuerta de actualización"}
 
-TITULO_VISTA_ESTADO = "estado de cada unidad en cada paso · {estado}"
-TITULO_VISTA_COMPUERTAS = ("compuertas de {red}, por unidad y paso · "
+TITULO_VISTA_ESTADO = ("¿Cómo cambia cada unidad a lo largo de la muestra? · "
+                       "{estado}")
+TITULO_VISTA_COMPUERTAS = ("¿Cuánto abre cada compuerta en cada paso? · {red} · "
                            "época {epoca}")
 # Lo que se escribe cuando la red seleccionada no tiene compuertas.
 TEXTO_VISTA_SIN_COMPUERTAS = "{etiqueta} no tiene compuertas"
@@ -1122,12 +1174,13 @@ TEXTO_EJES_UNIDADES = "columnas: paso (t)   ·   filas: una por unidad"
 # ciento veintiocho coeficientes en la red más grande del módulo Unidades, veinte
 # observaciones por coeficiente, y quedan otras 2 560 para medir.
 N_AJUSTE_PROFUNDIDAD = 32
-TITULO_VISTA_PROFUNDIDAD = "profundidad leída en el estado · {estado}"
+TITULO_VISTA_PROFUNDIDAD = ("¿Se puede recuperar del estado la profundidad de "
+                            "los paréntesis? · {estado}")
 # El mismo título cuando no todas las redes leen del mismo estado, que pasa
 # con el selector en la celda y alguna red que no tiene celda: el estado deja
 # de caber en el título común y lo dice la entrada de cada red en la leyenda.
-TITULO_VISTA_PROFUNDIDAD_MEZCLA = ("profundidad leída en el estado de cada "
-                                   "red")
+TITULO_VISTA_PROFUNDIDAD_MEZCLA = ("¿Se puede recuperar del estado la "
+                                   "profundidad de los paréntesis?")
 TEXTO_EJES_PROFUNDIDAD = ("horizontal: paso (t)   ·   vertical: paréntesis "
                           "abiertos")
 # La leyenda de esta vista: la profundidad real primero y después cada red con
@@ -1165,7 +1218,8 @@ TEXTO_ROTULO_EPOCA_VISTA = "época {epoca}"
 # manchas y no en la escala normalizada con que entrenan. Dibuja todas las
 # redes, como la de la profundidad (D160), y su pie nombra la fuente de los
 # datos, que la licencia de SILSO pide citar (D161).
-TITULO_VISTA_PREDICCION = "número de manchas del mes que se predice"
+TITULO_VISTA_PREDICCION = ("¿Sigue la predicción al ciclo en los años que la "
+                           "red no vio?")
 TEXTO_SERIE_REAL = "serie real"
 TEXTO_SERIE_REAL_BREVE = "real"
 TEXTO_PREDICCION_SIN_DATO = "sin épocas todavía"
@@ -1186,8 +1240,8 @@ FACTOR_TECHO_PREDICCION = 1.05
 LARGO_GENERADO = 120
 TEMPERATURA_GENERADO = 1.0
 SEMILLA_GENERADO = 0
-TITULO_VISTA_GENERADO = ("cada red sigue la ventana: {largo} caracteres, "
-                         "temperatura {temperatura:g}")
+TITULO_VISTA_GENERADO = ("¿Qué escribe la red cuando sigue el libro? · "
+                         "{largo} caracteres · temperatura {temperatura:g}")
 TEXTO_EL_LIBRO = "el libro"
 TEXTO_GENERADO_SIN_DATO = "sin épocas todavía"
 TEXTO_GENERADO_DIVERGIO = "divergió: sin texto"
@@ -1251,6 +1305,12 @@ RADIO_PLANO_ESPECTRO = 1.6
 MARGEN_IZQ_ESPECTRO = 8
 MARGEN_DER_ESPECTRO = 8
 MARGEN_SUP_ESPECTRO = 4
+# El renglón del título del espectro, encima de los dos planos, con la pregunta
+# que la vista responde (D174). Su alto lo pierden los planos; si con él no
+# caben, la vista dibuja solo la columna de las cifras (D108).
+ALTO_TITULO_ESPECTRO = 14
+TITULO_VISTA_ESPECTRO = ("¿Cómo cambió el espectro de la matriz recurrente "
+                         "desde la época 0?")
 MARGEN_INF_ESPECTRO = 4
 SEPARACION_PLANOS = 14
 
