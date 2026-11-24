@@ -1240,7 +1240,7 @@ FACTOR_TECHO_PREDICCION = 1.05
 LARGO_GENERADO = 120
 TEMPERATURA_GENERADO = 1.0
 SEMILLA_GENERADO = 0
-TITULO_VISTA_GENERADO = ("¿Qué escribe la red cuando sigue el libro? · "
+TITULO_VISTA_GENERADO = ("¿Qué escribe la red al seguir el libro? · "
                          "{largo} caracteres · temperatura {temperatura:g}")
 TEXTO_EL_LIBRO = "el libro"
 TEXTO_GENERADO_SIN_DATO = "sin épocas todavía"
@@ -1376,6 +1376,10 @@ MINIMO_CUMULO_ROTULADO = 8
 TEXTO_CUMULO = "×{cuenta}"
 TEXTO_VISTA_SIN_ESPECTRO = "sin épocas todavía"
 TEXTO_VISTA_SIN_SITIO = "la ventana es demasiado baja para los dos planos"
+# Lo que escribe una vista del panel 1 que no cabe ni sin la fila de los
+# paréntesis, en lugar de quedarse en blanco: una vista vacía se lee como una
+# falla del programa y el aviso de la consola no lo ve nadie (D177).
+TEXTO_VISTA_NO_CABE = "agranda la ventana para ver esta vista"
 # Qué se escribe cuando la red seleccionada no tiene una sola matriz
 # recurrente. Se dice y no se deja el hueco en blanco: callar se leería como
 # que la vista está rota (D65).

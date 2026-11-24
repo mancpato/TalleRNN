@@ -1210,7 +1210,9 @@ poda.
   letra, la red, la época, el largo y la temperatura). El espectro gana un
   renglón de título encima de los planos; el rótulo "señal de error / en cada
   paso" no cambia. Los textos finales de la matriz, el estado y las compuertas
-  son los cortos, que caben en la ventana mínima.
+  son los cortos, que caben en la ventana mínima. Precisión: el título del
+  texto generado es "¿Qué escribe la red al seguir el libro?", con los datos
+  detrás como los demás y al menos un carácter antes de "época N".
 - **D175** — La barra global lleva un tercer renglón que distingue la
   dependencia forzada (suma, paréntesis) del contexto disponible (manchas,
   texto). La barra crece 17 px, que salen de la fila de arriba de paneles; el
@@ -1220,3 +1222,9 @@ poda.
   «aprendió»"; su valor sale de `app.umbral_aprende`, la misma función que usa
   `_aprendio_en_esta_epoca`. En la suma es una tercera recta. Los rótulos de las
   manchas y del texto son "atajo lineal, W=<W>" y "atajo de 3 símbolos".
+- **D177** — La ventana mínima se queda en 1 100×720, para que el programa
+  quepa en pantallas de 768 píxeles de alto. Una vista del panel 1 que no cabe
+  escribe dentro de su área "agranda la ventana para ver esta vista" en lugar de
+  quedarse en blanco, porque una vista vacía se lee como una falla y la consola
+  no la mira nadie; si ni ese renglón cabe, se queda en blanco. Los mapas no
+  llevan el aviso. El tamaño recomendado, 1 428×909, va al README.

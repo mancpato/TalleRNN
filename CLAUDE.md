@@ -243,12 +243,12 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: etapa G, con las preguntas en los títulos del panel 1 (D174),
-  el tercer renglón de la barra global (D175) y el umbral de "aprendió" en los
-  cuatro problemas (D176, `experimentos/umbral_aprende.py`), sobre la época cero
-  (D172) y la cadena de los paréntesis (D173). Último commit: el de D174 a D176.
-- Lo siguiente: que Miguel mire en pantalla las tres mejoras de la etapa G y el
-  texto en los cuatro módulos.
+- Dónde estamos: etapa G. La ventana mínima se queda en 1 100×720 y una vista
+  del panel 1 que no cabe pide agrandar la ventana dentro de su área (D177); el
+  título del texto generado es "¿Qué escribe la red al seguir el libro?" (precisa
+  D174). Último commit: el de D177.
+- Lo siguiente: que Miguel mire en pantalla el aviso en la ventana mínima y las
+  mejoras de la etapa G, y el texto en los cuatro módulos.
 - Abierto: la raya del diálogo se escribe con dos guiones y el salto de línea
   con ¶ (`config.SUSTITUCIONES_TEXTO`); la semilla del sorteo es una constante,
   la misma en todas las redes, así que con pesos parecidos las redes escriben
@@ -300,10 +300,8 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   falta lo pierden las vistas: en la suma con Celda la lista de vistas queda en
   113 de los 140 de su mínimo, y el espectro, sin planos (D108); en los
   paréntesis con L=80 y Celda, en 87, y ahí las dos compuertas de la LSTM no
-  caben ni sin la fila de paréntesis: la vista queda vacía con un aviso en la
-  consola. En la misma ventana el título del texto generado queda pegado a su
-  rótulo "época N", y con épocas de dos cifras se le encima un carácter; para
-  el carácter de separación faltan 8 píxeles. Al cambiar de módulo en los
+  caben ni sin la fila de paréntesis: la vista escribe "agranda la ventana para
+  ver esta vista" (D177). Al cambiar de módulo en los
   paréntesis, un fotograma avisa en la consola que la vista no cabe. Con
   1 280×800 cada mapa de Celda mide 19 píxeles (24 antes de D174 a D176) y los
   planos del espectro 118 de lado; aparecen a partir de unos 744 píxeles de

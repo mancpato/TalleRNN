@@ -19,6 +19,8 @@ python main.py --cpu
 
 Requiere Python 3.11, PyTorch 2.5.1 y Dear PyGui 2.3.1. En la GPU caben hasta ocho redes en el enjambre; en la CPU, hasta cuatro. En la CPU, las corridas con secuencias largas tardan: tres redes con T=200 en la suma tardan unos 20 minutos en una PC de escritorio, y las tres redes del módulo Celda en el texto con T=100, unos 13 minutos; en la GPU, menos de uno.
 
+El tamaño de ventana recomendado es 1 428×909 píxeles. La ventana se puede achicar hasta 1 100×720, para que quepa en pantallas de 768 píxeles de alto; ahí algunas vistas del panel 1 no caben, y en lugar de dibujarse piden que se agrande la ventana.
+
 ## La red base y los módulos
 
 La **base** es una RNN simple con activación tanh, 64 unidades y una capa, con los pesos iniciales que da PyTorch. Entrena con Adam (tasa 0.001), lotes de 128 y 60 épocas.

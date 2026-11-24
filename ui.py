@@ -2902,12 +2902,14 @@ def sincronizar_vistas() -> None:
     except RuntimeError as e:
         if not _simbolos:
             print(f"[vistas] no se puede dibujar: {e}")
+            _aviso_de_vista_sin_sitio(ancho, alto)
             return
         _simbolos = None
         try:
             areas = _areas_de_la_vista(ancho, alto, 0)
         except RuntimeError as e:
             print(f"[vistas] no se puede dibujar: {e}")
+            _aviso_de_vista_sin_sitio(ancho, alto)
             return
     if _vista == config.VISTA_MATRIZ:
         _dibujar_vista_matriz(areas[0], ancho)
@@ -2921,6 +2923,21 @@ def sincronizar_vistas() -> None:
         _dibujar_vista_generado(areas[0])
     else:
         _dibujar_vista_compuertas(areas[0], areas[1], ancho)
+
+
+def _aviso_de_vista_sin_sitio(ancho: int, alto: int) -> None:
+    """Escribe dentro de la lista de las vistas que hay que agrandar la ventana,
+    donde iría el título de la vista, cuando la vista no cabe (D177). Pasa en la
+    ventana mínima, por ejemplo con las dos compuertas de la LSTM en los
+    paréntesis con L=80. Si ni ese renglón cabe, la lista se queda como estaba,
+    en blanco: un aviso cortado por el borde se leería peor que nada."""
+    x = config.MARGEN_IZQ_PANEL1
+    y = config.MARGEN_SUP_VISTAS - 2 * config.ALTO_LINEA_ROTULO - 2
+    texto = config.TEXTO_VISTA_NO_CABE
+    if (x + len(texto) * config.ANCHO_CHAR_ROTULO > ancho
+            or y + config.ALTO_LINEA_ROTULO > alto):
+        return
+    _texto(x, y, texto, config.COLOR_ATENUADO, TAG_DIBUJO_VISTAS)
 
 
 def _eje_de_pasos(area, pasos: int, marcas, parent) -> None:
