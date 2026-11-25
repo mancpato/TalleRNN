@@ -243,10 +243,10 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: etapa G. La ventana mínima se queda en 1 100×720 y una vista
-  del panel 1 que no cabe pide agrandar la ventana dentro de su área (D177); el
-  título del texto generado es "¿Qué escribe la red al seguir el libro?" (precisa
-  D174). Último commit: el de D177.
+- Dónde estamos: etapa G. El README está organizado por preguntas y sus cifras
+  están cotejadas con `experimentos/resultados/`; antes, la ventana mínima se
+  quedó en 1 100×720 con el aviso dentro de la vista (D177). Último commit: el
+  del README por preguntas.
 - Lo siguiente: que Miguel mire en pantalla el aviso en la ventana mínima y las
   mejoras de la etapa G, y el texto en los cuatro módulos.
 - Abierto: la raya del diálogo se escribe con dos guiones y el salto de línea
