@@ -1,12 +1,65 @@
 # TalleRNN
 
-TalleRNN es parte de la SuiteRNA, junto con TalleRNA, TalleRNAmulti y TalleCNN. Entrena a la vez un grupo de redes recurrentes, el **enjambre**, que son idénticas salvo en un solo hiperparámetro, y muestra en pantalla qué le pasa al gradiente dentro de cada una.
+Visualizador interactivo de enjambres de redes neuronales recurrentes, para uso
+didáctico. Parte de la SuiteRNA, junto con TalleRNA, TalleRNAmulti y TalleCNN.
+Desarrollado en el Departamento Académico de Sistemas Computacionales (DASC),
+Universidad Autónoma de Baja California Sur (UABCS).
+<img src="TalleRNN.png" alt="Pantalla de ejemplo" width="700">
+
+## Descripción
+
+TalleRNN entrena a la vez un grupo de redes recurrentes, el **enjambre**, que son idénticas salvo en un solo hiperparámetro, y muestra en pantalla qué le pasa al gradiente dentro de cada una.
 
 La pregunta central es esta: cuando la red tiene que recordar algo de muchos pasos atrás, ¿le llega la señal de error a esos pasos? En la RNN simple la señal se desvanece hacia los primeros pasos; en las redes con compuerta (GRU y LSTM), no. El programa deja ver cuándo eso importa y cuándo no.
 
 Está pensado para alumnos y para profesores que empiezan con estas redes, cada uno en su propia máquina, solo o en pareja. Este archivo no sigue un recorrido único: está organizado por **preguntas**, y cada pregunta dice cómo configurar el programa, qué mirar, qué se espera ver y por qué pasa.
 
-## Usar
+## Requisitos
+
+- Python 3.11
+- PyTorch 2.5.1
+- Dear PyGui 2.3.1
+
+GPU opcional: el programa usa la GPU si hay una con CUDA que funcione, y si no, la CPU; `python main.py --cpu` obliga a usar la CPU. En la GPU caben hasta 8 redes en el enjambre; en la CPU, hasta 4.
+
+## Hardware y tiempos
+
+El límite de diseño es que una corrida completa de TalleRNN no dure más que el peor caso de TalleCNN en la CPU, 28.6 minutos (decisión D81 del proyecto). Las corridas de la tabla de abajo caben en ese límite.
+
+### Expectativas de tiempo
+
+Corrida completa de 60 épocas con la perilla más larga de cada problema. El rango va del módulo más barato (Activación, 2 redes) al más caro (Celda en la CPU, Unidades en la GPU):
+
+| Problema | CPU | GPU |
+|---|---|---|
+| Paréntesis, L=80 | 3.0–10.2 min | 0.4–0.9 min |
+| Manchas solares, W=132 | 1.1–3.2 min | 0.1–0.2 min |
+| Texto, T=100 | 4.2–12.9 min | 0.5–1.0 min |
+| Suma, T=200, cuatro LSTM de 64 unidades | 23.2 min | 1.2 min (2.3 min con 8) |
+
+En la suma no se midió el enjambre de cada módulo. La fila de la suma es un enjambre de cuatro LSTM, más redes y más caras que las de cualquier módulo de la suma, así que sirve de techo.
+
+Cada cifra es el tiempo por época medido durante 10 épocas, con el entrenamiento y los cálculos de las vistas corriendo a la vez, multiplicado por 60. Medido con `experimentos/costo_enjambre.py` (puntos 4, 7, 8 y 9) en: Intel Core i5-7400 de 4 núcleos, 31 GB de RAM, NVIDIA RTX 3060 de 12 GB, Ubuntu 22.04, PyTorch 2.5.1+cu121. Con lo medido guardado, `python experimentos/costo_enjambre.py --solo-tablas` escribe las tablas completas. En un escritorio, el tiempo por época de la misma red puede variar casi al doble entre dos corridas según lo que esté abierto al mismo tiempo.
+
+## Instalación
+
+```bash
+conda env create -f environment.yml
+conda activate tallernn
+```
+
+`environment.yml` instala Python 3.11, PyTorch 2.5.1 con CUDA 12.1, NumPy, Pillow y Dear PyGui 2.3.1.
+
+## Datos
+
+Los datos vienen en la carpeta `datos/` y no se descarga nada. La suma y los paréntesis se generan al arrancar; las manchas solares y el texto se leen de esa carpeta.
+
+- La serie de manchas solares es del WDC-SILSO, Royal Observatory of Belgium, Bruselas, publicada bajo la licencia CC BY-NC 4.0.
+- El Quijote es la edición de Project Gutenberg, de dominio público.
+
+Los detalles están en `datos/ATRIBUCION.md`.
+
+## Uso
 
 ```
 conda activate tallernn
@@ -19,40 +72,18 @@ Sin GPU:
 python main.py --cpu
 ```
 
-Requiere Python 3.11, PyTorch 2.5.1 y Dear PyGui 2.3.1. En la GPU caben hasta ocho redes en el enjambre; en la CPU, hasta cuatro. En la CPU, las corridas con secuencias largas tardan: tres redes con T=200 en la suma tardan unos 20 minutos en una PC de escritorio, y las tres redes del módulo Celda en el texto con T=100, unos 13 minutos; en la GPU, menos de uno.
-
 El tamaño de ventana recomendado es 1 428×909 píxeles. La ventana se puede achicar hasta 1 100×720, para que quepa en pantallas de 768 píxeles de alto; ahí algunas vistas del panel 1 no caben, y en lugar de dibujarse escriben "agranda la ventana para ver esta vista".
 
-## La red base y los módulos
+## Interfaz
 
-La **base** es una RNN simple con activación tanh, 64 unidades y una capa, con los pesos iniciales que da PyTorch. Entrena con Adam (tasa 0.001), lotes de 128 y 60 épocas.
+| Panel | Contenido |
+|-------|-----------|
+| 1 — Gradiente en el tiempo | Mapas de la señal de error de cada red, la señal de error de la época actual y las vistas de la red seleccionada |
+| 2 — Curvas | Medida de prueba de cada red con sus líneas de referencia y el umbral de «aprendió», y la norma del gradiente |
+| 3 — Controles | Botón principal y una casilla por red, con su medida y si aprendió, recayó o divergió |
+| 4 — Resumen | Cuántas redes aprendieron, la mejor red y una tabla por red |
 
-Un **módulo** elige qué hiperparámetro cambia entre las redes del enjambre. Cada red es una copia de la base con ese único cambio; todo lo demás, incluida la semilla y el orden de los datos, es igual en todas. Lo que resulta del cambio, como el número de parámetros, se muestra en el panel 4 pero no cuenta como segunda diferencia.
-
-| Módulo | Valores | Qué cambia |
-| --- | --- | --- |
-| Celda | RNN simple, GRU, LSTM | el tipo de celda recurrente |
-| Unidades | 16, 32, 64, 128 | el número de unidades de la RNN simple |
-| Inicialización | por omisión, ortogonal, identidad | la matriz recurrente con que empieza la red |
-| Activación | tanh, ReLU | la función de activación |
-
-Las casillas del panel 3 permiten dejar fuera alguna red del módulo.
-
-## Los problemas
-
-Cada problema tiene una **perilla** y líneas de referencia en las curvas, para que "no aprendió" se vea como una curva pegada a una recta conocida.
-
-La perilla no significa lo mismo en todos. En la suma y en los paréntesis **fuerza la dependencia**: la red no puede resolver el problema sin recordar algo de por lo menos T/2 o L/2 pasos atrás. En las manchas y en el texto solo fija el **contexto disponible**: cuántos pasos tiene la red a la vista, sin obligarla a usarlos todos. El tercer renglón de la barra de arriba lo recuerda en cada problema. La suma y el texto usan la misma letra, T, con estos dos sentidos distintos.
-
-**Suma.** La red lee T pares (un número y una marca) y al final debe dar la suma de los dos números marcados. Una marca cae en cada mitad de la secuencia. Perilla: T = 10, 25, 50, 100 y 200. Referencias: predecir la media (error 1/6 ≈ 0.167) y sumar todo sin mirar las marcas (1/6 − 1/(3T), que con T=10 es 0.133).
-
-**Paréntesis.** La red lee L paréntesis y al final dice si la cadena está balanceada. En las cadenas no balanceadas, la profundidad baja de cero en la primera mitad y después la cadena se recupera: la red tiene que recordar esa violación hasta el final. Perilla: L = 20, 40 y 80. Referencias: acierto del 50 % y entropía cruzada ln 2. La tabla da además el acierto con cadenas de longitud 2L.
-
-**Manchas solares.** La red ve W meses de la serie mensual de manchas solares y predice el valor 12 meses después. Perilla: W = 12, 36, 66 y 132 (el ciclo solar dura unos 132 meses). La medida es el error cuadrático dividido entre la varianza de la serie anterior a septiembre de 1986, cuando empieza el tramo de prueba. Referencias: la persistencia (predecir que en un año habrá lo mismo que hoy, 0.479) y una regresión lineal sobre la misma ventana.
-
-**Texto.** La red lee T caracteres del Quijote y, en cada paso, predice el carácter que sigue. Perilla: T = 25, 50 y 100. El vocabulario tiene 92 símbolos (letras mayúsculas y minúsculas, con y sin acento, dígitos, signos de puntuación, el espacio y el salto de línea). La medida es la pérdida de prueba en **bits por carácter**: cuántas preguntas de sí o no harían falta, en promedio, para adivinar el carácter siguiente. Adivinar al azar entre 92 símbolos cuesta log₂ 92 ≈ 6.52 bits. Referencias: predecir con la **frecuencia de cada carácter**, sin mirar nada de lo anterior (4.40 bits), y el **atajo de 3 caracteres**, que predice cada carácter con los dos anteriores contando en el texto de entrenamiento qué suele venir después de cada par. En las curvas, la línea punteada del color de cada red es su pérdida de entrenamiento, también en bits; si se separa mucho por debajo de la de prueba, la red se está aprendiendo el texto de entrenamiento y no el idioma. El mapa del panel 1 es el gradiente de la pérdida del **último carácter** de la ventana, el único que depende de los T caracteres leídos.
-
-## Cómo leer la pantalla
+### Cómo leer la pantalla
 
 **Arriba.** El problema con su perilla, la semilla y el botón **Dado** para sortear otra. Debajo, qué resuelve el problema y, en el tercer renglón, si la perilla fuerza la dependencia o solo fija el contexto. A la derecha, la base en notación compacta con los valores del módulo, y el dispositivo. Después, los botones de los módulos y una línea que dice qué varía el módulo elegido.
 
@@ -98,6 +129,37 @@ Detalles de algunas vistas:
 
 **Seleccionar una red.** Clic en su mapa, en su curva o en el cuadro de color de su casilla. La seleccionada lleva la marca **»**.
 
+## Módulos
+
+Un **módulo** elige qué hiperparámetro cambia entre las redes del enjambre. Cada red es una copia de la base con ese único cambio; todo lo demás, incluida la semilla y el orden de los datos, es igual en todas. Lo que resulta del cambio, como el número de parámetros, se muestra en el panel 4 pero no cuenta como segunda diferencia.
+
+| Módulo | Valores | Qué cambia |
+| --- | --- | --- |
+| Celda | RNN simple, GRU, LSTM | el tipo de celda recurrente |
+| Unidades | 16, 32, 64, 128 | el número de unidades de la RNN simple |
+| Inicialización | por omisión, ortogonal, identidad | la matriz recurrente con que empieza la red |
+| Activación | tanh, ReLU | la función de activación |
+
+Las casillas del panel 3 permiten dejar fuera alguna red del módulo.
+
+## Problemas disponibles
+
+Cada problema tiene una **perilla** y líneas de referencia en las curvas, para que "no aprendió" se vea como una curva pegada a una recta conocida.
+
+La perilla no significa lo mismo en todos. En la suma y en los paréntesis **fuerza la dependencia**: la red no puede resolver el problema sin recordar algo de por lo menos T/2 o L/2 pasos atrás. En las manchas y en el texto solo fija el **contexto disponible**: cuántos pasos tiene la red a la vista, sin obligarla a usarlos todos. El tercer renglón de la barra de arriba lo recuerda en cada problema. La suma y el texto usan la misma letra, T, con estos dos sentidos distintos.
+
+**Suma.** La red lee T pares (un número y una marca) y al final debe dar la suma de los dos números marcados. Una marca cae en cada mitad de la secuencia. Perilla: T = 10, 25, 50, 100 y 200. Referencias: predecir la media (error 1/6 ≈ 0.167) y sumar todo sin mirar las marcas (1/6 − 1/(3T), que con T=10 es 0.133).
+
+**Paréntesis.** La red lee L paréntesis y al final dice si la cadena está balanceada. En las cadenas no balanceadas, la profundidad baja de cero en la primera mitad y después la cadena se recupera: la red tiene que recordar esa violación hasta el final. Perilla: L = 20, 40 y 80. Referencias: acierto del 50 % y entropía cruzada ln 2. La tabla da además el acierto con cadenas de longitud 2L.
+
+**Manchas solares.** La red ve W meses de la serie mensual de manchas solares y predice el valor 12 meses después. Perilla: W = 12, 36, 66 y 132 (el ciclo solar dura unos 132 meses). La medida es el error cuadrático dividido entre la varianza de la serie anterior a septiembre de 1986, cuando empieza el tramo de prueba. Referencias: la persistencia (predecir que en un año habrá lo mismo que hoy, 0.479) y una regresión lineal sobre la misma ventana.
+
+**Texto.** La red lee T caracteres del Quijote y, en cada paso, predice el carácter que sigue. Perilla: T = 25, 50 y 100. El vocabulario tiene 92 símbolos (letras mayúsculas y minúsculas, con y sin acento, dígitos, signos de puntuación, el espacio y el salto de línea). La medida es la pérdida de prueba en **bits por carácter**: cuántas preguntas de sí o no harían falta, en promedio, para adivinar el carácter siguiente. Adivinar al azar entre 92 símbolos cuesta log₂ 92 ≈ 6.52 bits. Referencias: predecir con la **frecuencia de cada carácter**, sin mirar nada de lo anterior (4.40 bits), y el **atajo de 3 caracteres**, que predice cada carácter con los dos anteriores contando en el texto de entrenamiento qué suele venir después de cada par. En las curvas, la línea punteada del color de cada red es su pérdida de entrenamiento, también en bits; si se separa mucho por debajo de la de prueba, la red se está aprendiendo el texto de entrenamiento y no el idioma. El mapa del panel 1 es el gradiente de la pérdida del **último carácter** de la ventana, el único que depende de los T caracteres leídos.
+
+## Arquitectura base
+
+La **base** es una RNN simple con activación tanh, 64 unidades y una capa, con los pesos iniciales que da PyTorch. Entrena con Adam (tasa 0.001), lotes de 128 y 60 épocas.
+
 ## Tres cosas para leer cualquier corrida
 
 ### La época 0
@@ -130,7 +192,7 @@ Las dos vistas miran el mismo producto de derivadas, recorrido en sentidos opues
 - **El mapa de gradiente** dice hasta qué paso llega la señal de error desde la salida: **qué pasos puede aprender a usar** la red.
 - **La matriz de memoria** dice cuánto depende cada estado de cada entrada anterior: **qué guarda** la red. Es una sensibilidad, no un contenido: dice cuánto cambiaría el estado si cambiara esa entrada, no qué número tiene guardado.
 
-Que la señal llegue no quiere decir que la red guarde lo que importa. En la suma con T=50 y el módulo Celda, la GRU y la LSTM entrenadas tienen un factor de ×0.99: la señal llega igual a todos los pasos, marcados o no. Solo la matriz de memoria muestra que la red guarda los dos números marcados y no los demás (pregunta 11).
+Que la señal llegue no quiere decir que la red guarde lo que importa. En la suma con T=50 y el módulo Celda, en una corrida con la semilla 42, la GRU entrenada tiene un factor de ×1.00 y la LSTM de ×0.99: la señal llega igual a todos los pasos, marcados o no. Solo la matriz de memoria muestra que la red guarda los dos números marcados y no los demás (pregunta 11).
 
 ## Qué quiere decir "aprendió"
 
@@ -240,7 +302,7 @@ Estas preguntas son independientes; se pueden hacer en cualquier orden después 
 
 - Configuración: Suma, Celda, T=50. Entrena las 60 épocas y pulsa **Calcular la matriz** con cada red seleccionada.
 - Mira: la matriz de memoria y los triángulos de las dos marcas.
-- Se espera: en la GRU y la LSTM, las columnas de los dos pasos marcados quedan encendidas hasta el final: la red guarda justo esos dos números. En la RNN simple se enciende una banda junto a la diagonal que se apaga con la distancia: olvida en pocos pasos y no distingue marcados de no marcados. Compara con el mapa de gradiente: en la GRU y la LSTM la señal llega igual a todos los pasos (factor de ×0.99), y la selección solo se ve en la matriz.
+- Se espera: en la GRU y la LSTM, las columnas de los dos pasos marcados quedan encendidas hasta el final: la red guarda justo esos dos números. En la RNN simple se enciende una banda junto a la diagonal que se apaga con la distancia: olvida en pocos pasos y no distingue marcados de no marcados. Compara con el mapa de gradiente: en la GRU y la LSTM la señal llega igual a todos los pasos (en una corrida con la semilla 42, ×1.00 la GRU y ×0.99 la LSTM), y la selección solo se ve en la matriz.
 - Para el profesor: es la diferencia entre "puede aprender a usar ese paso" (el mapa) y "lo guardó" (la matriz). Antes de entrenar, la matriz de cualquier red sale casi toda apagada salvo junto a la diagonal: no ha aprendido a guardar nada.
 
 **12. ¿Lleva la red la cuenta de los paréntesis?**
@@ -253,7 +315,7 @@ Estas preguntas son independientes; se pueden hacer en cualquier orden después 
 **13. ¿Entrenar más épocas salva a la RNN simple?**
 
 - Configuración: esta pregunta no se puede hacer en el programa, que entrena 60 épocas fijas; las cifras son del arnés `experimentos/epocas_suma.py`, que entrenó 100.
-- Se espera: en la suma con T=100 y T=200, entrenar 100 épocas en lugar de 60 no cambia qué redes aprenden. Con T=50 sí cambia: la RNN simple pasa de aprender en una semilla de cinco a aprender en tres.
+- Se espera: en la suma con T=100 y T=200, la RNN simple tampoco aprende con 100 épocas. Con T=50 sí cambia: la RNN simple pasa de aprender en una semilla de cinco a aprender en tres.
 - Para el profesor: donde el mapa está en rosa, el optimizador no recibe información sobre esos pasos, y más épocas no le dan ninguna. Donde la señal llega débil pero llega (T=50), más tiempo sí ayuda.
 
 **14. ¿Qué escribe una red que no aprendió, y una que sí?**
@@ -292,9 +354,34 @@ Este experimento no tiene módulo en el programa; se midió con `experimentos/ca
 3. **Lectura.** Lo que las capas mejoran, la suma con T=50 y el texto, parece capacidad de la red y no alcance de la señal de error: donde el problema depende de un paso lejano, tener más capas no hace llegar la señal. Esto es una lectura de la tabla, no una medición directa. Las capas, además, traen más parámetros (4 417 con 1 capa y 21 057 con 3 en la suma), así que la tabla no separa el efecto de apilar del de tener más parámetros.
 4. **Por qué no es un módulo.** Con las dependencias largas ninguna semilla aprende con ninguna cantidad de capas, que es la lección que ya da el módulo Unidades.
 
-## Datos y atribución
+## Organización modular
 
-- La serie de manchas solares es del WDC-SILSO, Royal Observatory of Belgium, Bruselas, publicada bajo la licencia CC BY-NC 4.0.
-- El Quijote es la edición de Project Gutenberg, de dominio público.
+```text
+/TalleRNN
+├── main.py            (Arranque, contexto de Dear PyGui y bucle de dibujo)
+├── config.py          (Constantes: tamaños, perillas, épocas, tasas, colores, topes)
+├── estados.py         (Estado de la aplicación; no usa PyTorch)
+├── app.py             (Orquestación entre interfaz y estados; lanza los hilos)
+├── ui.py              (Construcción de la interfaz y respuesta a los controles)
+├── visual.py          (Funciones de dibujo: paletas y geometría)
+├── visualizador.py    (Hilo visual: calcula las vistas desde una copia de los pesos)
+├── memoria.py         (Matriz de memoria: qué entrada sigue presente en cada estado)
+├── inspeccion.py      (Estado y compuertas de una muestra, paso a paso)
+├── generacion.py      (Texto que escribe una red del texto tras una ventana)
+├── profundidad.py     (Sonda lineal de la profundidad de los paréntesis y su R²)
+├── espectro.py        (Eigenvalores y mayor valor singular de la matriz recurrente)
+├── datos.py           (Los cuatro problemas como tensores, con sus líneas base)
+├── ngramas.py         (Atajos de n-gramas del texto y el umbral de «aprendió»)
+├── modelos.py         (RNN simple, GRU, LSTM, capa de salida y conteo de parámetros)
+├── enjambre.py        (Tablas de los módulos, reglas de las casillas, creación del enjambre)
+├── entrenamiento.py   (Bucle del enjambre, divergencia, norma del gradiente)
+├── sonda.py           (Señal de error paso a paso respecto a h_t y c_t)
+├── experimentos/      (Arneses de medición y de verificación, y sus resultados)
+├── datos/             (Serie de SILSO, el Quijote y su atribución)
+└── recursos/          (El logo)
+```
 
-Los detalles están en `datos/ATRIBUCION.md`.
+## Autor
+
+Prof. Miguel Ángel Norzagaray Cosío — DASC/UABCS
+Con apoyo en diseño, codificación y documentación de Claude.

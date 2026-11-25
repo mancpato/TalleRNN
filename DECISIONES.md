@@ -1228,3 +1228,7 @@ poda.
   quedarse en blanco, porque una vista vacía se lee como una falla y la consola
   no la mira nadie; si ni ese renglón cabe, se queda en blanco. Los mapas no
   llevan el aviso. El tamaño recomendado, 1 428×909, va al README.
+- **D178** — El README de TalleRNN sigue el marco de los README de la Suite
+  (ficha arriba; Organización modular y Autor al final) y lleva dentro la guía de
+  estudio, para cumplir D139 sin abrir otro archivo. Los tiempos de "Hardware y
+  tiempos" son solo los medidos por `experimentos/costo_enjambre.py`.

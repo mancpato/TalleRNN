@@ -243,12 +243,12 @@ Verificadas en TalleRNN, con `experimentos/verificar_sonda.py`:
   el commit `6ef2eb9`.
 ## Dónde estamos
 
-- Dónde estamos: etapa G. El README está organizado por preguntas y sus cifras
-  están cotejadas con `experimentos/resultados/`; antes, la ventana mínima se
-  quedó en 1 100×720 con el aviso dentro de la vista (D177). Último commit: el
-  del README por preguntas.
-- Lo siguiente: que Miguel mire en pantalla el aviso en la ventana mínima y las
-  mejoras de la etapa G, y el texto en los cuatro módulos.
+- Dónde estamos: etapa G. El README sigue el marco de la Suite con la guía de
+  estudio dentro (D178) y sus tiempos salen de `costo_enjambre.json`; antes, la
+  ventana mínima se quedó en 1 100×720 con el aviso dentro de la vista (D177).
+  Último commit: el de D178.
+- Lo siguiente: que Miguel revise el README renderizado y mire en pantalla el
+  aviso en la ventana mínima y las mejoras de la etapa G.
 - Abierto: la raya del diálogo se escribe con dos guiones y el salto de línea
   con ¶ (`config.SUSTITUCIONES_TEXTO`); la semilla del sorteo es una constante,
   la misma en todas las redes, así que con pesos parecidos las redes escriben
