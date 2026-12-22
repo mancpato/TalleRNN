@@ -34,3 +34,13 @@ experimentos/resultados/*
 !experimentos/resultados/celdas_suma.txt
 !experimentos/resultados/epocas_suma.txt
 !experimentos/resultados/epocas_parentesis.txt
+
+# Archivos de desarrollo: no se publican.
+# Viven en ~/Progs/SecretFiles/TalleRNN (enlaces).
+CLAUDE.md
+CLAUDE_web.md
+DECISIONES.md
+PROGRESO.md
+Problemas.md
+RNN_*.md
+TalleRNN_resumen_pausa_de_diseno.md

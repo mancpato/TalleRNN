@@ -24,7 +24,7 @@ GPU opcional: el programa usa la GPU si hay una con CUDA que funcione, y si no, 
 
 ## Hardware y tiempos
 
-El límite de diseño es que una corrida completa de TalleRNN no dure más que el peor caso de TalleCNN en la CPU, 28.6 minutos (decisión D81 del proyecto). Las corridas de la tabla de abajo caben en ese límite.
+El límite de diseño es que una corrida completa de TalleRNN no dure más que el peor caso de TalleCNN en la CPU, 28.6 minutos. Las corridas de la tabla de abajo caben en ese límite.
 
 ### Expectativas de tiempo
 
@@ -337,7 +337,7 @@ Dónde está cada combinación:
 
 ## Capas, medido sin interfaz
 
-Este experimento no tiene módulo en el programa; se midió con `experimentos/capas.py` y su tabla completa está en `experimentos/resultados/capas.txt`. Se comparó la RNN simple con tanh y 64 unidades de 1, 2 y 3 capas apiladas (cada capa recibe la salida de la anterior), con cinco semillas y 60 épocas, medido en la GPU. La primera capa nace como la de la red base y las de encima, de la semilla. Cada celda dice de cuántas semillas de cinco aprende la red y, entre paréntesis, su mejor medida (mediana de las semillas):
+Este experimento no tiene módulo en el programa; se midió con `experimentos/capas.py`. Se comparó la RNN simple con tanh y 64 unidades de 1, 2 y 3 capas apiladas (cada capa recibe la salida de la anterior), con cinco semillas y 60 épocas, medido en la GPU. La primera capa nace como la de la red base y las de encima, de la semilla. Cada celda dice de cuántas semillas de cinco aprende la red y, entre paréntesis, su mejor medida (mediana de las semillas):
 
 | Caso (unidad de la medida) | 1 capa | 2 capas | 3 capas |
 |---|---|---|---|
