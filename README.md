@@ -381,6 +381,10 @@ Este experimento no tiene módulo en el programa; se midió con `experimentos/ca
 └── recursos/          (El logo)
 ```
 
+## Licencia
+
+El código es MIT; ver `LICENSE`. Los datos de `datos/` conservan su propia licencia: la serie de manchas solares es CC BY-NC 4.0 y el Quijote es de dominio público. Los detalles están en `datos/ATRIBUCION.md`.
+
 ## Autor
 
 Prof. Miguel Ángel Norzagaray Cosío — DASC/UABCS
